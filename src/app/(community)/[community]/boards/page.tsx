@@ -348,7 +348,15 @@ function BoardsPageInner() {
             </p>
             <p className="text-xs text-muted mt-2 max-w-md">
               Most board photos are seeded from around the internet, so the record is messy: some are the
-              wrong year, the wrong colorway, or missing. Add your own photos to help clean it up.
+              wrong year, the wrong colorway, or missing.{" "}
+              <button
+                type="button"
+                onClick={() => { if (myBoardIds.size > 0) setMyOnly(true); goAll() }}
+                className="underline underline-offset-2 text-accent-strong hover:text-foreground"
+              >
+                Add your own photos
+              </button>
+              {" "}to help clean it up.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
