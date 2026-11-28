@@ -360,13 +360,38 @@ export async function getNode(
 
 // ── episodes ────────────────────────────────────────────────────────────────
 
-export async function listEpisodes(db: SupabaseClient, page = 1): Promise<Paged<EpisodeListRow>> {
+export type EpisodeOrder = "newest" | "oldest"
+
+/** Episodes tab filters: a search over guest, episode name and archive label,
+ *  and the air-date order (newest first by default). */
+export function parseEpisodeFilters(sp: Record<string, string | string[] | undefined>): { page: number; q: string | null; order: EpisodeOrder } {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)
+  const q = one(sp.q)?.trim() || null
+  return {
+    page: Math.max(1, Number(one(sp.page)) || 1),
+    q: q ? q.slice(0, 100) : null,
+    order: one(sp.order) === "oldest" ? "oldest" : "newest",
+  }
+}
+
+export async function listEpisodes(
+  db: SupabaseClient,
+  opts: { page?: number; q?: string | null; order?: EpisodeOrder } = {},
+): Promise<Paged<EpisodeListRow>> {
+  const page = opts.page ?? 1
+  const ascending = opts.order === "oldest"
   const [from, to] = range(page)
-  const { data, count, error } = await db
+  let q = db
     .from("podcast_staging_episode_stats")
     .select("id, archive_label, guest, episode_name, proposed_episode_number, air_date, video_id, status, episode_event_id, series_note, wave, story_count, trimmed_count, mention_count, inferred_count, pending_count, approved_count, held_count, ready_count, published_story_count", { count: "exact" })
-    .order("air_date", { ascending: true, nullsFirst: false })
+  if (opts.q) {
+    const term = likeTerm(opts.q)
+    q = q.or(`guest.ilike.${term},episode_name.ilike.${term},archive_label.ilike.${term}`)
+  }
+  const { data, count, error } = await q
+    .order("air_date", { ascending, nullsFirst: false })
     .order("episode_name", { ascending: true })
+    .order("id", { ascending: true })
     .range(from, to)
   if (error) throw new Error(`list episodes: ${error.message}`)
   return { rows: (data ?? []) as EpisodeListRow[], total: count ?? 0, page, pageSize: PAGE_SIZE }

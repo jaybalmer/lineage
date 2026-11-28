@@ -8,6 +8,7 @@ import {
   listNodes,
   listStories,
   nodeFacetCounts,
+  parseEpisodeFilters,
   parseNodeFilters,
   parseStoryFilters,
 } from "@/lib/podcast-staging-queries"
@@ -73,7 +74,7 @@ export default async function PodcastStagingPage({ searchParams }: { searchParam
   return (
     <StagingShell tab={tab}>
       {tab === "nodes" && <NodesTab db={db} filters={parseNodeFilters(sp)} />}
-      {tab === "episodes" && <EpisodesTab db={db} page={Math.max(1, Number(sp.page) || 1)} />}
+      {tab === "episodes" && <EpisodesTab db={db} sp={sp} />}
       {tab === "stories" && <StoriesTab db={db} sp={sp} />}
       {tab === "sketches" && <SketchesTab />}
     </StagingShell>
@@ -262,12 +263,44 @@ async function NodesTab({ db, filters }: { db: ReturnType<typeof getServiceClien
 // ── episodes ────────────────────────────────────────────────────────────────
 
 
-async function EpisodesTab({ db, page }: { db: ReturnType<typeof getServiceClient>; page: number }) {
-  const list = await listEpisodes(db, page)
-  if (list.rows.length === 0) return <Empty>No episodes are staged yet. Run scripts/load-podcast-staging.mjs.</Empty>
+async function EpisodesTab({ db, sp }: { db: ReturnType<typeof getServiceClient>; sp: SP }) {
+  const f = parseEpisodeFilters(sp)
+  const list = await listEpisodes(db, f)
+  const href = (patch: { order?: "newest" | "oldest"; page?: number }) => {
+    const p = new URLSearchParams({ tab: "episodes" })
+    if (f.q) p.set("q", f.q)
+    const order = patch.order ?? f.order
+    if (order === "oldest") p.set("order", "oldest")
+    if (patch.page && patch.page > 1) p.set("page", String(patch.page))
+    return `${BASE}?${p.toString()}`
+  }
+  if (list.rows.length === 0 && !f.q) return <Empty>No episodes are staged yet. Run scripts/load-podcast-staging.mjs.</Empty>
   return (
     <section>
-      <p className="text-xs text-muted mb-2">{list.total} staged {list.total === 1 ? "episode" : "episodes"}, oldest first</p>
+      <form action={BASE} method="get" className="flex gap-2 mb-3">
+        <input type="hidden" name="tab" value="episodes" />
+        {f.order === "oldest" && <input type="hidden" name="order" value="oldest" />}
+        <label htmlFor="episode-search" className="sr-only">Search episodes</label>
+        <input
+          id="episode-search"
+          name="q"
+          defaultValue={f.q ?? ""}
+          placeholder="Search guest, episode or label (S12E9)"
+          className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-border-default bg-surface text-sm text-foreground placeholder:text-muted"
+        />
+        <button type="submit" className="px-3 py-2 rounded-lg bg-[var(--accent)] text-white text-sm font-medium">Search</button>
+      </form>
+      <div className="flex gap-1.5 overflow-x-auto pb-3">
+        <FilterChip href={href({ order: "newest" })} active={f.order === "newest"}>Newest first</FilterChip>
+        <FilterChip href={href({ order: "oldest" })} active={f.order === "oldest"}>Oldest first</FilterChip>
+        {f.q && <FilterChip href={`${BASE}?tab=episodes${f.order === "oldest" ? "&order=oldest" : ""}`} active={false}>Clear search</FilterChip>}
+      </div>
+      <p className="text-xs text-muted mb-2">
+        {list.total} {f.q ? "matching" : "staged"} {list.total === 1 ? "episode" : "episodes"}, {f.order} first
+      </p>
+      {list.rows.length === 0 ? (
+        <Empty>No episodes match.</Empty>
+      ) : (
       <div className="rounded-xl border border-border-default overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-[11px] uppercase tracking-wide text-muted">
@@ -317,7 +350,8 @@ async function EpisodesTab({ db, page }: { db: ReturnType<typeof getServiceClien
           </tbody>
         </table>
       </div>
-      <Pager page={list.page} pageSize={list.pageSize} total={list.total} hrefFor={(p) => `${BASE}?tab=episodes&page=${p}`} />
+      )}
+      <Pager page={list.page} pageSize={list.pageSize} total={list.total} hrefFor={(p) => href({ page: p })} />
     </section>
   )
 }
