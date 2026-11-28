@@ -3343,3 +3343,15 @@ Copy-only note on The Snowboard Catalog card: board photos are seeded from aroun
 - tsc: clean
 
 "Add your own photos" in the catalog card note is now a link: My Boards view for members with boards, All boards otherwise. Click not exercisable in local preview (dev server resource exhaustion; existing tabs fail the same way). Requested by Jay. Merged by Claude.
+
+## 2026-11-28 - Podcast staging episode search and newest-first order (feature)
+- type: feature
+- pr: #309
+- branch: claude/staging-episode-search
+- ids: none
+- scope: podcast-staging-episode-search-order
+- migration: none
+- status: merged
+- tsc: clean
+
+The Episodes tab on /admin/podcast/staging gets a search box (guest, episode name or archive label) and Newest first / Oldest first chips, newest first by default; search and order stay in the URL and through the pager, and the episodes API takes the same params. Query verified against prod data; admin page render not checked in a browser. Requested by Jay. Merged by Claude.
