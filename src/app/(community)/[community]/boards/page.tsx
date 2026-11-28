@@ -346,6 +346,10 @@ function BoardsPageInner() {
               {" "}{totalBoards.toLocaleString()} boards across {totalBrands.toLocaleString()} brands so far,
               and together we can build the whole thing.
             </p>
+            <p className="text-xs text-muted mt-2 max-w-md">
+              Most board photos are seeded from around the internet, so the record is messy: some are the
+              wrong year, the wrong colorway, or missing. Add your own photos to help clean it up.
+            </p>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
             <div className="grid grid-cols-2 gap-3">
