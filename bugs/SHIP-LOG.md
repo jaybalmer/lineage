@@ -3331,3 +3331,15 @@ Ran all three seeding tiers in prod: RetroSnow 69 rows, Issuu 367, Serper 2,537 
 - tsc: clean
 
 Copy-only note on The Snowboard Catalog card: board photos are seeded from around the internet, the record is messy, add your own photos to help clean it up. Requested by Jay. Merged by Claude.
+
+## 2026-11-28 - Boards catalog: "Add your own photos" link (feature)
+- type: feature
+- pr: #308
+- branch: feat/boards-photos-link
+- ids: none
+- scope: boards-catalog-photos-link
+- migration: none
+- status: merged
+- tsc: clean
+
+"Add your own photos" in the catalog card note is now a link: My Boards view for members with boards, All boards otherwise. Click not exercisable in local preview (dev server resource exhaustion; existing tabs fail the same way). Requested by Jay. Merged by Claude.
