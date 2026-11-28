@@ -3319,3 +3319,15 @@ Removed the per-visitor Serper lookup from /api/board-image so board image sourc
 - tsc: clean
 
 Ran all three seeding tiers in prod: RetroSnow 69 rows, Issuu 367, Serper 2,537 active. 2,769 of 3,675 boards now have a seeded image. Spot check found same-named bindings/boots matched to boards; those rows were soft-removed and the seeder now skips them, plus Facebook/Instagram crawler URLs. Merged by Claude.
+
+## 2026-11-28 - Boards catalog: seeded-photos note (feature)
+- type: feature
+- pr: #307
+- branch: feat/boards-catalog-seeded-note
+- ids: none
+- scope: boards-catalog-seeded-note
+- migration: none
+- status: merged
+- tsc: clean
+
+Copy-only note on The Snowboard Catalog card: board photos are seeded from around the internet, the record is messy, add your own photos to help clean it up. Requested by Jay. Merged by Claude.
