@@ -98,7 +98,7 @@ function AppNav({ path, isAuth, dropdownProps, communitySlug, communities }: {
 
 export function Nav() {
   const path = usePathname()
-  const { activePersonId, profileOverride, loadDbEntities, membership, activeCommunitySlug, communities, pendingTagCount, catalog, userEntities } = useLineageStore()
+  const { activePersonId, profileOverride, loadDbEntities, membership, activeCommunitySlug, communities, pendingTagCount, editorQueuePendingCount, claimQueuePendingCount, catalog, userEntities } = useLineageStore()
   const basePerson  = getPersonById(activePersonId)
   const loadedForId = useRef<string | null>(null)
 
@@ -129,6 +129,9 @@ export function Nav() {
     totalTokens,
     pendingTagCount,
     isEditor: membership.is_editor,
+    // Only shown alongside the Admin row, so the dot always has somewhere to
+    // lead. Founding-only members get the count on /admin itself.
+    adminAttentionCount: membership.is_editor ? claimQueuePendingCount + editorQueuePendingCount : 0,
     myTimelineHref,
   }
 

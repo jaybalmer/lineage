@@ -212,6 +212,13 @@ interface LineageStore {
   setEditorQueuePendingCount: (n: number) => void
   refreshEditorQueuePendingCount: () => void
 
+  // Open claim requests (pending or vouched) awaiting an editor at /admin/claims.
+  // Same poller and lifecycle as editorQueuePendingCount, but gated like the page
+  // (is_editor OR founding). Self-gating: refresh zeroes it without a request for
+  // anyone else, so the poller calls it unconditionally.
+  claimQueuePendingCount: number
+  refreshClaimQueuePendingCount: () => void
+
   // Toast notifications. "reward" is a celebratory variant (token earning) so
   // the earn moment reads distinctly from a neutral "info" or an "error".
   toasts: { id: string; message: string; type: "error" | "info" | "reward" }[]
@@ -1043,6 +1050,7 @@ export const useLineageStore = create<LineageStore>()(
           triggerPrefs: {},
           pendingTagCount: 0,
           editorQueuePendingCount: 0,
+          claimQueuePendingCount: 0,
         }),
 
       authReady: false,
@@ -1087,6 +1095,24 @@ export const useLineageStore = create<LineageStore>()(
             }
           })
           .catch(() => { /* silent — badge can stay stale */ })
+      },
+
+      claimQueuePendingCount: 0,
+      refreshClaimQueuePendingCount: () => {
+        const { activePersonId, membership } = get()
+        const canReview = membership?.is_editor || membership?.tier === "founding"
+        if (!isAuthUser(activePersonId) || !canReview) {
+          if (get().claimQueuePendingCount !== 0) set({ claimQueuePendingCount: 0 })
+          return
+        }
+        fetch("/api/admin/claims/count")
+          .then((r) => r.ok ? r.json() : null)
+          .then((r) => {
+            if (r && typeof r.count === "number") {
+              set({ claimQueuePendingCount: r.count })
+            }
+          })
+          .catch(() => { /* silent: badge can stay stale */ })
       },
 
       membership: FREE_MEMBERSHIP,
@@ -1173,7 +1199,7 @@ export const useLineageStore = create<LineageStore>()(
       // it on every mount, so persisting it buys nothing and overflows the quota
       // (BUG-188). Anonymous adds still need it to survive a reload before signup.
       partialize: (s) => {
-        const { dbClaims: _db, catalog: _cat, catalogLoaded: _cl, showMemberCard: _smc, authReady: _ar, communities: _comm, catalogError: _ce, toasts: _t, tokenEarnTick: _tet, celebrationQueue: _cq, showWelcomeCelebration: _swc, pendingTagCount: _ptc, ...rest } = s
+        const { dbClaims: _db, catalog: _cat, catalogLoaded: _cl, showMemberCard: _smc, authReady: _ar, communities: _comm, catalogError: _ce, toasts: _t, tokenEarnTick: _tet, celebrationQueue: _cq, showWelcomeCelebration: _swc, pendingTagCount: _ptc, claimQueuePendingCount: _cqp, ...rest } = s
         return isAuthUser(s.activePersonId)
           ? { ...rest, userEntities: EMPTY_USER_ENTITIES }
           : rest

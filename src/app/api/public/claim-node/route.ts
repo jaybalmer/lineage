@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServiceClient } from "@/lib/auth"
 import { verificationTierFor, vouchesRequiredForTier } from "@/lib/claim-request-helpers"
-import { claimRequestAdminHtml, claimRequestAdminText, sendClaimEmail } from "@/lib/emails/claim-emails"
+import { sendClaimAdminAlert } from "@/lib/emails/claim-emails"
 import {
   hashVisitorValue,
   getClientIp,
@@ -27,7 +27,6 @@ import type { Person } from "@/types"
 // Reuses the PB-010 Phase 4a abuse guards (public-tag), scoped to the node id.
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
-const ADMIN_NOTIFY_EMAIL = process.env.ADMIN_NOTIFY_EMAIL || "jay@lineage.community"
 
 export async function POST(req: NextRequest) {
   let body: Record<string, unknown>
@@ -147,25 +146,13 @@ export async function POST(req: NextRequest) {
 
   // D7: notify the admin per-claim, on submit (every tier is approve-first), so
   // an approval never sits silently. Fire-and-forget; never fail the request.
-  void sendClaimEmail({
-    to: ADMIN_NOTIFY_EMAIL,
-    subject: `New claim on ${person.display_name} to review`,
-    html: claimRequestAdminHtml({
-      personName: person.display_name,
-      claimantEmail: emailRaw,
-      tier,
-      note,
-      reviewLink: `${origin}/admin/claims`,
-    }),
-    text: claimRequestAdminText({
-      personName: person.display_name,
-      claimantEmail: emailRaw,
-      tier,
-      note,
-      reviewLink: `${origin}/admin/claims`,
-    }),
-    // Internal admin alert: no List-Unsubscribe, never suppressed.
-    listUnsubscribe: false,
+  void sendClaimAdminAlert({
+    kind: "email",
+    personName: person.display_name,
+    claimantEmail: emailRaw,
+    tier,
+    note,
+    reviewLink: `${origin}/admin/claims`,
   })
 
   // Anonymous by design (actor null); the visitor's PostHog distinct id, when
