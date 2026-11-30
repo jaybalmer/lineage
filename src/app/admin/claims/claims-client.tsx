@@ -37,6 +37,7 @@ export function ClaimsAdminClient({ initialRequests }: { initialRequests: ClaimR
   const refreshClaimQueuePendingCount = useLineageStore((s) => s.refreshClaimQueuePendingCount)
   const [requests, setRequests] = useState(initialRequests)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>(() =>
     Object.fromEntries(initialRequests.map((r) => [r.id, r.editor_notes ?? ""]))
@@ -51,6 +52,7 @@ export function ClaimsAdminClient({ initialRequests }: { initialRequests: ClaimR
 
   async function handleAction(req: ClaimRequestWithContext, action: "approve" | "deny" | "close") {
     setBusyId(req.id)
+    setNotice(null)
     clearError(req.id)
     try {
       // Persist any pending notes edits first so denial/approval emails see them.
@@ -66,10 +68,16 @@ export function ClaimsAdminClient({ initialRequests }: { initialRequests: ClaimR
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
       })
-      const data = await res.json() as ClaimRequest & { error?: string }
+      const data = await res.json() as ClaimRequest & { error?: string; outcome?: "linked" | "invited" }
       if (!res.ok) {
         setError(req.id, data.error ?? "Request failed")
         return
+      }
+      const name = req.person?.display_name ?? "This profile"
+      if (data.outcome === "linked") {
+        setNotice(`${name} is now linked to the claimant's account.`)
+      } else if (data.outcome === "invited") {
+        setNotice(`Approved. ${name} stays unclaimed until ${req.claimant_email} opens the sign-in link we emailed.`)
       }
       // Drop the row from the list; approve, deny and close all remove it from the open queue.
       setRequests((prev) => prev.filter((r) => r.id !== req.id))
@@ -121,6 +129,12 @@ export function ClaimsAdminClient({ initialRequests }: { initialRequests: ClaimR
 
         <AdminInvitePanel />
         <AdminMergePanel />
+
+        {notice && (
+          <div role="status" className="mb-4 rounded-lg border border-border-default bg-surface px-4 py-3 text-sm text-foreground">
+            {notice}
+          </div>
+        )}
 
         {requests.length === 0 ? (
           <div className="text-sm text-muted text-center py-12 border border-dashed border-border-default rounded-xl">
