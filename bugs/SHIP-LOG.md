@@ -3403,3 +3403,15 @@ The archive panel's link to the subject's Linestry page was small grey text unde
 - tsc: clean
 
 Approving a claim now folds the page into the claimant's account on both the email and member paths, and restores the rider's name. Two already-approved claims (Jason Ford, Dano Pendygrasse) were repaired in prod; pages merged, old URLs redirect. Reported by Jay. Merged by Claude.
+
+## 2026-11-30 - Episode guests: Edit guests button, guest recorded on publish (feature)
+- type: feature
+- pr: #314
+- branch: claude/episode-guests
+- ids: none
+- scope: episode-guests
+- migration: none (additive event_guests backfill, 211 rows, applied 2026-11-30)
+- status: merged
+- tsc: clean
+
+Bulk-published FNRad episodes had no guest, so they were missing from the guest's page. Editors get an Edit guests button, publishing now records an exact-match guest, and 211 episodes were filled in. 81 remain for hand matching. Reported by Jay. Merged by Claude.
