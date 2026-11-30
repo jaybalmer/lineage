@@ -3379,3 +3379,15 @@ FNRAD_CHALLENGE points at Pat Bridges and pat_bridges__fnrad_s12e9 (was Schoph, 
 - tsc: clean
 
 Claims count (avatar dot, Admin row, /admin button and callout), admin emails on member claim submit and vouch threshold, Close request for orphaned claims (no email), open-days and Expired labels. Finding: merge_person_into repoints claim_requests.node_id to a profiles id when the canonical is a member account, so brief F8 is wrong; the one open request is that case and its claimant already owns the profile. Left open for Jay to close. Route handlers verified against an in-memory DB and UI with mocked endpoints; signed-in prod session and Resend delivery not exercised. Merged by Claude.
+
+## 2026-11-29 - FNRad archive panel: rider page link up top (bugfix)
+- type: bugfix
+- pr: #312
+- branch: fix/fnrad-archive-rider-link
+- ids: none
+- scope: fnrad-archive-rider-link
+- migration: none
+- status: merged
+- tsc: clean
+
+The archive panel's link to the subject's Linestry page was small grey text under the story cards. It is now a full-width button under "See X's path", and the name links too, for every subject type with a catalog page. Reported by Jay. Merged by Claude.
