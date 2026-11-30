@@ -3355,3 +3355,15 @@ Copy-only note on The Snowboard Catalog card: board photos are seeded from aroun
 - tsc: clean
 
 The Episodes tab on /admin/podcast/staging gets a search box (guest, episode name or archive label) and Newest first / Oldest first chips, newest first by default; search and order stay in the URL and through the pager, and the episodes API takes the same params. Query verified against prod data; admin page render not checked in a browser. Requested by Jay. Merged by Claude.
+
+## 2026-11-29 - FNRad weekly challenge moved to S12E9 Pat Bridges (feature)
+- type: feature
+- pr: #310
+- branch: claude/fnrad-challenge-s12e9
+- ids: none
+- scope: fnrad-challenge-s12e9
+- migration: none
+- status: merged
+- tsc: clean
+
+FNRAD_CHALLENGE points at Pat Bridges and pat_bridges__fnrad_s12e9 (was Schoph, S12E8). The episode itself was published from staging 2026-11-28 (data only). Requested by Jay. Merged by Claude.
