@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { revalidateTag } from "next/cache"
+import { resyncPublicSlug } from "@/lib/public-slug"
 
 interface GhostIdentity {
   display_name: string | null
   birth_year: number | null
   riding_since: number | null
   bio: string | null
-  avatar_url: string | null
 }
 
 /**
@@ -34,33 +35,49 @@ interface GhostIdentity {
  */
 export async function promoteGhostToAccount(
   db: SupabaseClient,
-  args: { ghostId: string; userId: string; placeholderName: string; note?: string },
-): Promise<{ claimed: boolean; display_name: string | null }> {
-  const { ghostId, userId, placeholderName, note } = args
+  args: {
+    ghostId: string
+    userId: string
+    placeholderName: string
+    note?: string
+    /** The editor who approved it, when one did. Defaults to the account itself. */
+    adminId?: string
+    claimRequestId?: string
+  },
+): Promise<{ claimed: boolean; display_name: string | null; error?: string }> {
+  const { ghostId, userId, placeholderName, note, adminId, claimRequestId } = args
   const nowIso = new Date().toISOString()
 
   // Read the visitor's identity off the ghost BEFORE the fold deletes it. The
   // public "I was there" form stored the typed name as people.display_name; a
   // seeded legend node carries the editorial name. Either way it is the name we
   // restore.
-  const { data: ghostRow } = await db
+  // people has no avatar_url column; selecting it fails the whole read, which
+  // used to leave every promoted account on its email-prefix name.
+  const { data: ghostRow, error: ghostErr } = await db
     .from("people")
-    .select("display_name, birth_year, riding_since, bio, avatar_url")
+    .select("display_name, birth_year, riding_since, bio")
     .eq("id", ghostId)
     .maybeSingle()
+  if (ghostErr) {
+    // The fold deletes this row, so do not proceed without its identity.
+    console.error("[promoteGhostToAccount] ghost read failed:", ghostErr.message)
+    return { claimed: false, display_name: null, error: ghostErr.message }
+  }
   const ghostIdentity = (ghostRow as GhostIdentity | null) ?? null
 
   // ── Fold the ghost into the account via the shared repoint list ─────────────
   // canonical_kind='profiles': the account lives in profiles, not people. Not a
-  // dry run. p_admin_id is the account itself (self-claim attribution in
-  // merge_log). The RPC also stamps profiles.merged_from_id = ghost.
+  // dry run. p_admin_id is the approving editor, else the account itself
+  // (self-claim attribution in merge_log). The RPC also stamps profiles.merged_from_id = ghost.
   const { error: mergeErr } = await db.rpc("merge_person_into", {
     p_ghost_id: ghostId,
     p_canonical_id: userId,
     p_canonical_kind: "profiles",
-    p_admin_id: userId,
+    p_admin_id: adminId ?? userId,
     p_dry_run: false,
     p_note: note ?? "promote_ghost",
+    p_claim_request_id: claimRequestId ?? null,
   })
   if (mergeErr) {
     // Transactional: nothing was repointed or deleted. Report not-claimed rather
@@ -70,8 +87,18 @@ export async function promoteGhostToAccount(
       userId,
       error: mergeErr.message,
     })
-    return { claimed: false, display_name: null }
+    return { claimed: false, display_name: null, error: mergeErr.message }
   }
+
+  // Podcast staging nodes remember the person they matched and are not in the
+  // RPC's repoint list. Left alone, the next publish would write mentions
+  // against the deleted node.
+  const { error: stagingErr } = await db
+    .from("podcast_staging_nodes")
+    .update({ subject_id: userId })
+    .eq("subject_type", "person")
+    .eq("subject_id", ghostId)
+  if (stagingErr) console.error("[promoteGhostToAccount] staging repoint failed:", stagingErr.message)
 
   // ── Restore the visitor's identity onto the profile ─────────────────────────
   // Name: overwrite only a blank or email-placeholder name, never a real name
@@ -80,7 +107,7 @@ export async function promoteGhostToAccount(
   // is already set by the RPC, so it is not touched here.
   const { data: profRow } = await db
     .from("profiles")
-    .select("display_name, birth_year, riding_since, bio, avatar_url")
+    .select("display_name, birth_year, riding_since, bio")
     .eq("id", userId)
     .maybeSingle()
   const profile = profRow as GhostIdentity | null
@@ -96,9 +123,23 @@ export async function promoteGhostToAccount(
   if (!profile?.birth_year && ghostIdentity?.birth_year) profUpdate.birth_year = ghostIdentity.birth_year
   if (!profile?.riding_since && ghostIdentity?.riding_since) profUpdate.riding_since = ghostIdentity.riding_since
   if (!profile?.bio && ghostIdentity?.bio) profUpdate.bio = ghostIdentity.bio
-  if (!profile?.avatar_url && ghostIdentity?.avatar_url) profUpdate.avatar_url = ghostIdentity.avatar_url
 
-  await db.from("profiles").update(profUpdate).eq("id", userId)
+  const { error: profErr } = await db.from("profiles").update(profUpdate).eq("id", userId)
+  if (profErr) console.error("[promoteGhostToAccount] identity restore failed:", profErr.message)
+
+  // A restored name must carry the /t/ slug with it (BUG-159). Never fatal: the
+  // fold already landed.
+  if (!profErr && typeof profUpdate.display_name === "string") {
+    try {
+      await resyncPublicSlug("profile", userId, profUpdate.display_name, db)
+    } catch (e) {
+      console.error("[promoteGhostToAccount] slug resync failed:", e)
+    }
+  }
+
+  // Flush the proxy's alias map so the old page URL redirects immediately.
+  // Two-arg form: updateTag() is Server-Action-only and 500s in route handlers.
+  revalidateTag("person-redirects", { expire: 0 })
 
   const displayName =
     (profUpdate.display_name as string | undefined) ?? profile?.display_name ?? null

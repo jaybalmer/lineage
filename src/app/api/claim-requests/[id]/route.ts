@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { revalidateTag } from "next/cache"
 import { requireEditor, getServiceClient } from "@/lib/auth"
-import { nameToSlug } from "@/lib/utils"
 import {
   claimApprovedHtml,
   claimApprovedText,
@@ -11,9 +9,10 @@ import {
   sendClaimEmail,
 } from "@/lib/emails/claim-emails"
 import { applyNodeInvite } from "@/lib/node-invite"
+import { promoteGhostToAccount } from "@/lib/promote-ghost"
 import { awardContributionTokens } from "@/lib/tokens"
 import { trackServerEvent } from "@/lib/track-server"
-import type { ClaimRequest, MergePersonResult } from "@/types"
+import type { ClaimRequest } from "@/types"
 
 function trackError(origin: string, tag: string, payload: Record<string, unknown>) {
   void fetch(`${origin}/api/track/claim-error`, {
@@ -21,13 +20,6 @@ function trackError(origin: string, tag: string, payload: Record<string, unknown
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ tag, payload }),
   }).catch(() => {})
-}
-
-function sumDedupCounts(refs: Record<string, string[]> | null | undefined): number {
-  if (!refs) return 0
-  let total = 0
-  for (const arr of Object.values(refs)) total += Array.isArray(arr) ? arr.length : 0
-  return total
 }
 
 const NODE_MISSING_ERROR =
@@ -44,6 +36,31 @@ async function nodeExists(
     return { ok: false }
   }
   return { ok: true, exists: !!data }
+}
+
+/**
+ * The fold repoints every claim_request on the node to the account. Any other
+ * open one would linger in the queue against a profile that is now taken.
+ */
+async function denyCompetingClaims(
+  db: SupabaseClient,
+  args: { claimRequestId: string; accountId: string; adminId: string; nowIso: string },
+): Promise<number> {
+  const { data, error } = await db
+    .from("claim_requests")
+    .update({
+      status: "denied",
+      status_reason: "target_already_claimed",
+      resolved_at: args.nowIso,
+      resolved_by: args.adminId,
+      updated_at: args.nowIso,
+    })
+    .eq("node_id", args.accountId)
+    .neq("id", args.claimRequestId)
+    .in("status", ["pending", "vouched"])
+    .select("id")
+  if (error) console.error("[admin claim PATCH] competing claims not closed:", error)
+  return data?.length ?? 0
 }
 
 type Action =
@@ -74,19 +91,13 @@ function parseAction(body: unknown): Action | null {
 //   { action: "close" }  (orphaned requests only: the people row is gone; no email)
 //   { action: "update_notes", editor_notes: string | null }
 //
-// Approve path (PB-008 Phase 2 Session 3):
-//   Delegates to public.merge_person() — a single Postgres transaction that
-//   flips claim status, repoints every people-referencing FK from the ghost
-//   row to the claimant's canonical row (Path B) or claims the ghost in
-//   place (Path A), auto-denies competing pending claims, writes merge_log,
-//   and (Path B) hard-deletes the ghost. Idempotent: re-clicking or two
-//   simultaneous calls both resolve to noop=true via the FOR UPDATE lock on
-//   the claim_requests row inside the RPC.
-//
-// After a non-noop success, revalidateTag("person-redirects", { expire: 0 })
-// flushes the proxy's alias map so the merged URL redirects immediately.
-// Two-arg form is required by Next 16; updateTag() is Server-Action-only
-// and would 500 in a Route Handler.
+// Approve path: the claimed node is folded into the claimant's account
+// (profiles row) by promoteGhostToAccount, for member claims and for email
+// claims whose email already has an account. An email claim with no account yet
+// gets an invite and folds at signup. The older merge_person RPC is not used:
+// it looks for a people row claimed_by the claimant, which accounts do not
+// have, so it marked the node claimed in place and left it as a second page the
+// claimant's account had no link to.
 //
 // Deny + update_notes paths are unchanged from Session 2 — simple field
 // writes with a race guard on status.
@@ -203,12 +214,10 @@ export async function PATCH(
   }
 
   // ── APPROVE (public_invite): email-first claim ───────────────────────────
-  // node-claim-by-admin-invite. NO merge_person (the claimant has no account
-  // yet, so the RPC's claimed_by lookup is the wrong tool — see the route
-  // header in /api/public/claim-complete). Instead: mark the claim approved,
-  // then run the shared applyNodeInvite steps (stamp invite_email, flip
-  // catalog -> unclaimed, send the account-creating invite magic link). The
-  // fold-in happens at signup via promoteGhostToAccount (see
+  // node-claim-by-admin-invite. Mark the claim approved, then run the shared
+  // applyNodeInvite steps (stamp invite_email, flip catalog -> unclaimed). If
+  // the email already has an account the node folds in right there; otherwise
+  // the account-creating invite goes out and the fold-in happens at signup (see
   // /api/public/admin-invite-complete). Idempotent: re-approve is blocked by the
   // status guard above. The claim-update runs FIRST so a racing second approver
   // loses on the status race guard and never re-stamps or double-emails.
@@ -247,7 +256,16 @@ export async function PATCH(
       )
     }
 
-    const invite = await applyNodeInvite(db, { nodeId: current.node_id, email, origin })
+    const invite = await applyNodeInvite(db, {
+      nodeId: current.node_id,
+      email,
+      origin,
+      approvedClaim: { id, adminId: user.id },
+    })
+    const accountId = invite.ok ? invite.accountId : null
+    if (accountId) {
+      await denyCompetingClaims(db, { claimRequestId: id, accountId, adminId: user.id, nowIso })
+    }
     if (!invite.ok) {
       // The claim is approved; a missing node only means the invite email/stamp
       // could not run. Log rather than 500 on this edge (a real visitor claim
@@ -259,141 +277,118 @@ export async function PATCH(
       claim_request_id: id,
       node_id: current.node_id,
       verification_tier: current.verification_tier,
+      folded: !!accountId,
     }, { actorId: user.id })
 
-    return NextResponse.json(updated)
+    return NextResponse.json({ ...updated, outcome: accountId ? "linked" : "invited" })
   }
 
-  // ── APPROVE path: route everything through public.merge_person() ─────────
-  // The RPC handles status flip, FK repoint, ghost delete, merge_log write,
-  // alias inserts, and competing-claim auto-deny — all in one transaction.
-  // Idempotent + concurrent-safe: the FOR UPDATE lock on claim_requests
-  // inside the RPC serialises racing approvers; the loser falls through the
-  // idempotency check and returns noop=true.
+  // ── APPROVE (member): fold the node into the claimant's account ──────────
+  // Fold first, status second. The fold is one transaction that row-locks the
+  // node, so a racing approver gets "does not exist"; a crash in between leaves
+  // a request the queue shows as already owned by the claimant, closable.
   if (action.action === "approve") {
-    // Token earning (brief §5.1): an approved claim is the point where an
-    // invite converts to a real member, worth +5 to the inviter. Path B of
-    // merge_person hard-deletes the ghost row, so capture invited_by BEFORE
-    // the RPC runs.
-    const { data: ghostPerson } = await db
-      .from("people")
-      .select("invited_by")
-      .eq("id", current.node_id)
-      .maybeSingle()
-    const inviterId = (ghostPerson?.invited_by as string | null) ?? null
+    const claimantId = current.claimant_id
+    if (!claimantId) {
+      return NextResponse.json({ error: "Claim has no claimant account" }, { status: 400 })
+    }
 
-    const { data: rpcData, error: rpcError } = await db.rpc("merge_person", {
-      p_claim_request_id: id,
-      p_admin_id: user.id,
+    const [nodeRes, profileRes, userRes] = await Promise.all([
+      db
+        .from("people")
+        .select("display_name, invited_by, claimed_by")
+        .eq("id", current.node_id)
+        .maybeSingle(),
+      db.from("profiles").select("id, is_archived").eq("id", claimantId).maybeSingle(),
+      db.auth.admin.getUserById(claimantId),
+    ])
+    if (nodeRes.error || profileRes.error) {
+      console.error("[admin claim PATCH approve lookup]", nodeRes.error ?? profileRes.error)
+      return NextResponse.json({ error: "Failed to check the claimed profile" }, { status: 500 })
+    }
+    const node = nodeRes.data
+    if (!node) return NextResponse.json({ error: NODE_MISSING_ERROR }, { status: 409 })
+    if (node.claimed_by) {
+      return NextResponse.json({ error: "This profile is already claimed" }, { status: 409 })
+    }
+    if (!profileRes.data || profileRes.data.is_archived) {
+      return NextResponse.json(
+        { error: "The claimant has no active account to link this profile to" },
+        { status: 409 },
+      )
+    }
+
+    // Read before the fold deletes the row.
+    const personName = (node.display_name as string | null) ?? "your profile"
+    const inviterId = (node.invited_by as string | null) ?? null
+    const email = userRes.data.user?.email?.toLowerCase() ?? null
+
+    const fold = await promoteGhostToAccount(db, {
+      ghostId: current.node_id,
+      userId: claimantId,
+      placeholderName: email ? email.split("@")[0] : "",
+      note: "admin_approved_member_claim",
+      adminId: user.id,
+      claimRequestId: id,
     })
-
-    if (rpcError) {
-      const msg = rpcError.message ?? ""
-      if (msg.includes("canonical_row_lookup_ambiguous")) {
-        trackError(origin, "canonical_row_lookup_ambiguous", {
-          claim_request_id: id, claimant_id: current.claimant_id, node_id: current.node_id,
-        })
-        return NextResponse.json(
-          { error: "Claimant has multiple candidate canonical rows — manual admin review required." },
-          { status: 409 },
-        )
-      }
-      if (msg.includes("path_b_unavailable_non_uuid_ghost_id") || msg.includes("path_b_unavailable_non_uuid_canonical_id")) {
-        trackError(origin, "fk_repoint_orphan", {
-          claim_request_id: id, node_id: current.node_id, reason: "non_uuid_id",
-        })
-        return NextResponse.json(
-          { error: "This person's id is not in UUID format; merge cannot run safely until the id is migrated." },
-          { status: 409 },
-        )
-      }
-      if (msg.includes("merge_idempotency_check_failed")) {
-        trackError(origin, "merge_idempotency_check_failed", {
-          claim_request_id: id, message: msg,
-        })
-        return NextResponse.json(
-          { error: "Merge state inconsistent — escalate." },
-          { status: 500 },
-        )
-      }
-      if (msg.includes("ghost_row_missing")) {
+    if (!fold.claimed) {
+      if (fold.error?.includes("ghost_row_missing")) {
         return NextResponse.json({ error: NODE_MISSING_ERROR }, { status: 409 })
       }
-      if (msg.includes("claim_request_not_actionable") || msg.includes("claim_request_not_found")) {
-        return NextResponse.json({ error: msg }, { status: 409 })
-      }
-      console.error("[admin claim PATCH approve rpc]", rpcError)
-      trackError(origin, "merge_partial_failure", { claim_request_id: id, message: msg })
-      return NextResponse.json({ error: "Merge failed" }, { status: 500 })
+      trackError(origin, "merge_partial_failure", { claim_request_id: id, message: fold.error })
+      return NextResponse.json({ error: "Merge failed; nothing was changed" }, { status: 500 })
     }
 
-    const result = rpcData as MergePersonResult
+    const { data: resolved, error: resolveErr } = await db
+      .from("claim_requests")
+      .update({
+        status: "approved",
+        status_reason: "admin_approved",
+        resolved_at: nowIso,
+        resolved_by: user.id,
+        updated_at: nowIso,
+      })
+      .eq("id", id)
+      .select("*")
+      .single()
+    const autoDenied = await denyCompetingClaims(db, {
+      claimRequestId: id, accountId: claimantId, adminId: user.id, nowIso,
+    })
 
-    // Cache-bust the redirect map ONLY if a real merge happened. Noop replays
-    // don't change the alias surface, so we skip the revalidate to avoid a
-    // thundering-herd of refreshes when admins double-click approve.
-    if (!result.noop) {
-      revalidateTag("person-redirects", { expire: 0 })
-    }
-
-    // Onboard award fires once per real merge (noop replays skip it, which
-    // also prevents double-awarding on approve re-clicks). Self-claims where
-    // the inviter is the claimant earn nothing.
-    if (!result.noop && inviterId && inviterId !== current.claimant_id) {
+    // Token earning (brief §5.1): an approved claim is the point where an
+    // invite converts to a real member, worth +5 to the inviter. Self-claims
+    // where the inviter is the claimant earn nothing.
+    if (inviterId && inviterId !== claimantId) {
       await awardContributionTokens(db, inviterId, 5, "contribution_onboard")
     }
 
     trackServerEvent(origin, "claim-event", "claim_approved", {
       claim_request_id: id,
-      path: result.path,
-      noop: result.noop,
-      ghost_id: result.ghost_id,
-      canonical_id: result.canonical_id,
-      references_repointed: result.references_repointed,
-      deduplicated: sumDedupCounts(result.references_deduplicated),
-      alias_rewrites: result.alias_rewrites,
-      claim_requests_auto_denied: result.claim_requests_auto_denied,
+      path: "merge",
+      noop: false,
+      ghost_id: current.node_id,
+      canonical_id: claimantId,
+      claim_requests_auto_denied: autoDenied,
     }, { actorId: user.id })
 
-    // Re-load the (now resolved) claim_request so the response matches the
-    // pre-RPC shape clients expect.
-    const { data: resolved, error: reloadErr } = await db
-      .from("claim_requests")
-      .select("*")
-      .eq("id", id)
-      .single()
-    if (reloadErr || !resolved) {
-      console.error("[admin claim PATCH approve reload]", reloadErr)
-      return NextResponse.json({ error: "Approved but failed to reload" }, { status: 500 })
+    if (email) {
+      const profileLink = `${origin}/people/${claimantId}`
+      void sendClaimEmail({
+        to: email,
+        subject: `Your claim was approved`,
+        html: claimApprovedHtml(personName, profileLink),
+        text: claimApprovedText(personName, profileLink),
+      })
     }
 
-    // Email claimant — skipped on noop replays so we don't double-send.
-    if (!result.noop) {
-      try {
-        // Reached only for member claims (public_invite returns earlier), so
-        // claimant_id is always set here; the ?? "" keeps TS happy on the now
-        // nullable column and getUserById("") would just resolve to no email.
-        const [{ data: claimantUser }, { data: person }] = await Promise.all([
-          db.auth.admin.getUserById(current.claimant_id ?? ""),
-          db.from("people").select("display_name").eq("id", result.canonical_id).maybeSingle(),
-        ])
-        const email = claimantUser.user?.email
-        const personName = person?.display_name ?? "your profile"
-        if (email) {
-          const profileLink = `${origin}/people/${nameToSlug(personName) || result.canonical_id}`
-          void sendClaimEmail({
-            to: email,
-            subject: `Your claim was approved`,
-            html: claimApprovedHtml(personName, profileLink),
-            text: claimApprovedText(personName, profileLink),
-          })
-        }
-      } catch (err) {
-        console.error("[admin claim PATCH approve email]", err)
-      }
+    if (resolveErr || !resolved) {
+      console.error("[admin claim PATCH approve resolve]", resolveErr)
+      return NextResponse.json(
+        { error: "The profile was linked, but the request could not be marked approved. Refresh and use Close request." },
+        { status: 500 },
+      )
     }
-
-    return NextResponse.json(resolved)
+    return NextResponse.json({ ...resolved, outcome: "linked" })
   }
 
   // ── DENY path: simple status flip (no merge) ─────────────────────────────

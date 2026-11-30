@@ -1,8 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { claimInviteHtml, claimInviteText, sendClaimEmail } from "@/lib/emails/claim-emails"
+import {
+  claimApprovedHtml,
+  claimApprovedText,
+  claimInviteHtml,
+  claimInviteText,
+  sendClaimEmail,
+} from "@/lib/emails/claim-emails"
+import { promoteGhostToAccount } from "@/lib/promote-ghost"
 
 export type NodeInviteResult =
-  | { ok: true; personName: string }
+  // accountId is set when the node was folded straight into an existing account.
+  | { ok: true; personName: string; accountId: string | null }
   | { ok: false; reason: "node_not_found" }
 
 // node-claim-by-admin-invite (PR #138). The post-approval steps shared by the
@@ -13,13 +21,26 @@ export type NodeInviteResult =
 // one helper means invite semantics stay single-sourced: admin-invite-complete
 // then folds the node in at signup unchanged, regardless of which path sent it.
 //
+// approvedClaim is passed only by the approval branch. The claimant may already
+// have an account under that email (they signed up, signed out, then used the
+// signed-out claim form). Their account would never reach /auth/complete on its
+// own, so the node would sit unclaimed beside it. With a confirmed email and a
+// live profile there is nothing to wait for: fold now and send the plain
+// "approved" email. The editor-initiated invite never folds early, because
+// nobody on the other end has asked for the profile yet.
+//
 // Best-effort email: sendClaimEmail no-ops without RESEND_API_KEY and never
 // throws, so a preview/dev run still stamps the node and returns ok.
 export async function applyNodeInvite(
   db: SupabaseClient,
-  args: { nodeId: string; email: string; origin: string },
+  args: {
+    nodeId: string
+    email: string
+    origin: string
+    approvedClaim?: { id: string; adminId: string }
+  },
 ): Promise<NodeInviteResult> {
-  const { nodeId, email, origin } = args
+  const { nodeId, email, origin, approvedClaim } = args
 
   const { data: node } = await db
     .from("people")
@@ -45,6 +66,38 @@ export async function applyNodeInvite(
       email,
       options: { redirectTo: `${origin}/auth/complete` },
     })
+    const account = linkData?.user
+    if (approvedClaim && !linkErr && account?.email_confirmed_at) {
+      const { data: profile } = await db
+        .from("profiles")
+        .select("id, is_archived")
+        .eq("id", account.id)
+        .maybeSingle()
+      if (profile && !profile.is_archived) {
+        const { claimed } = await promoteGhostToAccount(db, {
+          ghostId: nodeId,
+          userId: account.id,
+          placeholderName: email.split("@")[0],
+          note: "admin_approved_email_claim",
+          adminId: approvedClaim.adminId,
+          claimRequestId: approvedClaim.id,
+        })
+        if (claimed) {
+          // By id, not slug: the page canonicalizes, and a name can collide.
+          const profileLink = `${origin}/people/${account.id}`
+          void sendClaimEmail({
+            to: email,
+            subject: `Your claim was approved`,
+            html: claimApprovedHtml(personName, profileLink),
+            text: claimApprovedText(personName, profileLink),
+          })
+          return { ok: true, personName, accountId: account.id }
+        }
+        // Fold failed and rolled back: fall through to the sign-in link, which
+        // retries the fold in admin-invite-complete.
+      }
+    }
+
     const link = linkData?.properties?.action_link
     if (!linkErr && link) {
       void sendClaimEmail({
@@ -60,5 +113,5 @@ export async function applyNodeInvite(
     console.error("[applyNodeInvite email]", err)
   }
 
-  return { ok: true, personName }
+  return { ok: true, personName, accountId: null }
 }
