@@ -3391,3 +3391,15 @@ Claims count (avatar dot, Admin row, /admin button and callout), admin emails on
 - tsc: clean
 
 The archive panel's link to the subject's Linestry page was small grey text under the story cards. It is now a full-width button under "See X's path", and the name links too, for every subject type with a catalog page. Reported by Jay. Merged by Claude.
+
+## 2026-11-30 - Claim approval links the profile to the account (bug)
+- type: bug
+- pr: #313
+- branch: claude/profile-claiming-issues-16d201
+- ids: none
+- scope: claim-approval-fold
+- migration: none (GATED data repair for two approved claims, approved by Jay and applied 2026-11-30)
+- status: merged
+- tsc: clean
+
+Approving a claim now folds the page into the claimant's account on both the email and member paths, and restores the rider's name. Two already-approved claims (Jason Ford, Dano Pendygrasse) were repaired in prod; pages merged, old URLs redirect. Reported by Jay. Merged by Claude.
