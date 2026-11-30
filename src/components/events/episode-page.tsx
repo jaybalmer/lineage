@@ -18,6 +18,7 @@ import { addStoryAboutHref } from "@/lib/fnrad"
 import { parseYouTubeId, formatEventDateRange } from "@/lib/utils"
 import { StackView } from "@/components/public-timeline/stack-view"
 import { StackCurateModal } from "@/components/ui/stack-curate-modal"
+import { EpisodeGuestsModal } from "@/components/ui/episode-guests-modal"
 import { MentionEditorModal } from "@/components/ui/mention-editor-modal"
 import { MentionGroup } from "@/components/feed/mention-group"
 import { groupMentionsByMoment } from "@/lib/mentions"
@@ -68,6 +69,7 @@ export function EpisodeView({ instance }: { instance: Event }) {
   const [loading, setLoading] = useState(true)
   const [guestIds, setGuestIds] = useState<string[]>([])
   const [curating, setCurating] = useState(false)
+  const [editingGuests, setEditingGuests] = useState(false)
   const [mentions, setMentions] = useState<Mention[]>([])
   const [addingMention, setAddingMention] = useState(false)
   const [editingMention, setEditingMention] = useState<Mention | null>(null)
@@ -87,9 +89,12 @@ export function EpisodeView({ instance }: { instance: Event }) {
       .then((data) => { setPayload(data); setLoading(false) })
       .catch(() => setLoading(false))
   }
+  function loadGuests() {
+    fetch(`/api/events/${instance.id}/guests`).then((r) => r.json()).then((d) => setGuestIds(d?.person_ids ?? [])).catch(() => {})
+  }
   useEffect(() => {
     loadStack()
-    fetch(`/api/events/${instance.id}/guests`).then((r) => r.json()).then((d) => setGuestIds(d?.person_ids ?? [])).catch(() => {})
+    loadGuests()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [instance.id])
 
@@ -204,8 +209,17 @@ export function EpisodeView({ instance }: { instance: Event }) {
           onClose={() => setCurating(false)}
           onSaved={() => {
             loadStack()
-            fetch(`/api/events/${instance.id}/guests`).then((r) => r.json()).then((d) => setGuestIds(d?.person_ids ?? [])).catch(() => {})
+            loadGuests()
           }}
+        />
+      )}
+
+      {editingGuests && (
+        <EpisodeGuestsModal
+          episodeId={instance.id}
+          knownNames={Object.fromEntries(guests.map((g) => [g.id, g.display_name]))}
+          onClose={() => setEditingGuests(false)}
+          onSaved={() => { loadStack(); loadGuests() }}
         />
       )}
 
@@ -280,6 +294,10 @@ export function EpisodeView({ instance }: { instance: Event }) {
               <button onClick={() => setCurating(true)} disabled={loading}
                 className="text-xs px-3 py-1.5 bg-[#1C1917] text-white rounded-lg hover:bg-[#292524] disabled:opacity-50 transition-colors font-medium">
                 Curate featured set
+              </button>
+              <button onClick={() => setEditingGuests(true)} disabled={loading}
+                className="text-xs px-3 py-1.5 rounded-lg border border-border-default text-foreground hover:bg-surface-hover disabled:opacity-50 transition-colors font-medium">
+                {guests.length > 0 ? "Edit guests" : "Add guest"}
               </button>
               <button onClick={() => setAddingMention(true)}
                 className="text-xs px-3 py-1.5 rounded-lg border border-border-default text-foreground hover:bg-surface-hover transition-colors font-medium">

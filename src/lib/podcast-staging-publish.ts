@@ -110,6 +110,7 @@ export type PublishPlan = {
     episodes_attached: number
     nodes_created: number
     nodes_matched_at_publish: number
+    guests_added: number
     mentions_inserted: number
     mentions_skipped_existing: number
     refusals: string[]
@@ -135,6 +136,23 @@ function exclusionReason(m: MentionRow): string | null {
   const blocker = approveBlocker(n)
   if (blocker) return `node not publishable: ${blocker}`
   return null
+}
+
+/**
+ * The catalog person an episode's guest field names, or null when it is not
+ * certain. Only people this episode actually talks about are considered, and
+ * the name must match exactly and point at one person, so "Remembering X" and
+ * two-guest titles are left for an editor.
+ */
+export function matchGuest(
+  guest: string | null,
+  people: { name: string; subjectId: string }[],
+): string | null {
+  const norm = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase()
+  const want = norm(guest ?? "")
+  if (!want) return null
+  const ids = new Set(people.filter((p) => norm(p.name) === want).map((p) => p.subjectId))
+  return ids.size === 1 ? [...ids][0] : null
 }
 
 const NODE_COLS = "id, subject_type, name, resolution, subject_id, ghost, flags, decision, merged_into, published_created"
@@ -259,6 +277,7 @@ export async function publishEpisodes(
     episodes_attached: 0,
     nodes_created: 0,
     nodes_matched_at_publish: 0,
+    guests_added: 0,
     mentions_inserted: 0,
     mentions_skipped_existing: 0,
     refusals: [] as string[],
@@ -457,6 +476,33 @@ export async function publishEpisodes(
       await db.from("podcast_staging_mentions").update({ published_mention_id: mentionId }).in("id", stagedIds)
     }
     result.mentions_skipped_existing += [...stagedByKey.keys()].filter((k) => preexisting.has(k)).length
+
+    // Header guest, so the episode lands on the guest's page. Never overrides
+    // guests an editor already set.
+    const guestId = matchGuest(
+      e.guest,
+      mentions
+        .filter((m) => m.story?.episode_id === e.id && m.node?.subject_type === "person")
+        .filter((m) => m.published_mention_id || (exclusionReason(m) === null && !failedNodes.has(m.node!.id)))
+        .flatMap((m) => {
+          const subjectId = subjectIdByNode.get(m.node!.id) ?? m.node!.subject_id
+          return subjectId ? [{ name: m.node!.name, subjectId }] : []
+        }),
+    )
+    if (guestId) {
+      const { data: hasGuest, error: readErr } = await db
+        .from("event_guests")
+        .select("person_id")
+        .eq("event_id", eventId)
+        .limit(1)
+      if (!readErr && !hasGuest?.length) {
+        const { error } = await db
+          .from("event_guests")
+          .insert({ event_id: eventId, person_id: guestId, position: 0, added_by: actorId })
+        if (error) result.refusals.push(`${label(e)}: guest not added: ${error.message}`)
+        else result.guests_added++
+      }
+    }
 
     await db
       .from("podcast_staging_episodes")

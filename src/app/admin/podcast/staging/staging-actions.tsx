@@ -655,6 +655,7 @@ type PublishPlan = {
     episodes_attached: number
     nodes_created: number
     nodes_matched_at_publish: number
+    guests_added: number
     mentions_inserted: number
     mentions_skipped_existing: number
     refusals: string[]
@@ -773,6 +774,7 @@ export function PublishPanel({
             {done.episodes_created > 0 && `Created the episode (hidden). `}
             {done.episodes_attached > 0 && `Attached to an existing episode. `}
             {done.nodes_created > 0 && `Created ${plural(done.nodes_created, "node", "nodes")}. `}
+            {done.guests_added > 0 && `${plural(done.guests_added, "guest", "guests")} added. `}
             {done.nodes_matched_at_publish > 0 && `${plural(done.nodes_matched_at_publish, "node", "nodes")} matched the catalog at publish. `}
             {done.mentions_skipped_existing > 0 && `${done.mentions_skipped_existing} already existed.`}
           </p>
