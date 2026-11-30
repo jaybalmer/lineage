@@ -3367,3 +3367,15 @@ The Episodes tab on /admin/podcast/staging gets a search box (guest, episode nam
 - tsc: clean
 
 FNRAD_CHALLENGE points at Pat Bridges and pat_bridges__fnrad_s12e9 (was Schoph, S12E8). The episode itself was published from staging 2026-11-28 (data only). Requested by Jay. Merged by Claude.
+
+## 2026-11-29 - Admin claims queue: surfacing, admin alerts, orphan close (feature)
+- type: feature
+- pr: #311
+- branch: claude/admin-claims-queue-surfacing-740705
+- ids: none
+- scope: admin-claims-queue-surfacing
+- migration: none
+- status: merged
+- tsc: clean
+
+Claims count (avatar dot, Admin row, /admin button and callout), admin emails on member claim submit and vouch threshold, Close request for orphaned claims (no email), open-days and Expired labels. Finding: merge_person_into repoints claim_requests.node_id to a profiles id when the canonical is a member account, so brief F8 is wrong; the one open request is that case and its claimant already owns the profile. Left open for Jay to close. Route handlers verified against an in-memory DB and UI with mocked endpoints; signed-in prod session and Resend delivery not exercised. Merged by Claude.
