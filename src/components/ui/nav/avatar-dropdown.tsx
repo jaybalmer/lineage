@@ -17,6 +17,8 @@ export interface AvatarDropdownProps {
   totalTokens:     number
   pendingTagCount: number
   isEditor:        boolean
+  /** Claims waiting plus open tag reports; 0 for anyone without the Admin row. */
+  adminAttentionCount: number
   /** The viewer's unified profile URL (/people/{slug}); /onboarding when signed out. */
   myTimelineHref:  string
 }
@@ -26,7 +28,7 @@ export interface AvatarDropdownProps {
  * the theme toggle, and the editor link off the main nav rows (D6). Its own ref
  * and state keep each rendered instance isolated.
  */
-export function AvatarDropdown({ displayName, tier, totalTokens, pendingTagCount, isEditor, myTimelineHref }: AvatarDropdownProps) {
+export function AvatarDropdown({ displayName, tier, totalTokens, pendingTagCount, isEditor, adminAttentionCount, myTimelineHref }: AvatarDropdownProps) {
   const path   = usePathname()
   const router = useRouter()
   const { theme, toggle } = useTheme()
@@ -85,6 +87,15 @@ export function AvatarDropdown({ displayName, tier, totalTokens, pendingTagCount
           >
             {pendingTagCount > 99 ? "99+" : pendingTagCount}
           </span>
+        )}
+        {/* Anchored to the 28px avatar disc, not the button: the button also holds
+            the tier badge on wider screens. */}
+        {adminAttentionCount > 0 && (
+          <span
+            role="img"
+            className="absolute top-[19px] left-[19px] w-2.5 h-2.5 rounded-full bg-amber-600 ring-2 ring-background"
+            aria-label={`${adminAttentionCount} admin ${adminAttentionCount === 1 ? "item" : "items"} waiting`}
+          />
         )}
         {tierBadge && (
           <span className="hidden sm:inline px-1.5 py-0.5 rounded-full"
@@ -192,9 +203,17 @@ export function AvatarDropdown({ displayName, tier, totalTokens, pendingTagCount
           {/* Admin (catalog editors only) */}
           {isEditor && (
             <Link href="/admin"
-              className="flex items-center px-4 py-2.5 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
+              className="flex items-center justify-between px-4 py-2.5 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
               style={{ fontSize: 11 }}>
-              Admin
+              <span>Admin</span>
+              {adminAttentionCount > 0 && (
+                <span
+                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white"
+                  style={{ fontSize: 9, fontWeight: 700 }}
+                >
+                  {adminAttentionCount > 99 ? "99+" : adminAttentionCount}
+                </span>
+              )}
             </Link>
           )}
 

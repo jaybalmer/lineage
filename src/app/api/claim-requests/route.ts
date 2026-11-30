@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireAuth, getServiceClient } from "@/lib/auth"
 import { verificationTierFor, vouchesRequiredForTier } from "@/lib/claim-request-helpers"
-import { claimSubmittedHtml, claimSubmittedText, sendClaimEmail } from "@/lib/emails/claim-emails"
+import { claimSubmittedHtml, claimSubmittedText, sendClaimAdminAlert, sendClaimEmail } from "@/lib/emails/claim-emails"
 import { trackServerEvent } from "@/lib/track-server"
 import type { Person } from "@/types"
 
@@ -170,6 +170,23 @@ export async function POST(req: NextRequest) {
         text: claimSubmittedText(person.display_name, vouchesRequired),
       })
     }
+
+    // Tell the admin too, so a member claim never sits unnoticed. The name lookup
+    // resolves to a fallback on error; nothing here can fail the request.
+    const { data: claimantProfile } = await db
+      .from("profiles")
+      .select("display_name")
+      .eq("id", user.id)
+      .maybeSingle()
+    void sendClaimAdminAlert({
+      kind: "member",
+      personName: person.display_name,
+      claimantName: claimantProfile?.display_name ?? "A member",
+      vouchesRequired,
+      tier,
+      note: evidenceNotes,
+      reviewLink: `${origin}/admin/claims`,
+    })
 
     return NextResponse.json(inserted)
   } catch (err) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { revalidateTag } from "next/cache"
 import { requireEditor, getServiceClient } from "@/lib/auth"
 import { nameToSlug } from "@/lib/utils"
@@ -29,9 +30,26 @@ function sumDedupCounts(refs: Record<string, string[]> | null | undefined): numb
   return total
 }
 
+const NODE_MISSING_ERROR =
+  "The profile this request points at no longer exists, so it cannot be approved. Refresh the page and use Close request."
+
+/** Whether the claim's people row still exists. ok: false = lookup failed, so do not act on it. */
+async function nodeExists(
+  db: SupabaseClient,
+  nodeId: string,
+): Promise<{ ok: true; exists: boolean } | { ok: false }> {
+  const { data, error } = await db.from("people").select("id").eq("id", nodeId).maybeSingle()
+  if (error) {
+    console.error("[admin claim PATCH] node lookup failed:", error)
+    return { ok: false }
+  }
+  return { ok: true, exists: !!data }
+}
+
 type Action =
   | { action: "approve" }
   | { action: "deny" }
+  | { action: "close" }
   | { action: "update_notes"; editor_notes: string | null }
 
 function parseAction(body: unknown): Action | null {
@@ -39,6 +57,7 @@ function parseAction(body: unknown): Action | null {
   const b = body as Record<string, unknown>
   if (b.action === "approve") return { action: "approve" }
   if (b.action === "deny") return { action: "deny" }
+  if (b.action === "close") return { action: "close" }
   if (b.action === "update_notes") {
     const n = b.editor_notes
     if (n === null || typeof n === "string") {
@@ -52,6 +71,7 @@ function parseAction(body: unknown): Action | null {
 // Admin-only. Body is one of:
 //   { action: "approve" }
 //   { action: "deny" }
+//   { action: "close" }  (orphaned requests only: the people row is gone; no email)
 //   { action: "update_notes", editor_notes: string | null }
 //
 // Approve path (PB-008 Phase 2 Session 3):
@@ -88,7 +108,7 @@ export async function PATCH(
   const action = parseAction(raw)
   if (!action) {
     return NextResponse.json(
-      { error: "action must be one of: approve, deny, update_notes" },
+      { error: "action must be one of: approve, deny, close, update_notes" },
       { status: 400 },
     )
   }
@@ -130,12 +150,56 @@ export async function PATCH(
     return NextResponse.json(updated)
   }
 
-  // ── approve / deny: status transition ──
+  // ── approve / deny / close: status transition ──
   if (current.status !== "pending" && current.status !== "vouched") {
     return NextResponse.json(
       { error: `Claim is already ${current.status}; cannot ${action.action}` },
       { status: 409 },
     )
+  }
+
+  // ── CLOSE: resolve an orphaned request quietly ───────────────────────────
+  // Only when the people row is really gone, re-checked here rather than
+  // trusting the card. No email: the claimant may already own the profile by
+  // another route, and the denial copy would be wrong.
+  if (action.action === "close") {
+    const node = await nodeExists(db, current.node_id)
+    if (!node.ok) {
+      return NextResponse.json({ error: "Failed to check the claimed profile" }, { status: 500 })
+    }
+    if (node.exists) {
+      return NextResponse.json(
+        { error: "This profile still exists; approve or deny the claim instead" },
+        { status: 409 },
+      )
+    }
+    const { data: closed, error: closeError } = await db
+      .from("claim_requests")
+      .update({
+        status: "denied",
+        status_reason: "node_missing_closed",
+        resolved_at: nowIso,
+        resolved_by: user.id,
+        updated_at: nowIso,
+      })
+      .eq("id", id)
+      .eq("status", current.status) // race guard against another editor
+      .select("*")
+      .single()
+    if (closeError || !closed) {
+      console.error("[admin claim PATCH close]", closeError)
+      return NextResponse.json(
+        { error: "Status changed in another session; please refresh" },
+        { status: 409 },
+      )
+    }
+    trackServerEvent(origin, "claim-event", "claim_status_changed", {
+      claim_request_id: id,
+      from: current.status,
+      to: "denied",
+      reason: "node_missing_closed",
+    }, { actorId: user.id })
+    return NextResponse.json(closed)
   }
 
   // ── APPROVE (public_invite): email-first claim ───────────────────────────
@@ -152,6 +216,14 @@ export async function PATCH(
     const email = current.claimant_email
     if (!email) {
       return NextResponse.json({ error: "Claim has no email to invite" }, { status: 400 })
+    }
+    // Without this a vanished node would be marked approved with no invite sent.
+    const node = await nodeExists(db, current.node_id)
+    if (!node.ok) {
+      return NextResponse.json({ error: "Failed to check the claimed profile" }, { status: 500 })
+    }
+    if (!node.exists) {
+      return NextResponse.json({ error: NODE_MISSING_ERROR }, { status: 409 })
     }
 
     const { data: updated, error: updErr } = await db
@@ -244,7 +316,10 @@ export async function PATCH(
           { status: 500 },
         )
       }
-      if (msg.includes("claim_request_not_actionable") || msg.includes("claim_request_not_found") || msg.includes("ghost_row_missing")) {
+      if (msg.includes("ghost_row_missing")) {
+        return NextResponse.json({ error: NODE_MISSING_ERROR }, { status: 409 })
+      }
+      if (msg.includes("claim_request_not_actionable") || msg.includes("claim_request_not_found")) {
         return NextResponse.json({ error: msg }, { status: 409 })
       }
       console.error("[admin claim PATCH approve rpc]", rpcError)

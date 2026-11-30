@@ -18,11 +18,14 @@ const INTRO_FLAG = "lineage-tags-intro-seen"
 export function PendingTagPoller() {
   const {
     activePersonId, authReady, pendingTagCount, refreshPendingTagCount,
-    membership, refreshEditorQueuePendingCount, addToast,
+    membership, refreshEditorQueuePendingCount, refreshClaimQueuePendingCount, addToast,
   } = useLineageStore()
 
   useEffect(() => {
     if (!authReady) return
+    // Self-gating: zeroes the count for signed-out and non-reviewer viewers
+    // without a request, so it runs ahead of the auth early return.
+    refreshClaimQueuePendingCount()
     if (!isAuthUser(activePersonId)) return
 
     refreshPendingTagCount()
@@ -31,9 +34,10 @@ export function PendingTagPoller() {
     const id = setInterval(() => {
       refreshPendingTagCount()
       if (membership?.is_editor) refreshEditorQueuePendingCount()
+      refreshClaimQueuePendingCount()
     }, POLL_MS)
     return () => clearInterval(id)
-  }, [authReady, activePersonId, membership?.is_editor, refreshPendingTagCount, refreshEditorQueuePendingCount])
+  }, [authReady, activePersonId, membership?.is_editor, membership?.tier, refreshPendingTagCount, refreshEditorQueuePendingCount, refreshClaimQueuePendingCount])
 
   useEffect(() => {
     if (!authReady) return

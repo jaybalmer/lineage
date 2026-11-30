@@ -1789,7 +1789,7 @@ function MembersTable() {
 
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>("brands")
-  const { catalog, membership, authReady, editorQueuePendingCount } = useLineageStore()
+  const { catalog, membership, authReady, editorQueuePendingCount, claimQueuePendingCount } = useLineageStore()
 
   // The server layout (src/app/admin/layout.tsx) is the authoritative gate —
   // only editors are ever served this page. The checks below are a fail-closed
@@ -1841,14 +1841,26 @@ export default function AdminPage() {
             <span className="text-xs font-semibold text-muted uppercase tracking-widest">Data Editor</span>
             <span className="text-xs px-2 py-0.5 bg-amber-900/30 border border-amber-700/40 text-amber-400 rounded-full">Trusted contributors only</span>
           </div>
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex flex-col items-start gap-4">
             <div>
               <h1 className="text-2xl font-bold text-foreground">Dataset Editor</h1>
               <p className="text-sm text-muted mt-1">
                 Add and edit snowboarding history data. Click any row to edit it. Use &ldquo;Paste rows&rdquo; to bulk import from Google Sheets.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/admin/claims"
+                className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-lg bg-surface border border-border-default text-xs text-foreground hover:bg-surface-hover transition-colors"
+              >
+                <span>🙋</span>
+                Claims
+                {claimQueuePendingCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-semibold">
+                    {claimQueuePendingCount}
+                  </span>
+                )}
+              </Link>
               {membership.is_editor && (
                 <Link
                   href="/admin/tag-queue"
@@ -1935,6 +1947,17 @@ export default function AdminPage() {
             </div>
           </div>
         </div>
+
+        {claimQueuePendingCount > 0 && (
+          <div className="mb-6 flex items-center justify-between gap-4 rounded-lg border border-amber-600/40 bg-amber-500/10 px-4 py-3">
+            <p className="text-sm text-foreground">
+              {claimQueuePendingCount} {claimQueuePendingCount === 1 ? "claim" : "claims"} waiting for review
+            </p>
+            <Link href="/admin/claims" className="shrink-0 text-sm font-semibold text-foreground underline underline-offset-2">
+              Review claims
+            </Link>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex items-center gap-1 mb-6 border-b border-border-default">

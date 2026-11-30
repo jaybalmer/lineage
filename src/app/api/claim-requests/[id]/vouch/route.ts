@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireAuth, getServiceClient } from "@/lib/auth"
-import { claimVouchedHtml, claimVouchedText, sendClaimEmail } from "@/lib/emails/claim-emails"
+import { claimVouchedHtml, claimVouchedText, sendClaimAdminAlert, sendClaimEmail } from "@/lib/emails/claim-emails"
 import { trackServerEvent } from "@/lib/track-server"
 import type { ClaimRequest, Vouch } from "@/types"
 
@@ -164,9 +164,10 @@ export async function POST(
     // Vouches only apply to member claims (public_invite never reaches the vouch
     // surface, D5), so claimant_id is set here; ?? "" keeps TS happy on the now
     // nullable column.
-    const [{ data: claimantUser }, { data: person }] = await Promise.all([
+    const [{ data: claimantUser }, { data: person }, { data: claimantProfile }] = await Promise.all([
       db.auth.admin.getUserById(current.claimant_id ?? ""),
       db.from("people").select("display_name").eq("id", current.node_id).maybeSingle(),
+      db.from("profiles").select("display_name").eq("id", current.claimant_id ?? "").maybeSingle(),
     ])
     const email = claimantUser.user?.email
     const personName = person?.display_name ?? "your profile"
@@ -178,6 +179,14 @@ export async function POST(
         text: claimVouchedText(personName, current.vouches_required),
       })
     }
+    void sendClaimAdminAlert({
+      kind: "member_ready",
+      personName: person?.display_name ?? "a profile",
+      claimantName: claimantProfile?.display_name ?? "A member",
+      tier: updated.verification_tier,
+      note: updated.evidence_notes,
+      reviewLink: `${origin}/admin/claims`,
+    })
   }
 
   return NextResponse.json({

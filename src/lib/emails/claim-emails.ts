@@ -114,30 +114,58 @@ export function claimInviteHtml(args: { personName: string; link: string }): str
   )
 }
 
-// Node-claim-by-admin-invite — the admin notification. Sent to ADMIN_NOTIFY_EMAIL
-// the moment an email-first claim becomes queue-ready, so an approval never sits
-// silently. Calls out protected nodes prominently. No em dashes.
-export function claimRequestAdminHtml(args: {
+// Where admin claim alerts go. Shared by the email-first and member claim paths.
+export const ADMIN_NOTIFY_EMAIL = process.env.ADMIN_NOTIFY_EMAIL || "jay@lineage.community"
+
+/**
+ * The admin claim alert, one shape per moment it is sent:
+ *   email:         an email-first (public_invite) claim was submitted
+ *   member:        a signed-in member submitted a claim
+ *   member_ready:  a member claim reached its vouch threshold
+ */
+export type ClaimRequestAdminArgs = {
   personName: string
-  claimantEmail: string
   tier: string
   note: string | null
   reviewLink: string
-}): string {
-  const safeName = escapeHtml(args.personName)
-  const safeEmail = escapeHtml(args.claimantEmail)
-  const safeTier = escapeHtml(args.tier)
+} & (
+  | { kind: "email"; claimantEmail: string }
+  | { kind: "member"; claimantName: string; vouchesRequired: number }
+  | { kind: "member_ready"; claimantName: string }
+)
+
+export function claimRequestAdminSubject(args: Pick<ClaimRequestAdminArgs, "kind" | "personName">): string {
+  return args.kind === "member_ready"
+    ? `Claim on ${args.personName} is ready for review`
+    : `New claim on ${args.personName} to review`
+}
+
+// The admin notification, sent to ADMIN_NOTIFY_EMAIL so a claim never sits
+// silently. Calls out protected nodes prominently. No em dashes.
+export function claimRequestAdminHtml(args: ClaimRequestAdminArgs): string {
+  const strong = (s: string) => `<strong style="color:#e5e5e5;">${escapeHtml(s)}</strong>`
+  const name = strong(args.personName)
+  const opening =
+    args.kind === "email"
+      ? `A visitor submitted an email claim on ${name}.`
+      : args.kind === "member"
+        ? `${strong(args.claimantName)} asked to claim ${name}. It needs ${args.vouchesRequired} ${pluralize(args.vouchesRequired, "vouch", "vouches")}.`
+        : `${strong(args.claimantName)}&rsquo;s claim on ${name} has its vouches and is ready for review.`
+  const emailBlock =
+    args.kind === "email"
+      ? `<p style="margin:0 0 14px;">Email: ${strong(args.claimantEmail)}</p>`
+      : ""
   const tierBlock =
     args.tier === "protected"
       ? `<p style="margin:0 0 14px;color:#f87171;"><strong>PROTECTED node.</strong> Verify identity out of band before approving.</p>`
-      : `<p style="margin:0 0 14px;">Tier: <strong style="color:#e5e5e5;">${safeTier}</strong></p>`
+      : `<p style="margin:0 0 14px;">Tier: ${strong(args.tier)}</p>`
   const noteBlock = args.note
     ? `<p style="margin:0 0 14px;">Note: ${escapeHtml(args.note)}</p>`
     : ""
   return shell(
-    `New claim on ${safeName} to review`,
-    `<p style="margin:0 0 14px;">A visitor submitted an email claim on <strong style="color:#e5e5e5;">${safeName}</strong>.</p>
-     <p style="margin:0 0 14px;">Email: <strong style="color:#e5e5e5;">${safeEmail}</strong></p>
+    escapeHtml(claimRequestAdminSubject(args)),
+    `<p style="margin:0 0 14px;">${opening}</p>
+     ${emailBlock}
      ${tierBlock}
      ${noteBlock}`,
     { label: "Review in admin →", href: args.reviewLink },
@@ -173,18 +201,19 @@ export function claimInviteText(args: { personName: string; link: string }): str
   return `Good news. Your request to claim ${args.personName} on Linestry was approved.\n\nFinish setting up your profile and the existing history folds into your account, ready to build on:\n${args.link}\n\nthe Linestry team\n`
 }
 
-export function claimRequestAdminText(args: {
-  personName: string
-  claimantEmail: string
-  tier: string
-  note: string | null
-  reviewLink: string
-}): string {
+export function claimRequestAdminText(args: ClaimRequestAdminArgs): string {
+  const opening =
+    args.kind === "email"
+      ? `A visitor submitted an email claim on ${args.personName}.`
+      : args.kind === "member"
+        ? `${args.claimantName} asked to claim ${args.personName}. It needs ${args.vouchesRequired} ${pluralize(args.vouchesRequired, "vouch", "vouches")}.`
+        : `${args.claimantName}'s claim on ${args.personName} has its vouches and is ready for review.`
+  const emailLine = args.kind === "email" ? `Email: ${args.claimantEmail}\n` : ""
   const tierLine = args.tier === "protected"
     ? "PROTECTED node. Verify identity out of band before approving."
     : `Tier: ${args.tier}`
   const noteLine = args.note ? `Note: ${args.note}\n` : ""
-  return `A visitor submitted an email claim on ${args.personName}.\n\nEmail: ${args.claimantEmail}\n${tierLine}\n${noteLine}\nReview in admin:\n${args.reviewLink}\n`
+  return `${opening}\n\n${emailLine}${tierLine}\n${noteLine}\nReview in admin:\n${args.reviewLink}\n`
 }
 
 interface SendArgs {
@@ -231,4 +260,15 @@ export async function sendClaimEmail(args: SendArgs): Promise<void> {
   } catch (err) {
     console.error("[claim-emails] Resend send failed:", err)
   }
+}
+
+/** Send the admin claim alert. Internal: no List-Unsubscribe, never suppressed. Never throws. */
+export async function sendClaimAdminAlert(args: ClaimRequestAdminArgs): Promise<void> {
+  await sendClaimEmail({
+    to: ADMIN_NOTIFY_EMAIL,
+    subject: claimRequestAdminSubject(args),
+    html: claimRequestAdminHtml(args),
+    text: claimRequestAdminText(args),
+    listUnsubscribe: false,
+  })
 }
