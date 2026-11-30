@@ -701,7 +701,13 @@ function NodePanel({
         )}
       </div>
       <h3 className="mt-2 text-xl font-extrabold leading-tight text-white" style={{ fontFamily: "var(--font-display)" }}>
-        {name}
+        {href ? (
+          <Link href={href} onClick={() => cta("page_name")} className="hover:underline">
+            {name}
+          </Link>
+        ) : (
+          name
+        )}
       </h3>
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
@@ -728,6 +734,15 @@ function NodePanel({
         >
           See {name}&apos;s path
         </button>
+      )}
+      {href && (
+        <Link
+          href={href}
+          onClick={() => cta("page")}
+          className={`${view !== "path" ? "mt-2" : "mt-4"} flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-white/20 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-white/10`}
+        >
+          {name}&apos;s page on Linestry <span aria-hidden="true">&rarr;</span>
+        </Link>
       )}
 
       {neighbours.length > 0 && (
@@ -826,13 +841,6 @@ function NodePanel({
         )}
       </div>
 
-      {href && (
-        <p className="mt-5 text-xs text-white/50">
-          <Link href={href} onClick={() => cta("page")} className="font-semibold text-white/75 hover:text-white">
-            {name}&apos;s page on Linestry <span aria-hidden="true">&rarr;</span>
-          </Link>
-        </p>
-      )}
       {addHref && (
         <p className="mt-3 text-sm font-light leading-relaxed text-white/75">
           {prompt(type, name)}{" "}
