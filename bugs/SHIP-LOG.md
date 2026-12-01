@@ -3535,3 +3535,15 @@ merge_person_into now repoints introductions.subject_id and drops a ghost's dupl
 - tsc: clean
 
 Live on 208 people's pages, 37 of them with more than one. Every row is served by GET /api/introductions; mention totals and Erik's staged counts are unchanged. Pavva was skipped (node not approved). Each can be taken down with Unpublish in the Introductions tab.
+
+## 2026-12-01 - Introduction card on riders' own pages (feature)
+- type: feature
+- pr: #323
+- branch: claude/owner-introduction-card
+- ids: none
+- scope: fnrad-guest-introductions-owner-page
+- migration: none
+- status: merged
+- tsc: clean
+
+A signed-in guest sees the same introduction card on their own page. Merged by Claude.
