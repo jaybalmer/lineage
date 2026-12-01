@@ -3427,3 +3427,15 @@ Bulk-published FNRad episodes had no guest, so they were missing from the guest'
 - tsc: clean
 
 Source intake brief, PR 1 of 2. Podium names link to people, person pages show a Results section, and merge_person_into now repoints event_results. 276 names (714 rows) are held in data/events/review/results-linking-review.csv. Rollback ids are in results-linking-log.json beside it. PR 2 (video pages with credits) is not started. Merged by Claude.
+
+## 2026-12-01 - Video pages with credits, competitors tagged from results (feature)
+- type: feature
+- pr: #316
+- branch: claude/video-pages
+- ids: none
+- scope: video-pages
+- migration: applied 20261201000002_event_credits.sql (SAFE) and 20261201000003_merge_person_event_credits.sql (GATED, approved by Jay); data runs imported 38 videos (36 new, 2 existing rows retyped) and 131 credits, linked 121 credits creating 12 unclaimed people, and wrote 2,932 competed_at claims with approved system tag_events
+- status: merged
+- tsc: clean
+
+Source intake brief, PR 2 of 2, plus competitor tagging requested by Jay. Videos get a page, a Videos tab and Appears in on person pages. Riders with a linked result are tagged as competitors, kept out of the feed. catalog-junctions now reads past 1,000 rows. Ten credits are held in data/videos/review/credits-linking-review.csv. Rollback ids are in the *-log.json files under data/events/review and data/videos/review. Merged by Claude.
