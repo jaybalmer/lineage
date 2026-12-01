@@ -77,6 +77,7 @@ if (!URL_ || !KEY) { console.error("Missing Supabase URL or service role key"); 
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 
 const { planNameLinks } = await import(pathToFileURL(join(SRC, "lib", "name-linking.ts")).href)
+const { stagingKey } = await import(pathToFileURL(join(SRC, "lib", "podcast-staging.ts")).href)
 const { LINKER_ADDED_BY } = await import(pathToFileURL(join(SRC, "lib", "linker-marker.ts")).href)
 const { loadCatalogType, selectAll } = await import(pathToFileURL(join(SRC, "lib", "podcast-staging-server.ts")).href)
 
@@ -85,6 +86,26 @@ const CHUNK = 100
 const chunks = (list, size = CHUNK) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 
 console.log(apply ? `MODE: apply (writes people and ${table}.person_id)` : "MODE: dry run (no database writes)")
+
+// CSV with quoted fields.
+function parseCsv(text) {
+  const rows = []
+  let row = [], field = "", quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++ }
+      else if (c === '"') quoted = false
+      else field += c
+    } else if (c === '"') quoted = true
+    else if (c === ",") { row.push(field); field = "" }
+    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = "" }
+    else field += c
+  }
+  if (field || row.length) { row.push(field); rows.push(row) }
+  const [head, ...body] = rows
+  return body.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])))
+}
 
 // ── plan ────────────────────────────────────────────────────────────────────
 const hasDivisions = table === "event_results"
@@ -107,18 +128,45 @@ for (const p of plans) {
   if (p.personId && archivedIds.has(p.personId)) Object.assign(p, { bucket: "held", personId: null, reasons: ["archived_member"] })
 }
 
-// Jay's calls on held names: name,person_id. A decision lifts the in-run twin
-// hold and nothing else, and only onto the catalog row the name matches exactly.
+// Jay's calls on held names. person_id is a people/profiles id, or "new:Display
+// Name" for one new person; rows with the same target fold into that person. A
+// decision lifts spelling holds only: never a possible minor (checked below), a
+// shared name, an archived member or a name in another script.
+const LIFTABLE = new Set(["in_run_twin", "close_match", "single_word", "ambiguous", "not_one_person"])
 const decisionsFile = join(outDir, `${target.prefix}-linking-decisions.csv`)
 let decided = 0
 if (existsSync(decisionsFile)) {
-  for (const line of readFileSync(decisionsFile, "utf8").trim().split("\n").slice(1)) {
-    const [name, personId] = line.split(",")
-    const p = plans.find((x) => x.name === name)
-    if (!p || p.reasons.join() !== "in_run_twin" || !p.candidates.some((c) => c.kind === "exact" && c.id === personId)) {
-      console.error(`Decision not applied, it no longer fits: ${line}`)
-      continue
+  const byId = new Map(people.map((p) => [p.id, p]))
+  const folded = new Map()
+  // Looked up by the printed name: folding renames plans as it goes.
+  const byPrinted = new Map(plans.map((p) => [p.name, p]))
+  for (const d of parseCsv(readFileSync(decisionsFile, "utf8"))) {
+    const skip = (why) => console.error(`Decision not applied (${why}): ${d.name} -> ${d.person_id}`)
+    const p = byPrinted.get(d.name)
+    if (!p) { skip("no such name in this run"); continue }
+    if (p.reasons.some((r) => !LIFTABLE.has(r))) { skip(p.reasons.join(" | ")); continue }
+    let personId = d.person_id
+    if (personId.startsWith("new:")) {
+      const name = personId.slice(4)
+      const same = people.filter((x) => stagingKey(x.name) === stagingKey(name))
+      if (same.length > 1) { skip("several people have that name"); continue }
+      // Already made, by an earlier run or somebody else: link, never duplicate.
+      personId = same[0]?.id ?? null
+      if (!personId) {
+        const into = folded.get(name)
+        if (into) {
+          into.rowIds.push(...p.rowIds)
+          into.spellings.push(...p.spellings)
+          plans.splice(plans.indexOf(p), 1)
+        } else {
+          folded.set(name, p)
+          Object.assign(p, { name, bucket: "new", personId: null, reasons: [], candidates: [] })
+        }
+        decided++
+        continue
+      }
     }
+    if (!byId.has(personId)) { skip("no such person"); continue }
     Object.assign(p, { bucket: "matched", personId, reasons: [] })
     decided++
   }
@@ -137,6 +185,13 @@ if (hasDivisions) {
   for (const p of plans) {
     if (p.bucket === "new" && p.rowIds.every((id) => maybeMinor.has(id))) Object.assign(p, { bucket: "held", reasons: ["maybe_minor"] })
   }
+}
+
+// Every row belongs to exactly one plan, or a fold has lost or doubled one.
+const planned = plans.flatMap((p) => p.rowIds)
+if (planned.length !== rows.length || new Set(planned).size !== rows.length) {
+  console.error(`Plan covers ${planned.length} rows (${new Set(planned).size} distinct) of ${rows.length}. Stopping.`)
+  process.exit(1)
 }
 
 const openRows = new Set(rows.filter((r) => !r.person_id).map((r) => r.id))
@@ -226,7 +281,7 @@ const lines = [
   `- Rows: ${rows.length}, of which ${rows.length - openRows.size} were already linked`,
   `- Distinct people after folding: ${plans.length}`,
   `- Matched: ${matched.length} names, ${rowCount(matched)} open rows`,
-  `- Of those, by decision: ${decided}`,
+  `- Names settled by decision (matched and new): ${decided}`,
   `- New: ${toCreate.length} names, ${rowCount(toCreate)} open rows`,
   `- Held: ${held.length} names, ${rowCount(held)} open rows`,
   ...Object.entries(reasonCounts).sort((a, b) => b[1] - a[1]).map(([r, n]) => `  - ${r}: ${n}`),
