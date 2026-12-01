@@ -21,12 +21,13 @@ import { CastChipControl, StoryActions } from "./staging-actions"
 
 export const BASE = "/admin/podcast/staging"
 
-export type StagingTab = "nodes" | "episodes" | "stories" | "sketches"
+export type StagingTab = "nodes" | "episodes" | "stories" | "intros" | "sketches"
 
 const TABS: { id: StagingTab; label: string; href: string }[] = [
   { id: "nodes", label: "By person or node", href: BASE },
   { id: "episodes", label: "By episode", href: `${BASE}?tab=episodes` },
   { id: "stories", label: "All stories", href: `${BASE}?tab=stories` },
+  { id: "intros", label: "Introductions", href: `${BASE}?tab=intros` },
   { id: "sketches", label: "Sketches", href: `${BASE}?tab=sketches` },
 ]
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireModerator, getServiceClient } from "@/lib/auth"
+import { bulkApproveIntros } from "@/lib/podcast-staging-intros"
 import {
   bulkApproveConfidentNodes,
   bulkApproveConfidentStories,
@@ -17,6 +18,7 @@ import {
 //   { kind: "confident_nodes", type?, dryRun }        confidence pass over pending nodes
 //   { kind: "confident_stories", dryRun }             confidence pass over pending stories
 //     (rules: src/lib/podcast-staging-confidence.ts)
+//   { kind: "intros", dryRun }                        high-confidence guest introductions
 // dryRun defaults to TRUE: the preview (count plus what is left out and why) is
 // the default, and applying needs an explicit dryRun: false.
 
@@ -36,7 +38,9 @@ export async function POST(req: NextRequest) {
           ? await bulkApproveConfidentNodes(db, user.id, body.type, apply)
           : body.kind === "confident_stories"
             ? await bulkApproveConfidentStories(db, user.id, apply)
-            : ({ ok: false, status: 400, error: "kind must be episode_stories, exact_nodes, confident_nodes or confident_stories" } as const)
+            : body.kind === "intros"
+              ? await bulkApproveIntros(db, user.id, apply)
+              : ({ ok: false, status: 400, error: "kind must be episode_stories, exact_nodes, confident_nodes, confident_stories or intros" } as const)
   if (!result.ok) {
     const { status, ok: _ok, ...rest } = result
     void _ok
