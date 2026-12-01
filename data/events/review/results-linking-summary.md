@@ -1,20 +1,20 @@
 # event_results linking summary
 
 - Mode: apply
-- Rows: 3915, of which 3397 were already linked
+- Rows: 3915, of which 3412 were already linked
 - Distinct people after folding: 1444
-- Matched: 1184 names, 0 open rows
-- Of those, by decision: 17
+- Matched: 1185 names, 0 open rows
+- Of those, by decision: 18
 - New: 0 names, 0 open rows
-- Held: 260 names, 518 open rows
-  - in_run_twin: 121
+- Held: 259 names, 503 open rows
+  - in_run_twin: 120
   - not_one_person: 66
   - close_match: 40
   - maybe_minor: 30
   - no_latin_letters: 22
   - single_word: 3
   - shared_name: 1
-- Held names that are one clear catalog match except for an in-run twin: 1 (15 rows): Hannah Teter
+- Held names that are one clear catalog match except for an in-run twin: 0 (0 rows): 
 - Matched to a member account: none
 - New, with a one-word catalog name nearby: none
 - New, named only from a surname-first spelling: 0
