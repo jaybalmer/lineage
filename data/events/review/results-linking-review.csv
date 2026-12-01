@@ -1,28 +1,17 @@
 name,reasons,rows,source_spellings,in_run_twins,candidates,example_events
-Jamie Anderson,in_run_twin,54,ANDERSON Jamie | Jamie Anderson,Katie Anderson | Jaime Anderson,Jamie Anderson (unclaimed) [exact ad778d69-4bb3-42be-a819-93bc52d469a8],burton-european-open--2012 | burton-european-open--2015 | fis-snowboard-world-championships--2019
 Iouri Podladtchikov,in_run_twin,25,Iouri Podladtchikov | PODLADTCHIKOV Iouri,Iouri Podlatchikov | Iouri Podladchikov,,burton-european-open--2014 | burton-european-open--2015 | fis-snowboard-world-championships--2011
 Peetu Piiroinen,in_run_twin,22,Peetu Piiroinen,Petu Piiroinen,,air-and-style--2008-a | air-and-style--2009-a | air-and-style--2009-b
-Spencer O'Brien,in_run_twin,19,O'BRIEN Spencer | Spencer O'Brien,Spencer O'Brian,Spencer O'Brien (unclaimed) [exact 11e64458-a237-4eca-a52b-c385b22d3265],fis-snowboard-world-championships--2013 | mt-baker-legendary-banked-slalom--2008 | mt-baker-legendary-banked-slalom--2017
-Terje Haakonsen,in_run_twin,19,Terje Haakonsen,Terje Håkonsen,Terje Haakonsen (unclaimed) [exact 8b4575aa-f2fd-4f9b-9f81-91741f096ce4],mt-baker-legendary-banked-slalom--1995 | mt-baker-legendary-banked-slalom--1996 | mt-baker-legendary-banked-slalom--1998
-Ståle Sandbech,in_run_twin,18,Stale Sandbech | Ståle Sandbech,Staale Sandbech,Ståle Sandbech (unclaimed) [exact 76da4830-0656-474b-9bcc-a2fbb802d23c],air-and-style--2011-c | air-and-style--2012-b | air-and-style--2014
-Barrett Christy,in_run_twin,17,Barrett Christy,Barrett Christy Cummins | Barret Christy,Barrett Christy (unclaimed) [exact 3a572564-f679-4aa6-8326-83d0fab0573a],mt-baker-legendary-banked-slalom--2001 | mt-baker-legendary-banked-slalom--2012 | us-open-snowboarding--1996
-Torah Bright,in_run_twin,16,BRIGHT Torah | Torah Bright,Tora Bright,Torah Bright (unclaimed) [exact 894a059b-ce27-4afa-b15a-52ce6af1a7af],burton-european-open--2008 | fis-snowboard-world-championships--2013 | laax-open--2016
-Hannah Teter,in_run_twin,15,Hannah Teter | TETER Hannah,Hannah Teeter,,burton-european-open--2008 | fis-snowboard-world-championships--2005 | olympic-snowboarding--2006
+Hannah Teter,in_run_twin,15,Hannah Teter | TETER Hannah,Hannah Teeter,Hannah Teter (unclaimed) [exact 53ef0a95-e42c-46ee-918b-eea2b082cfaa],burton-european-open--2008 | fis-snowboard-world-championships--2005 | olympic-snowboarding--2006
 Louie Vito,close_match,12,Louie Vito,,Louis Vito (unclaimed) [spelling 8e7041ae-7c77-4acb-9908-bf1d1600fe69],us-open-snowboarding--2010 | us-open-snowboarding--2012 | us-open-snowboarding--2013
 Xuetong Cai,in_run_twin,12,CAI Xuetong | Xuetong Cai,Cai Xuetong,,fis-snowboard-world-championships--2015 | fis-snowboard-world-championships--2017 | fis-snowboard-world-championships--2019
 Natasza Zurek,close_match,11,Natasza Zurek,,Natasha Zurek (unclaimed) [spelling cefce035-ae0d-4f89-b69a-af5200bebe6b],burton-european-open--2006 | canada-snowboard-national-championships--2003 | us-open-snowboarding--2000
 Mons Roisland,in_run_twin,10,Mons Roisland | ROISLAND Mons,Mons Røisland,,burton-european-open--2014 | fis-snowboard-world-championships--2023 | winter-x-games--2016
-Shannon Dunn,in_run_twin,10,Shannon Dunn,Shannon Dunn-Downing,Shannon Dunn (unclaimed) [exact 39cda468-74c5-4149-ae0c-9ccef71de1e2],olympic-snowboarding--1998 | us-open-snowboarding--1993 | us-open-snowboarding--1994
-Daniel Franck,in_run_twin,9,Daniel Franck | FRANCK Daniel,Daniel Frank,Daniel Franck (unclaimed) [exact c12591c9-f390-4591-95a6-5ca8da30dd83],air-and-style--1995 | air-and-style--1996 | fis-snowboard-world-championships--2001
 Terje Håkonsen,in_run_twin | close_match,9,Terje Håkonsen,Terje Haakonsen,Terje Haakonsen (unclaimed) [spelling 8b4575aa-f2fd-4f9b-9f81-91741f096ce4],air-and-style--1994-b | air-and-style--1995 | air-and-style--1997
 Janna Meyen,in_run_twin | close_match,8,Janna Meyen,Janna Meyen-Weatherby | Janna Meyen-Wetherby,Janna Meyan (unclaimed) [spelling 40988da1-b118-4412-b509-73207d5fb422],us-open-snowboarding--1991 | us-open-snowboarding--1993 | us-open-snowboarding--2005
-Seth Wescott,in_run_twin,8,Seth Wescott | WESCOTT Seth,Seth Westcott,Seth Wescott (unclaimed) [exact 4aa36919-07ad-4e98-8488-ce8e63d99b68],fis-snowboard-world-championships--2003 | fis-snowboard-world-championships--2005 | fis-snowboard-world-championships--2007
 Ashild Lofthus,in_run_twin,7,Ashild Lofthus,Ashild Loftus,,us-open-snowboarding--1989 | us-open-snowboarding--1990 | us-open-snowboarding--1992
 Cai Xuetong,in_run_twin,7,Cai Xuetong,Xuetong Cai,,laax-open--2017 | winter-dew-tour--2021 | winter-x-games--2016
 Hank Kennedy,in_run_twin,7,Hank Kennedy,Hanky Kennedy,,mt-baker-legendary-banked-slalom--2008 | mt-baker-legendary-banked-slalom--2009 | mt-baker-legendary-banked-slalom--2011
 Jiayu Liu,in_run_twin,7,Jiayu Liu | LIU Jiayu,Liu Jiayu,,fis-snowboard-world-championships--2009 | fis-snowboard-world-championships--2011 | laax-open--2018
-Tara Eberhard,in_run_twin,7,Tara Eberhard,Tara Eberhard-Masterpool,Tara Eberhard (unclaimed) [exact 0dbbd82e-585a-405b-9642-6a7b2d00c858],us-open-snowboarding--1987 | us-open-snowboarding--1989 | us-open-snowboarding--1990
-Chas Guldemond,in_run_twin,6,Chas Guldemond,Chas Guidemond,Chas Guldemond (unclaimed) [exact 99da756f-492f-466d-9a5e-8460287e273d],the-arctic-challenge--2011 | toyota-big-air--2011 | winter-dew-tour--2012-c
 Kevin Hill,close_match,6,HILL Kevin | Kevin Hill,,Kevin Pakota (unclaimed) [near 1182f8eb-2b14-4410-b1ec-0c283c9838d7] | Kevin Zacher (unclaimed) [near 23e54f48-2025-4965-bc25-91d2eba880fd] | Kevin Ciampini (unclaimed) [near 2bc7eabc-dd14-4c23-9439-404114dc55cd] | Kevin Jardine (unclaimed) [near 301e6a17-754b-439c-b695-867ce06fbae8] | Kevin Thatcher (unclaimed) [near 316adea0-dba9-4578-a658-12ac2cf4da68] | Kevin Allen (unclaimed) [near 369a5a64-f769-4add-bca6-ee2b7a146872] | Kevin English (unclaimed) [near 38044b0f-0a9a-464a-978e-89dbe9ff40e6] | Tim-Kevin Ravnjak (unclaimed) [near 4b2ce1d2-a175-4ebe-992a-021079790635] | Kevin Kinnear (unclaimed) [near 54ee6d50-7e7e-484a-87d9-1eb21672a222] | Kevin Young (unclaimed) [near 553421a0-4546-4c34-95d8-82d7e8574066] | Kevin Sansalone (unclaimed) [near 6d614ce8-7e5d-49b7-ac7f-c1a6d37e43ab] | Kevin Jones (unclaimed) [near 726d1b33-5f72-4854-932c-4a20ca5031f1] | Kevin Pearce (unclaimed) [near 75e5fe66-e7cd-45e8-9cbb-5a40c681bdf6] | Kevin Lee Royes (unclaimed) [near 82b2e243-1338-4b98-91ce-428575f87228] | Kevin Delaney (unclaimed) [near 95b08e18-8c4e-4700-b7b5-63d6a9868ddc] | Kevin Eubank (unclaimed) [near 980e1a9d-373a-4c4b-83e9-a29401ed3f10] | Kevin Nolan (unclaimed) [near acc21867-1576-4945-951d-8aa6dab5461a] | Kevin Harris (unclaimed) [near ad4fba74-21da-48cb-82c8-2aae8e7551a1] | Kevin Meyer (unclaimed) [near b3465dfc-dd87-4fa6-b7ee-aafd356348e9] | Kevin Mo (unclaimed) [near d1529557-5c5d-4a81-b291-443a3bef554b] | Kevin Roy (unclaimed) [near f39e49b8-5602-4c09-98a8-5193b4ef6adb] | Kevin Boyce (unclaimed) [near fd3aec9c-a3fc-4d65-9452-72b2217e5d3b],canada-snowboard-national-championships--2017-b | canada-snowboard-national-championships--2018-c | fis-snowboard-world-championships--2015
 Michelle Taggert,in_run_twin | close_match,6,Michelle Taggert,Michelle Taggart | Michele Taggart,Michelle Taggart (unclaimed) [spelling 8e2eb431-0801-45a3-b882-c0365090d787],us-open-snowboarding--1991 | us-open-snowboarding--1993 | us-open-snowboarding--1996
 Stine Brun Kjeldaas,in_run_twin,6,BRUN KJELDAAS Stine | KJELDAAS Stine Brun | Stine Brun Kjeldaas,Stine Kjeldaas,,fis-snowboard-world-championships--2001 | isf-world-snowboarding-championships--2000 | olympic-snowboarding--1998
@@ -31,7 +20,6 @@ Barrett Cummins,in_run_twin,5,Barrett Cummins,Barrett Christy Cummins,,mt-baker-
 Brigitte Koeck,in_run_twin,5,Brigitte Koeck,Brigitte Köck,,us-open-snowboarding--1995 | us-open-snowboarding--1997 | us-open-snowboarding--1999
 Chris Karol,in_run_twin,5,Chris Karol,Chris Carol,,us-open-snowboarding--1985 | us-open-snowboarding--1987 | us-open-snowboarding--1990
 Jennie Waara,in_run_twin,5,Jennie Waara,Jennie Warra,,us-open-snowboarding--1995 | us-open-snowboarding--1996 | winter-x-games--1997
-Josh Dirksen,in_run_twin,5,Josh Dirksen,Joshua Dirksen,Josh Dirksen (unclaimed) [exact b5a2e7ce-a5b0-4ea9-8fa6-734f0c73415d],mt-baker-legendary-banked-slalom--2008 | mt-baker-legendary-banked-slalom--2011 | mt-baker-legendary-banked-slalom--2012
 Niklas Mattsson,in_run_twin,5,MATTSSON Niklas | Niklas Mattsson,Niklas Mattson,,air-and-style--2012-a | fis-snowboard-world-championships--2011 | fis-snowboard-world-championships--2013
 Staale Sandbech,in_run_twin | close_match,5,SANDBECH Staale | Staale Sandbech,Ståle Sandbech,Ståle Sandbech (unclaimed) [spelling 76da4830-0656-474b-9bcc-a2fbb802d23c],fis-snowboard-world-championships--2017 | laax-open--2019 | winter-dew-tour--2012-c
 Su Yiming,in_run_twin,5,Su Yiming,Yiming Su,,olympic-snowboarding--2022 | olympic-snowboarding--2026 | winter-x-games--2023
@@ -46,7 +34,6 @@ Ashild Loftus,in_run_twin,3,Ashild Loftus,Ashild Lofthus,,us-open-snowboarding--
 David Habluetzel,in_run_twin,3,David Habluetzel,David Hablützel,,burton-european-open--2015 | laax-open--2016 | us-open-snowboarding--2014
 Doris Guenther,in_run_twin,3,GUENTHER Doris,Doris Günther,,fis-snowboard-world-championships--2009 | fis-snowboard-world-championships--2011
 Ekaterina Tudegesheva,in_run_twin,3,TUDEGESHEVA Ekaterina,Ekaterina Tudigescheva,,fis-snowboard-world-championships--2009 | fis-snowboard-world-championships--2013 | fis-snowboard-world-championships--2017
-Halldor Helgason,in_run_twin,3,Halldor Helgason,Haldor Helgason,Halldor Helgason (unclaimed) [exact bda6ae81-6010-43ea-b513-800b5de34be0],winter-x-games--2010 | winter-x-games--2023 | winter-x-games--2026
 Jack MacDougall,close_match,3,Jack MacDougall,,Jack McDougall (unclaimed) [spelling c6ac12ab-9666-4fd4-b1ab-0fa80718a374],canada-snowboard-national-championships--2018-a | canada-snowboard-national-championships--2019-a
 Jade Knox,maybe_minor,3,Jade Knox,,,mt-baker-legendary-banked-slalom--2018 | mt-baker-legendary-banked-slalom--2020 | mt-baker-legendary-banked-slalom--2023
 Jimmy Halopoff,close_match,3,Jimmy Halopoff,,Jimmy Halapoff (unclaimed) [spelling d2e47c8a-3df5-4b98-938d-498c31c4db9b],winter-x-games--1997 | winter-x-games--1999
@@ -74,7 +61,6 @@ Katie Anderson,in_run_twin | close_match,2,Katie Anderson,Jamie Anderson,Jamie A
 Madrona Raney,maybe_minor,2,Madrona Raney,,,mt-baker-legendary-banked-slalom--2016 | mt-baker-legendary-banked-slalom--2020
 Manuela Laura Pesko,in_run_twin,2,PESKO Manuela Laura,Manuela Pesko,,fis-snowboard-world-championships--2005 | fis-snowboard-world-championships--2007
 Manuela Pesko,in_run_twin,2,Manuela Pesko,Manuela Laura Pesko,,burton-european-open--2006 | mt-baker-legendary-banked-slalom--2002
-Michelle Taggart,in_run_twin,2,Michelle Taggart,Michele Taggart | Michelle Taggert,Michelle Taggart (unclaimed) [exact 8e2eb431-0801-45a3-b882-c0365090d787],air-and-style--2000 | winter-x-games--1998
 Oliver Johnson,maybe_minor,2,Oliver Johnson,,,mt-baker-legendary-banked-slalom--2023 | mt-baker-legendary-banked-slalom--2025
 Petja Piiroinen,in_run_twin,2,PIIROINEN Petja | Petja Piiroinen,Petu Piiroinen,,fis-snowboard-world-championships--2011 | snowboard-jamboree--2014
 Ramona Theresia Hofmeister,in_run_twin,2,HOFMEISTER Ramona Theresia,Ramona Hofmeister,,fis-snowboard-world-championships--2019 | fis-snowboard-world-championships--2021
@@ -154,7 +140,7 @@ Gorio Bustamente,in_run_twin,1,Gorio Bustamente,Gorio Bustamante,,e14
 GREAT BRITAIN 1 (NIGHTINGALE Huw / BANKES Charlotte),not_one_person,1,GREAT BRITAIN 1 (NIGHTINGALE Huw / BANKES Charlotte),,,fis-snowboard-world-championships--2023
 Haldor Helgason,in_run_twin | close_match,1,Haldor Helgason,Halldor Helgason,Halldor Helgason (unclaimed) [spelling bda6ae81-6010-43ea-b513-800b5de34be0],air-and-style--2011-b
 Hanky Kennedy,in_run_twin,1,Hanky Kennedy,Hank Kennedy,,mt-baker-legendary-banked-slalom--2007
-Hannah Teeter,in_run_twin,1,Hannah Teeter,Hannah Teter,,us-open-snowboarding--2002
+Hannah Teeter,in_run_twin | close_match,1,Hannah Teeter,Hannah Teter,Hannah Teter (unclaimed) [spelling 53ef0a95-e42c-46ee-918b-eea2b082cfaa],us-open-snowboarding--2002
 Huw Nightingale / Charlotte Bankes,not_one_person,1,Huw Nightingale / Charlotte Bankes,,,olympic-snowboarding--2026
 Ilya Cooper,maybe_minor,1,Ilya Cooper,,,mt-baker-legendary-banked-slalom--2025
 Iouri Podladchikov,in_run_twin,1,Iouri Podladchikov,Iouri Podlatchikov | Iouri Podladtchikov,,burton-european-open--2012
@@ -176,10 +162,10 @@ Jason Robinson,in_run_twin,1,Jason Robinson,Aaron Robinson,,mt-baker-legendary-b
 Jaydn Chomlack,maybe_minor,1,Jaydn Chomlack,,,mt-baker-legendary-banked-slalom--2014
 Jennie Warra,in_run_twin,1,Jennie Warra,Jennie Waara,,us-open-snowboarding--1995
 Jenny Hahn,close_match,1,Jenny Hahn,,Jenny Han (unclaimed) [spelling 6613cec5-03a6-4015-8088-49d3b0958a05],us-open-snowboarding--1986
+Jeremy Jones,shared_name,1,Jeremy Jones,,Jeremy Jones (unclaimed) [exact 55592ccc-22d3-4352-bf8c-a34b83b391f5],us-open-snowboarding--1997
 Jessika Jensen,in_run_twin,1,Jessika Jensen,Jessika Jenson,,world-snowboarding-championships--2016
 Jessika Jenson,in_run_twin,1,Jessika Jenson,Jessika Jensen,,snowboard-jamboree--2015
 "Jim ""JT"" Taylor",in_run_twin,1,"Jim ""JT"" Taylor",Jim Taylor | JT Taylor,,mt-baker-legendary-banked-slalom--2008
-JJ Thomas,in_run_twin,1,JJ Thomas,J.J. Thomas,JJ Thomas (unclaimed) [exact c19b4be2-d155-4ccd-8e0a-531a08f28330],olympic-snowboarding--2002
 Jonas Chollet / Léa Casta,not_one_person,1,Jonas Chollet / Léa Casta,,,winter-youth-olympic-snowboarding--2024
 Joshua Dirksen,in_run_twin | close_match,1,Joshua Dirksen,Josh Dirksen,Josh Dirksen (unclaimed) [spelling b5a2e7ce-a5b0-4ea9-8fa6-734f0c73415d],mt-baker-legendary-banked-slalom--2018
 Julia Pereira De Sousa,in_run_twin,1,PEREIRA DE SOUSA Julia,Julia Pereira de Sousa Mabileau,,fis-snowboard-world-championships--2025
@@ -198,7 +184,6 @@ Max Ploetzenneder,in_run_twin,1,Max Ploetzenneder,Max Ploetzender,,toyota-big-ai
 Megan Fraser,maybe_minor,1,Megan Fraser,,,mt-baker-legendary-banked-slalom--2017
 Michael Schwarz,close_match,1,Michael Schwarz,,Michael Schwab (unclaimed) [spelling af710158-cba1-4ad3-b7a2-39f4aefd6bf4],us-open-snowboarding--2001
 Mike Michaelchuck,in_run_twin | close_match,1,Mike Michaelchuck,Mike Michalchuk,Mike Michalchuk (unclaimed) [spelling d5fc80a7-3bbd-45a2-92eb-99775e45dba1],air-and-style--2000
-Mike Michalchuk,in_run_twin,1,Mike Michalchuk,Mike Michaelchuck,Mike Michalchuk (unclaimed) [exact d5fc80a7-3bbd-45a2-92eb-99775e45dba1],winter-x-games--1999
 Mons Røisland,in_run_twin,1,Mons Røisland,Mons Roisland,,olympic-snowboarding--2022
 Monty Hays,close_match,1,Monty Hays,,Monty Hayes (unclaimed) [spelling 20c62e38-f647-4b54-936a-08dc83188eed],mt-baker-legendary-banked-slalom--2011
 Nick Baumgartner / Lindsey Jacobellis,not_one_person,1,Nick Baumgartner / Lindsey Jacobellis,,,olympic-snowboarding--2022
@@ -250,7 +235,6 @@ USA 1 (PARE Nathan / SCHNORRBUSCH Brianna),not_one_person,1,USA 1 (PARE Nathan /
 William Martin / Abbey Wilson,not_one_person,1,William Martin / Abbey Wilson,,,winter-youth-olympic-snowboarding--2024
 Wyatt Cline,maybe_minor,1,Wyatt Cline,,,mt-baker-legendary-banked-slalom--2017
 Wyatt Foley,maybe_minor,1,Wyatt Foley,,,dirksen-derby--2014
-Xavier De Le Rue,in_run_twin,1,DE LE RUE Xavier,Xavier Delerue,Xavier De Le Rue (unclaimed) [exact 8951513d-426e-45b6-a0de-b28b2793078d],fis-snowboard-world-championships--2009
 Xavier Deleru,in_run_twin,1,Xavier Deleru,Xavier Delerue,,mt-baker-legendary-banked-slalom--2002
 Xavier Lamoureux,maybe_minor,1,Xavier Lamoureux,,,mt-baker-legendary-banked-slalom--2025
 Zakk Harman,maybe_minor,1,Zakk Harman,,,mt-baker-legendary-banked-slalom--2014
