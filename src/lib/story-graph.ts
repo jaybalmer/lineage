@@ -60,7 +60,7 @@ export const emptyGraphIndex = (): GraphIndex => ({
 })
 
 /** Names for every subject, by type, chunked. Profiles first, catalog people win. */
-async function resolveNames(db: ReturnType<typeof getServiceClient>, ids: Record<GraphType, string[]>) {
+export async function resolveNames(db: ReturnType<typeof getServiceClient>, ids: Record<GraphType, string[]>) {
   const entities: PublicTimelineEntities = { people: {}, places: {}, events: {}, orgs: {}, boards: {} }
   const read = async <T>(table: string, cols: string, list: string[]): Promise<T[]> => {
     const out: T[] = []
@@ -95,7 +95,7 @@ async function resolveNames(db: ReturnType<typeof getServiceClient>, ids: Record
   return entities
 }
 
-function nameOf(type: GraphType, id: string, e: PublicTimelineEntities): string | null {
+export function nameOf(type: GraphType, id: string, e: PublicTimelineEntities): string | null {
   if (type === "person") return e.people[id]?.display_name ?? null
   if (type === "place") return e.places[id]?.name ?? null
   if (type === "org") return e.orgs[id]?.name ?? null
