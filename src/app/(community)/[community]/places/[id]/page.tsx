@@ -32,6 +32,7 @@ const EVENT_TYPE_DOT: Record<string, string> = {
   trip: ENTITY_COLORS.event.frame,
   camp: ENTITY_COLORS.event.frame,
   gathering: ENTITY_COLORS.event.frame,
+  video: ENTITY_COLORS.event.frame,
 }
 
 const EVENT_TYPE_COLOR: Record<string, string> = {
@@ -40,6 +41,7 @@ const EVENT_TYPE_COLOR: Record<string, string> = {
   trip: ENTITY_RAIL_CLASS.event,
   camp: ENTITY_RAIL_CLASS.event,
   gathering: ENTITY_RAIL_CLASS.event,
+  video: ENTITY_RAIL_CLASS.event,
 }
 
 export default function PlacePage(props: { params: Promise<{ community: string; id: string }> }) {

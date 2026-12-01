@@ -21,6 +21,7 @@ import { CommunityLink } from "@/components/ui/community-link"
 import { BrandMark } from "@/components/ui/brand-mark"
 import { StackTimelineToggle } from "@/components/public-timeline/stack-timeline-toggle"
 import { OwnerTimelinePanel } from "@/components/profile/owner-timeline-panel"
+import { PersonCredits, usePersonCredits } from "@/components/profile/person-credits"
 import { PersonResults, usePersonResults } from "@/components/profile/person-results"
 import { LINKER_ADDED_BY } from "@/lib/linker-marker"
 import { MemberCuratedSections } from "@/components/profile/member-curated-sections"
@@ -117,6 +118,8 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   // Contest results linked to this person (event_results.person_id).
   const isOwnerView = isAuthUser(activePersonId) && resolvedId === activePersonId
   const results = usePersonResults(catalogLoaded && !isOwnerView ? resolvedId : null)
+  // Video credits linked to this person (event_credits.person_id).
+  const credits = usePersonCredits(catalogLoaded && !isOwnerView ? resolvedId : null)
 
   // Rewrite the address bar to the name-based slug (/people/jay_balmer) when
   // reached via a UUID or stale slug. Falls back to the id for colliding names.
@@ -505,8 +508,10 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
                 This profile hasn&apos;t been claimed yet
               </p>
               <p className="text-xs text-muted leading-relaxed">
-                {person.added_by === LINKER_ADDED_BY
+                {person.added_by === LINKER_ADDED_BY.event_results
                   ? `${person.display_name} is here because they appear in contest results.`
+                  : person.added_by === LINKER_ADDED_BY.event_credits
+                  ? `${person.display_name} is here because they are credited in a snowboard video.`
                   : `${person.display_name} exists in the graph because another member mentioned them.`}
                 {person.added_by && (() => {
                   const addedBy = allPeople.find((p) => p.id === person.added_by)
@@ -729,11 +734,12 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
         )}
 
         <PersonResults results={results} className="mb-8" />
+        <PersonCredits credits={credits} className="mb-8" />
 
         {/* Sparse-ghost empty state (B-2): an unclaimed profile with nothing in
             the feed body would otherwise show a blank. Reframe it as an
             invitation to help fill in their history. */}
-        {!isCurrentUser && isInvitableNodeStatus(person.node_status) && personClaims.length === 0 && stories.length === 0 && mentions.length === 0 && mentionYears.length === 0 && episodes.length === 0 && results.length === 0 ? (
+        {!isCurrentUser && isInvitableNodeStatus(person.node_status) && personClaims.length === 0 && stories.length === 0 && mentions.length === 0 && mentionYears.length === 0 && episodes.length === 0 && results.length === 0 && credits.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-default p-6 text-center">
             <p className="text-sm font-semibold text-foreground mb-1">Nothing here yet</p>
             <p className="text-xs text-muted leading-relaxed max-w-sm mx-auto">

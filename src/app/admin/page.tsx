@@ -647,7 +647,7 @@ function BoardsTable() {
 
 // ── Events Table ──────────────────────────────────────────────────────────────
 
-const EVENT_TYPE_OPTIONS: EventType[] = ["contest", "film-shoot", "trip", "camp", "gathering"]
+const EVENT_TYPE_OPTIONS: EventType[] = ["contest", "film-shoot", "trip", "camp", "gathering", "video"]
 
 function EventsTable() {
   const { catalog, addUserEvent, updateCatalogEntity, removeCatalogEntity, activePersonId } = useLineageStore()

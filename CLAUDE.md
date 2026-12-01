@@ -117,6 +117,7 @@ reads or writes `profiles`.
 | `board_links`, `board_stories` | Board detail extras. `board_stories` is the legacy per-board story table, distinct from `stories` (see Gotcha 8) |
 | `communities` | Community records |
 | `community_people`, `community_places`, `community_boards`, `community_events`, `community_orgs` | Community scoping junctions |
+| `event_results`, `event_credits` | Contest placings and video credits: the name as printed, plus a nullable `person_id` (text, no FK; `merge_person_into` repoints both). Linked by `scripts/link-event-results.mjs`, which holds doubtful names in a review CSV. `scripts/tag-result-competitors.mjs` then writes `competed_at` claims (`asserted_by = script:tag-result-competitors`, left out of the feed). A video is an `events` row with `event_type='video'`, imported by `scripts/import-videos.mjs` |
 | `event_people`, `event_places`, `event_boards`, `event_orgs`, `event_brands`, `event_events`, `event_guests`, `event_series_brands` | Event link junctions |
 | `story_reactions` | One emoji reaction per member per story (composite PK story_id, reactor_id; upsert to change) |
 | `story_comments` | Flat story comments, hard-deleted, no threading |

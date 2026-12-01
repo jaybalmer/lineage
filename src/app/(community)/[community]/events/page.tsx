@@ -11,6 +11,7 @@ import { RiderAvatar } from "@/components/ui/rider-avatar"
 import { UnverifiedBadge } from "@/components/ui/badge"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { cn } from "@/lib/utils"
+import { videoPosterUrl } from "@/lib/videos"
 import { ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
 import { CommunityLink } from "@/components/ui/community-link"
 import { countryToContinent, eventLocationText, CONTINENT_ORDER } from "@/lib/continents"
@@ -19,7 +20,7 @@ import type { Event, EventSeries } from "@/types"
 const EVENT_PREDICATES = ["competed_at", "spectated_at", "organized_at"] as const
 type EventPredicate = (typeof EVENT_PREDICATES)[number]
 
-type MainTab = "all" | "series" | "entries"
+type MainTab = "all" | "series" | "entries" | "videos"
 // The list is one flat set of events, no longer divided by type (contest / trip /
 // camp / film-shoot / gathering). It is segmented instead by decade or continent.
 type GroupMode = "decade" | "continent"
@@ -110,6 +111,29 @@ function EventCard({ event }: { event: Event }) {
   )
 }
 
+function VideoCard({ event }: { event: Event }) {
+  const poster = videoPosterUrl(event)
+  return (
+    <CommunityLink href={`/events/${eventSlug(event)}`} className="block">
+      <div className={cn("bg-surface border-2 rounded-xl p-3 flex items-center gap-3 hover:bg-surface-hover transition-all", ENTITY_FRAME_CLASS.event)}>
+        <div className="w-24 aspect-video shrink-0 rounded-md overflow-hidden bg-surface-active flex items-center justify-center">
+          {poster ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={poster} alt="" loading="lazy" className="w-full h-full object-cover" />
+          ) : <span aria-hidden>🎬</span>}
+        </div>
+        <div className="min-w-0">
+          <div className="font-semibold text-foreground text-sm leading-snug">{event.name}</div>
+          <div className="text-xs text-muted mt-0.5">
+            Video · {event.year}
+            {event.production_company && <span> · {event.production_company}</span>}
+          </div>
+        </div>
+      </div>
+    </CommunityLink>
+  )
+}
+
 // Series tab — overview card linking to series detail
 function SeriesCard({ series, filteredEventCount }: { series: EventSeries; filteredEventCount: number }) {
   const { catalog } = useLineageStore()
@@ -165,7 +189,7 @@ function SectionDivider({ label, uppercase = true }: { label: string; uppercase?
 function EventsPageInner() {
   const searchParams = useSearchParams()
   const yearParam = searchParams.get("year")
-  const [mainTab, setMainTab] = useState<MainTab>("all")
+  const [mainTab, setMainTab] = useState<MainTab>(searchParams.get("tab") === "videos" ? "videos" : "all")
   const [groupMode, setGroupMode] = useState<GroupMode>("decade")
   const [myOnly, setMyOnly] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
@@ -179,7 +203,9 @@ function EventsPageInner() {
   // Episodes (FNRad) are a media type, not a contest/trip/gathering, so they do
   // not belong in the general Events index; they live on their show hub + their
   // own episode page. Exclude them here (and thus from the decade groups + filters).
-  const allEvents = catalog.events.filter((e) => e.event_type !== "episode")
+  // Videos are media too: they get their own tab and stay out of the other three.
+  const allEvents = catalog.events.filter((e) =>
+    mainTab === "videos" ? e.event_type === "video" : e.event_type !== "episode" && e.event_type !== "video")
 
   // IDs of events the active user has a claim for
   const myEventIds = useMemo(() => {
@@ -206,6 +232,7 @@ function EventsPageInner() {
           String(e.year ?? ""),
           location ?? "",
           e.country ?? "",
+          e.production_company ?? "",
         ].join(" ").toLowerCase()
         if (!haystack.includes(q)) return false
       }
@@ -215,7 +242,7 @@ function EventsPageInner() {
 
   // ── All tab: group by decade OR continent, per the toggle ──────────────────
   const groupedEvents = useMemo(() => {
-    if (groupMode === "continent") {
+    if (groupMode === "continent" && mainTab !== "videos") {
       const byContinent = new Map<string, Event[]>()
       visibleEvents.forEach((e) => {
         const cont = countryToContinent(e.country)
@@ -244,7 +271,7 @@ function EventsPageInner() {
         uppercase: false,
         events: [...events].sort((a, b) => (b.year ?? 0) - (a.year ?? 0)),
       }))
-  }, [visibleEvents, groupMode])
+  }, [visibleEvents, groupMode, mainTab])
 
   // ── Series tab: group by series ───────────────────────────────────────────
   const seriesGroups = useMemo(() => {
@@ -336,6 +363,7 @@ function EventsPageInner() {
                 { key: "all" as MainTab, label: "All" },
                 { key: "series" as MainTab, label: "Series" },
                 { key: "entries" as MainTab, label: "Most entries" },
+                { key: "videos" as MainTab, label: "Videos" },
               ]).map(({ key, label }) => (
                 <button
                   key={key}
@@ -396,7 +424,7 @@ function EventsPageInner() {
         </div>
 
         {/* ── All tab: one flat list, grouped by decade or continent ── */}
-        {mainTab === "all" && (
+        {(mainTab === "all" || mainTab === "videos") && (
           <div className="space-y-8">
             {isEmpty ? (
               <div className="text-sm text-muted text-center py-12 border border-dashed border-border-default rounded-xl">
@@ -408,9 +436,9 @@ function EventsPageInner() {
                 <div key={label}>
                   <SectionDivider label={label} uppercase={uppercase} />
                   <div className="space-y-2 mt-3">
-                    {events.map((event) => (
-                      <EventCard key={event.id} event={event} />
-                    ))}
+                    {events.map((event) => event.event_type === "video"
+                      ? <VideoCard key={event.id} event={event} />
+                      : <EventCard key={event.id} event={event} />)}
                   </div>
                 </div>
               ))

@@ -15,7 +15,7 @@
 //
 // Rollback: every --apply appends to data/<area>/review/*-linking-log.json, which
 // holds each created person id and each linked row id. Created people also
-// carry added_by = 'script:link-event-results'.
+// carry the added_by marker for their table (src/lib/linker-marker.ts).
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
@@ -169,7 +169,7 @@ if (apply) {
   for (const part of chunks(toCreate)) {
     const inserts = part.map((p) => {
       p.personId = randomUUID()
-      return { id: p.personId, display_name: p.name, community_status: "unverified", node_status: "unclaimed", added_by: LINKER_ADDED_BY }
+      return { id: p.personId, display_name: p.name, community_status: "unverified", node_status: "unclaimed", added_by: LINKER_ADDED_BY[table] }
     })
     // Logged before the write: an id on file that never landed is harmless, a
     // row that landed with no id on file is not.

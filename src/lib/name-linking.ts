@@ -3,6 +3,7 @@
 // writes. Built on the podcast staging resolver, so "exact", "near" and
 // "spelling" mean the same thing here as in the podcast archive.
 
+import { SHARED_NAMES } from "@/lib/linker-marker"
 import {
   SPELLING_RATIO,
   resolveNode,
@@ -25,6 +26,8 @@ export type HoldReason =
   /** Added by the script, which knows the catalog and the divisions. */
   | "archived_member"
   | "maybe_minor"
+  /** Two real people share this name and the catalog holds one node. */
+  | "shared_name"
 
 export type NamePlan = {
   key: string
@@ -148,6 +151,7 @@ export function planNameLinks(
         const words = g.key.split(" ")
         // "T. Max" says no more than "Max" does.
         if (words.filter((w) => w.length > 1).length < 2 && words.length < 3) reasons.push("single_word")
+        if (SHARED_NAMES.has(g.key)) reasons.push("shared_name")
         if (twins.has(g.key)) reasons.push("in_run_twin")
         const r = resolveNode({ subject_type: "person", name, ghost: {} }, index)
         candidates = r.candidates

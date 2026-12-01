@@ -1,5 +1,6 @@
 "use client"
 
+import { RESULT_TAG_ASSERTER } from "@/lib/linker-marker"
 import { useMemo, useState, useEffect, useCallback } from "react"
 import { Nav } from "@/components/ui/nav"
 import { StoryCard } from "@/components/feed/story-card"
@@ -155,6 +156,8 @@ export default function FeedPage() {
             .from("claims_public")
             .select("*")
             .eq("visibility", "public")
+            // Bulk competitor tags from imported results are not member activity.
+            .neq("asserted_by", RESULT_TAG_ASSERTER)
             .order("created_at", { ascending: false })
             .range(cOffset, cOffset + PAGE_SIZE - 1)
             .then(({ data }) => data ?? [])

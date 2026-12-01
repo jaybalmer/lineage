@@ -18,6 +18,7 @@ const EVENT_TYPES: { value: EventType; label: string }[] = [
   { value: "trip", label: "Trip" },
   { value: "camp", label: "Camp" },
   { value: "gathering", label: "Gathering" },
+  { value: "video", label: "Video" },
 ]
 
 const MONTHS = [
