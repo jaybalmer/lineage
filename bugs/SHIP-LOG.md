@@ -3571,3 +3571,15 @@ A signed-in guest sees the same introduction card on their own page. Merged by C
 - tsc: clean
 
 20 guests approved in staging after 11 duplicate nodes were merged; 14 people and 14 guest credits created. 272 introductions are now live on 228 pages. New rows are listed in podcast_archive/guest-publish-2026-12-01.json for undo, merges in guest-node-merges-2026-12-01.json. Known bug, not fixed: publishEpisodes silently drops mentions in large multi-episode batches (1,000-row read cap); the admin page publishes one episode at a time and is not affected.
+
+## 2026-12-01 - Multi-episode publish no longer drops mentions (bug)
+- type: bug
+- pr: #324
+- branch: claude/publish-batch-cap
+- ids: none
+- scope: podcast-publish-row-cap
+- migration: none
+- status: merged
+- tsc: clean
+
+publishEpisodes and mergeNode read past the 1,000-row cap. 85 episodes: batches of 25 covered 11,660 of 14,655 staged mentions before, all of them now. Past publishes missed nothing. 27 approved mentions remain ready because they were approved after their episode published. Merged by Claude.
