@@ -22,6 +22,7 @@ import { BrandMark } from "@/components/ui/brand-mark"
 import { StackTimelineToggle } from "@/components/public-timeline/stack-timeline-toggle"
 import { OwnerTimelinePanel } from "@/components/profile/owner-timeline-panel"
 import { PersonCredits, usePersonCredits } from "@/components/profile/person-credits"
+import { PersonIntroduction, usePersonIntroductions } from "@/components/profile/person-introduction"
 import { PersonResults, usePersonResults } from "@/components/profile/person-results"
 import { LINKER_ADDED_BY } from "@/lib/linker-marker"
 import { MemberCuratedSections } from "@/components/profile/member-curated-sections"
@@ -118,6 +119,8 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   // Contest results linked to this person (event_results.person_id).
   const isOwnerView = isAuthUser(activePersonId) && resolvedId === activePersonId
   const results = usePersonResults(catalogLoaded && !isOwnerView ? resolvedId : null)
+  // The host's introductions of this person (FNRad guests).
+  const introductions = usePersonIntroductions(catalogLoaded && !isOwnerView ? resolvedId : null)
   // Video credits linked to this person (event_credits.person_id).
   const credits = usePersonCredits(catalogLoaded && !isOwnerView ? resolvedId : null)
 
@@ -496,6 +499,8 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
           )}
         </div>
 
+        <PersonIntroduction key={resolvedId} introductions={introductions} name={person.display_name} className="mb-8" />
+
         {/* ── Unclaimed profile banner ── */}
         {!isCurrentUser && tier === "unclaimed" && (
           <div
@@ -739,7 +744,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
         {/* Sparse-ghost empty state (B-2): an unclaimed profile with nothing in
             the feed body would otherwise show a blank. Reframe it as an
             invitation to help fill in their history. */}
-        {!isCurrentUser && isInvitableNodeStatus(person.node_status) && personClaims.length === 0 && stories.length === 0 && mentions.length === 0 && mentionYears.length === 0 && episodes.length === 0 && results.length === 0 && credits.length === 0 ? (
+        {!isCurrentUser && isInvitableNodeStatus(person.node_status) && personClaims.length === 0 && stories.length === 0 && mentions.length === 0 && mentionYears.length === 0 && episodes.length === 0 && results.length === 0 && credits.length === 0 && introductions.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-default p-6 text-center">
             <p className="text-sm font-semibold text-foreground mb-1">Nothing here yet</p>
             <p className="text-xs text-muted leading-relaxed max-w-sm mx-auto">

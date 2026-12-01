@@ -532,6 +532,22 @@ export interface Mention {
   }
 }
 
+/** The host introducing a guest (or framing a dedicated episode), in their own
+ *  words. Its own item: never a mention or a story. GET /api/introductions. */
+export interface Introduction {
+  id: string
+  subject_id: string
+  episode_event_id: string
+  subject_kind: "guest" | "dedicated"
+  speaker_person_id?: string | null
+  speaker_name: string
+  timestamp_seconds?: number | null
+  excerpt: string
+  status: MentionStatus
+  /** Joined episode context, populated by GET /api/introductions (not stored). */
+  episode?: Mention["episode"]
+}
+
 export interface RidingDay {
   id: string
   date: string           // YYYY-MM-DD

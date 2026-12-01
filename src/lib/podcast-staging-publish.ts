@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { mentionDedupeKey, planGhost } from "@/lib/mention-import"
-import { approveBlocker, resolveNode } from "@/lib/podcast-staging"
+import { approveBlocker, resolveNode, stagingKey } from "@/lib/podcast-staging"
 import type {
   NodeDecision,
   NodeFlag,
@@ -26,7 +26,7 @@ import type {
   StagingSubjectType,
   StoryDecision,
 } from "@/lib/podcast-staging"
-import { loadCatalogType } from "@/lib/podcast-staging-server"
+import { loadCatalogType, selectAll } from "@/lib/podcast-staging-server"
 
 const COMMUNITY_SLUG = "snowboarding"
 
@@ -520,6 +520,8 @@ export type UnpublishPlan = {
   applied: boolean
   episode: string
   mentions_to_delete: number
+  /** Guest introductions this episode published, removed with it. */
+  introductions_to_delete: number
   /** Created by publish and NOT deleted (other things may reference them). */
   created_nodes: { id: string; name: string; subject_type: StagingSubjectType; subject_id: string }[]
   created_episode_event_id: string | null
@@ -549,10 +551,19 @@ export async function unpublishEpisode(
     if (n?.published_created && n.subject_id) createdNodes.set(n.id, { id: n.id, name: n.name, subject_type: n.subject_type, subject_id: n.subject_id })
   }
 
+  const { data: introRows, error: introErr } = await db
+    .from("podcast_staging_intros")
+    .select("published_intro_id")
+    .eq("episode_id", episodeId)
+    .not("published_intro_id", "is", null)
+  if (introErr) return { error: `introductions: ${introErr.message}` }
+  const introIds = [...new Set(((introRows ?? []) as { published_intro_id: string }[]).map((r) => r.published_intro_id))]
+
   const plan: UnpublishPlan = {
     applied: apply,
     episode: label(ep),
     mentions_to_delete: mentionIds.length,
+    introductions_to_delete: introIds.length,
     created_nodes: [...createdNodes.values()],
     created_episode_event_id: ep.published_created ? ep.episode_event_id : null,
   }
@@ -571,6 +582,11 @@ export async function unpublishEpisode(
     if (error) return { error: `delete mentions: ${error.message}` }
     deleted += (data ?? []).length
   }
+  // The staging pointer clears itself (published_intro_id is on delete set null).
+  if (introIds.length) {
+    const { error } = await db.from("introductions").delete().in("id", introIds).eq("episode_event_id", ep.episode_event_id ?? "")
+    if (error) return { error: `delete introductions: ${error.message}` }
+  }
   const stagedIds = published.map((m) => m.id)
   for (let i = 0; i < stagedIds.length; i += 200) {
     await db.from("podcast_staging_mentions").update({ published_mention_id: null }).in("id", stagedIds.slice(i, i + 200))
@@ -581,4 +597,170 @@ export async function unpublishEpisode(
     .eq("id", episodeId)
   void actorId
   return { ...plan, deleted }
+}
+
+// ── guest introductions (fnrad-guest-introductions-brief-v1.md, Phase 3) ─────
+
+export type IntroPublishPlan = {
+  applied: boolean
+  to_publish: number
+  already_published: number
+  skipped: { intro: string; reason: string }[]
+  skipped_by_reason: Record<string, number>
+  result?: { published: number; refusals: string[] }
+}
+
+type IntroRow = {
+  id: string
+  guest_name: string | null
+  guest_node_id: string | null
+  subject_kind: "guest" | "dedicated"
+  speaker_name: string
+  status: "found" | "none_found"
+  timestamp_seconds: number | null
+  excerpt: string | null
+  decision: "pending" | "approved" | "trimmed"
+  revision_pending: unknown
+  published_intro_id: string | null
+  episode: { archive_label: string | null; guest: string | null; episode_name: string; episode_event_id: string | null } | null
+}
+
+/**
+ * Publish approved guest introductions: all of them, or just the ids given. A
+ * row publishes only when it is approved, its episode has an episode page, and
+ * its guest is an approved staging node with a catalog person behind it.
+ * Everything else that is approved is reported with its reason.
+ *
+ * Idempotent on (subject_id, episode_event_id). Being published is not enough
+ * to be seen: GET /api/introductions also needs the episode to be live.
+ */
+export async function publishIntros(
+  db: SupabaseClient,
+  actorId: string,
+  { apply, ids }: { apply: boolean; ids?: string[] },
+): Promise<IntroPublishPlan> {
+  const rows: IntroRow[] = []
+  for (let from = 0; ; from += 1000) {
+    let q = db
+      .from("podcast_staging_intros")
+      .select(
+        "id, guest_name, guest_node_id, subject_kind, speaker_name, status, timestamp_seconds, excerpt, decision, revision_pending, published_intro_id, " +
+          "episode:podcast_staging_episodes(archive_label, guest, episode_name, episode_event_id)",
+      )
+      .eq("decision", "approved")
+      .eq("status", "found")
+    if (ids) q = q.in("id", ids)
+    const { data, error } = await q.order("id").range(from, from + 999)
+    if (error) throw new Error(`introductions: ${error.message}`)
+    rows.push(...((data ?? []) as unknown as IntroRow[]))
+    if ((data ?? []).length < 1000) break
+  }
+
+  type Node = { id: string; subject_type: string; normalized_name: string; subject_id: string | null; decision: NodeDecision; merged_into: string | null }
+  const [nodes, people, existing] = await Promise.all([
+    selectAll<Node>(db, "podcast_staging_nodes", "id, subject_type, normalized_name, subject_id, decision, merged_into"),
+    loadCatalogType(db, "person"),
+    selectAll<{ id: string; subject_id: string; episode_event_id: string }>(db, "introductions", "id, subject_id, episode_event_id"),
+  ])
+  const nodeById = new Map(nodes.map((n) => [n.id, n]))
+  const personIds = new Set(people.map((p) => p.id))
+  const taken = new Map(existing.map((i) => [`${i.subject_id}|${i.episode_event_id}`, i.id]))
+  const speakerId = (name: string) =>
+    nodes.find((n) => n.subject_type === "person" && !n.merged_into && n.decision === "approved" && n.normalized_name === stagingKey(name))?.subject_id ?? null
+
+  const skipped: IntroPublishPlan["skipped"] = []
+  const ready: { row: IntroRow; subjectId: string; eventId: string }[] = []
+  let already = 0
+  const planned = new Set<string>()
+  for (const r of rows) {
+    if (r.published_intro_id) { already++; continue }
+    const node = r.guest_node_id ? nodeById.get(r.guest_node_id) : undefined
+    const eventId = r.episode?.episode_event_id ?? null
+    const subjectId = node?.subject_id ?? null
+    const why = !r.excerpt
+      ? "no text"
+      : r.revision_pending
+        ? "newer seed text to settle first"
+        : !eventId
+          ? "episode not published yet"
+          : !node
+            ? "guest unresolved"
+            : node.merged_into
+              ? "guest node was merged"
+              : node.decision !== "approved"
+                ? "guest node not approved"
+                : !subjectId
+                  ? "guest has no catalog record yet"
+                  : !personIds.has(subjectId)
+                    ? "guest is no longer in the catalog"
+                    : planned.has(`${subjectId}|${eventId}`) || taken.has(`${subjectId}|${eventId}`)
+                      ? "this person already has an introduction on this episode"
+                      : null
+    if (why || !eventId || !subjectId) {
+      skipped.push({ intro: `${r.guest_name ?? "?"} (${r.episode ? label(r.episode) : "?"})`, reason: why ?? "not publishable" })
+      continue
+    }
+    planned.add(`${subjectId}|${eventId}`)
+    ready.push({ row: r, subjectId, eventId })
+  }
+
+  const plan: IntroPublishPlan = {
+    applied: apply,
+    to_publish: ready.length,
+    already_published: already,
+    skipped,
+    skipped_by_reason: skipped.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.reason]: (acc[s.reason] ?? 0) + 1 }), {}),
+  }
+  if (!apply) return plan
+
+  const result = { published: 0, refusals: [] as string[] }
+  for (const { row, subjectId, eventId } of ready) {
+    const name = `${row.guest_name ?? "?"} (${label(row.episode!)})`
+    const { data, error } = await db
+      .from("introductions")
+      .insert({
+        subject_id: subjectId,
+        episode_event_id: eventId,
+        subject_kind: row.subject_kind,
+        speaker_person_id: speakerId(row.speaker_name),
+        speaker_name: row.speaker_name,
+        timestamp_seconds: row.timestamp_seconds,
+        excerpt: row.excerpt,
+        status: "published",
+        created_by: actorId,
+      })
+      .select("id")
+      .maybeSingle()
+    if (error || !data) {
+      result.refusals.push(`${name}: ${error?.message ?? "insert returned nothing"}`)
+      continue
+    }
+    // Still approved, unedited and unpublished, or take the public row back out.
+    const { data: linked, error: linkErr } = await db
+      .from("podcast_staging_intros")
+      .update({ published_intro_id: (data as { id: string }).id, updated_at: new Date().toISOString() })
+      .eq("id", row.id)
+      .eq("decision", "approved")
+      .eq("excerpt", row.excerpt!)
+      .is("published_intro_id", null)
+      .select("id")
+    if (linkErr || !linked?.length) {
+      await db.from("introductions").delete().eq("id", (data as { id: string }).id)
+      result.refusals.push(`${name}: ${linkErr?.message ?? "changed while publishing, not published"}`)
+      continue
+    }
+    result.published++
+  }
+  plan.result = result
+  return plan
+}
+
+/** Take one introduction off the public page. The staging decision stays. */
+export async function unpublishIntro(db: SupabaseClient, stagedId: string): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const { data, error } = await db.from("podcast_staging_intros").select("published_intro_id").eq("id", stagedId).maybeSingle()
+  if (error) return { ok: false, status: 500, error: error.message }
+  const publicId = (data as { published_intro_id: string | null } | null)?.published_intro_id
+  if (!publicId) return { ok: false, status: 404, error: "This introduction is not published." }
+  const { error: delErr } = await db.from("introductions").delete().eq("id", publicId)
+  return delErr ? { ok: false, status: 500, error: delErr.message } : { ok: true }
 }

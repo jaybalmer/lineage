@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils"
 import { introFacetCounts, listIntros, parseIntroFilters } from "@/lib/podcast-staging-intros"
 import type { IntroFilter, IntroFilters, IntroSort } from "@/lib/podcast-staging-intros"
 import { BASE, Empty, FilterChip, Pager } from "../staging-ui"
-import { IntrosBulkApprove } from "../staging-actions"
+import { IntrosBulkApprove, IntrosPublish } from "../staging-actions"
 import { IntroRow } from "./intro-row"
 
 // Guest introductions review (brief fnrad-guest-introductions-brief-v1.md,
@@ -21,6 +21,7 @@ const FILTER_LABEL: [IntroFilter, string][] = [
   ["none_found", "None found"],
   ["approved", "Approved"],
   ["trimmed", "Trimmed"],
+  ["published", "Published"],
 ]
 
 function href(f: IntroFilters, patch: Partial<IntroFilters>): string {
@@ -82,6 +83,7 @@ export async function IntrosTab({ db, sp }: { db: ReturnType<typeof getServiceCl
       </div>
       <div className="flex flex-wrap items-start gap-3 mb-3">
         <IntrosBulkApprove />
+        <IntrosPublish />
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-2">
         <p className="text-xs text-muted">{list.total} {list.total === 1 ? "introduction" : "introductions"}</p>
