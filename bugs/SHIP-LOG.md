@@ -3619,3 +3619,15 @@ Phase 1 of linestry-ops/briefs/collective-constellation-brief-v1.md. Pre-flight:
 - tsc: clean
 
 "Collective Timeline" became "The Collective", since the button now opens the constellation. Follow-up to #325. Merged by Claude.
+
+## 2026-12-01 - Claimed years on the Collective Path (feature)
+- type: feature
+- pr: #327
+- branch: claude/collective-path-claims
+- ids: none
+- scope: collective-constellation-phase-2
+- migration: none
+- status: merged
+- tsc: clean
+
+Phase 2 of linestry-ops/briefs/collective-constellation-brief-v1.md: public claims as bars and hollow dots behind the stories, Collective only. Differs from the brief: an open-ended claim draws its start year only, not a bar to now (92 of 95 dated rode_at claims have no end; matches BUG-033). competed_at claims already cover contest results that are linked to a person, so Phase 3's results part is mostly done; only videos remain. Merged by Claude.
