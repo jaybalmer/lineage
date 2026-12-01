@@ -1,0 +1,7 @@
+name,reasons,rows,source_spellings,in_run_twins,candidates,example_events
+Jeremy Jones,shared_name,4,Jeremy Jones,,Jeremy Jones (unclaimed) [exact 55592ccc-22d3-4352-bf8c-a34b83b391f5],video--decade-1999 | video--thats-it-thats-all-2008 | video--double-decade-2008
+DCP,single_word,2,DCP,,,video--back-in-black-2003 | video--futureproof-2005
+Janna Meyen,close_match,1,Janna Meyen,,Janna Meyan (unclaimed) [spelling 40988da1-b118-4412-b509-73207d5fb422],video--the-garden-1994
+Joey McGuire,close_match,1,Joey McGuire,,Joey Maguire (unclaimed) [spelling ea30f39b-c9a4-49ca-99d0-9ce555c6352c],video--decade-1999
+Kevin Harrison,close_match,1,Kevin Harrison,,Kevin Harris (unclaimed) [spelling ad4fba74-21da-48cb-82c8-2aae8e7551a1],video--first-descent-2005
+Sebu,single_word,1,Sebu,,,video--subjekt-haakonsen-1996
