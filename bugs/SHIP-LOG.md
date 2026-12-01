@@ -3415,3 +3415,15 @@ Approving a claim now folds the page into the claimant's account on both the ema
 - tsc: clean
 
 Bulk-published FNRad episodes had no guest, so they were missing from the guest's page. Editors get an Edit guests button, publishing now records an exact-match guest, and 211 episodes were filled in. 81 remain for hand matching. Reported by Jay. Merged by Claude.
+
+## 2026-12-01 - Contest results link to people, results on person pages (feature)
+- type: feature
+- pr: #315
+- branch: claude/source-intake-videos-results-f09c99
+- ids: none
+- scope: results-linking
+- migration: applied 20261201000001_merge_person_event_results.sql (GATED, approved by Jay); data run created 1,019 unclaimed people and linked 3,201 event_results rows
+- status: merged
+- tsc: clean
+
+Source intake brief, PR 1 of 2. Podium names link to people, person pages show a Results section, and merge_person_into now repoints event_results. 276 names (714 rows) are held in data/events/review/results-linking-review.csv. Rollback ids are in results-linking-log.json beside it. PR 2 (video pages with credits) is not started. Merged by Claude.
