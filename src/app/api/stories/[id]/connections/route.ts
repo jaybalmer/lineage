@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { requireAuth, getServiceClient } from "@/lib/auth"
 import { captureServerEvent } from "@/lib/analytics-server"
+import { invalidateStoryGraph } from "@/lib/story-graph-invalidate"
 import { fireTagEvents } from "@/lib/invite-tracking-server"
 import { pairStoryRiderTagEvents, isAsserterGloballyBlocked } from "@/lib/tag-events"
 import { awardContributionTokens, reverseContributionTokens } from "@/lib/tokens"
@@ -198,6 +199,8 @@ export async function POST(
       })
     }
 
+    invalidateStoryGraph()
+
     // Token earning (brief §5.1): a community connection is +1. Every
     // already-connected or declined case returned earlier, so reaching here
     // always means a new connection landed. Best-effort, never blocks.
@@ -335,6 +338,8 @@ export async function DELETE(
         .eq("rider_id", entityId)
       if (error) throw new Error(`story_riders delete failed: ${error.message}`)
     }
+
+    invalidateStoryGraph()
 
     // BUG-103: reverse the adder's contribution token for this connection.
     // Grandfathered rider rows (no recorded asserter) have no award to reverse,

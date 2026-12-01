@@ -13,8 +13,8 @@ interface LensRowProps {
 }
 
 /**
- * Lens row: Community / Feed / My Timeline / FNRad Archive. Same four slots in
- * every scope. The fourth slot amends the locked three-slot row (nav model v1)
+ * Lens row: Community / Feed / Collective / My Timeline / FNRad Archive. Same
+ * slots in every scope. The FNRad Archive slot amends the locked row (nav model v1)
  * on purpose, for as long as the FNRad Archive is the lead feature
  * (briefs/fnrad-archive-front-doors-brief-v1.md, D6). It never lights up: the
  * archive page is chromeless, so the nav is never on screen there.
@@ -54,9 +54,13 @@ export function LensRow({ communitySlug, pathname, isAuth, myTimelineHref }: Len
   const communityHref = `/${communitySlug}`
   const communityActive = pathname === `/${communitySlug}`
 
+  const collectiveHref = `/${communitySlug}/collective`
+  const collectiveActive = pathname === collectiveHref
+
   const lenses = [
     { id: "community", label: "Community",   href: communityHref, active: communityActive },
     { id: "feed",      label: "Feed",        href: feedHref,      active: feedActive },
+    { id: "collective", label: "Collective", href: collectiveHref, active: collectiveActive },
     { id: "timeline",  label: timelineLabel, href: timelineHref,  active: timelineActive },
     { id: "archive",   label: "FNRad Archive", href: FNRAD_ARCHIVE_HREF, active: false },
   ]

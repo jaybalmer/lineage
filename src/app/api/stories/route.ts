@@ -8,6 +8,7 @@ import { pairStoryRiderTagEvents, isAsserterGloballyBlocked } from "@/lib/tag-ev
 import { logTagActions } from "@/lib/tag-action-log"
 import { awardContributionTokens, reverseContributionTokens } from "@/lib/tokens"
 import { maybeMarkActivated } from "@/lib/activation"
+import { invalidateStoryGraph } from "@/lib/story-graph-invalidate"
 import { normalizeStoryAnchor, type StoryDatePrecision } from "@/lib/utils"
 import type { StoryReactionType } from "@/types"
 
@@ -365,6 +366,10 @@ export async function POST(req: NextRequest) {
 
     const storyId = story.id
 
+    // The Collective draws from public stories. Runs when the response is sent,
+    // so it covers the links written below, and still fires if one of them fails.
+    invalidateStoryGraph()
+
     // Junction inserts surface errors. Before PB-008 Phase 2 these awaited
     // without checking the return; story_riders silently lost ghost riders
     // because of a stale FK to profiles(id). Now every junction failure is
@@ -530,6 +535,7 @@ export async function PATCH(req: NextRequest) {
         })
         .eq("id", id)
       if (fixErr) throw fixErr
+      invalidateStoryGraph()
 
       await captureServerEvent({
         category: "content",
@@ -563,6 +569,10 @@ export async function PATCH(req: NextRequest) {
       .eq("id", id)
 
     if (updateErr) throw updateErr
+
+    // Here, not at the end: a story just set to "Only Me" must leave the
+    // Collective even when a link write below fails.
+    invalidateStoryGraph()
 
     // Delete photos not in keep list
     if (keep_photo_ids.length === 0) {
@@ -827,6 +837,7 @@ export async function DELETE(req: NextRequest) {
 
   const { error } = await supabase.from("stories").delete().eq("id", id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  invalidateStoryGraph()
 
   // BUG-103: claw back the contribution tokens this story earned (entry, media,
   // source) so add / delete / re-add nets to zero. The tokens were awarded to

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { revalidateTag } from "next/cache"
 import { FNRAD_ARCHIVE_TAG } from "@/lib/fnrad-archive-shared"
+import { STORY_GRAPH_TAG } from "@/lib/story-graph-shared"
 import { requireEditor, getServiceClient } from "@/lib/auth"
 import { ensureUniquePublicSlug } from "@/lib/public-slug"
 
@@ -43,7 +44,11 @@ export async function GET(
 // Archive index may show, so a successful write drops its cached build.
 export async function PATCH(...args: Parameters<typeof patchPublicLink>) {
   const res = await patchPublicLink(...args)
-  if (res.ok) revalidateTag(FNRAD_ARCHIVE_TAG, { expire: 0 })
+  if (res.ok) {
+    revalidateTag(FNRAD_ARCHIVE_TAG, { expire: 0 })
+    // The Collective's "All" contains the archive.
+    revalidateTag(STORY_GRAPH_TAG, { expire: 0 })
+  }
   return res
 }
 

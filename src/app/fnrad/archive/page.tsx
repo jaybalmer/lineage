@@ -14,18 +14,17 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { BrandMark } from "@/components/ui/brand-mark"
-import { ArchiveExplorer, ArchiveListMore } from "@/components/fnrad/archive-explorer"
-import { archivePathHref } from "@/lib/fnrad-archive-shared"
+import { ArchiveBrowse } from "@/components/fnrad/archive-browse"
+import { ArchiveExplorer } from "@/components/fnrad/archive-explorer"
 import { TrackedLink } from "@/components/fnrad/tracked-link"
-import { FNRAD_ARCHIVE_HREF, FNRAD_ARCHIVE_MARK, FNRAD_BRAND_HREF, FNRAD_CHALLENGE, FNRAD_EPISODES_HREF, FNRAD_HUB_HREF, FNRAD_HUB_REF, hasChallengeGuest } from "@/lib/fnrad"
-import { ARCHIVE_TYPES, REPORT_HREF, TYPE_LABELS, archiveScaleLine, findFocus, readArchiveIndex } from "@/lib/fnrad-archive"
-import type { ArchiveIndex } from "@/lib/fnrad-archive"
-import { ENTITY_COLORS } from "@/lib/entity-colors"
+import { FNRAD_ARCHIVE_HREF, FNRAD_ARCHIVE_MARK, FNRAD_BRAND_HREF, FNRAD_EPISODES_HREF, FNRAD_HUB_HREF, FNRAD_HUB_REF } from "@/lib/fnrad"
+import { ARCHIVE_TYPES, REPORT_HREF, archiveScaleLine, findFocus, readArchiveIndex } from "@/lib/fnrad-archive"
+import { readCollectiveExtras } from "@/lib/collective-graph"
+import type { SurfaceRef } from "@/lib/graph-surface"
 
 const displayFont = { fontFamily: "var(--font-display)" }
 const ONBOARDING_HREF = `/onboarding?ref=${FNRAD_HUB_REF}`
-const LIST_TOP = 24
-const KIND = ["rider", "place", "brand", "event", "board"] as const
+const SURFACE: SurfaceRef = { kind: "fnrad" }
 
 const DEFAULT_TITLE = "The FNRad Archive on Linestry"
 const DEFAULT_DESCRIPTION =
@@ -65,36 +64,9 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   }
 }
 
-function TypeList({ index, type }: { index: ArchiveIndex; type: number }) {
-  // Every row opens that node's Path in the archive (its entity page is one click on from there).
-  const items = index.nodes.filter((n) => n[0] === type)
-  if (!items.length) return null
-  const row = (n: ArchiveIndex["nodes"][number], k: number) => (
-    <li key={`${n[1]}-${k}`}>
-      <Link href={archivePathHref(n[0], n[1])} className="group flex items-baseline justify-between gap-3 py-1.5 text-sm">
-        <span className="min-w-0 truncate text-white/85 group-hover:text-white">{n[2]}</span>
-        <span className="shrink-0 text-xs text-white/40">
-          {fmt(n[4])} ep · {fmt(n[5])} {n[5] === 1 ? "story" : "stories"}
-        </span>
-      </Link>
-    </li>
-  )
-  return (
-    <section className="min-w-0 rounded-2xl border border-white/10 bg-white/5 p-5" aria-labelledby={`list-${type}`}>
-      <h3 id={`list-${type}`} className="flex items-center gap-2 text-sm font-bold text-white">
-        <span className="h-2 w-2 rounded-full" style={{ background: ENTITY_COLORS[KIND[type]].glow }} />
-        {TYPE_LABELS[type]}
-        <span className="font-normal text-white/40">{fmt(items.length)}</span>
-      </h3>
-      <ul className="mt-2 divide-y divide-white/5">{items.slice(0, LIST_TOP).map(row)}</ul>
-      {items.length > LIST_TOP && <ArchiveListMore index={index} type={type} skip={LIST_TOP} />}
-    </section>
-  )
-}
-
 export default async function FnradArchivePage({ searchParams }: { searchParams: SearchParams }) {
   const { focus, view } = await searchParams
-  const index = await readArchiveIndex()
+  const [index, collectiveExtras] = await Promise.all([readArchiveIndex(), readCollectiveExtras()])
   const initialFocus = findFocus(index, focus)
   const initialView = view === "path" && initialFocus != null ? "path" : view === "retold" ? "retold" : "sky"
   const t = index.totals
@@ -151,22 +123,14 @@ export default async function FnradArchivePage({ searchParams }: { searchParams:
         <section className="mt-8" aria-label="Explore the archive">
           <ArchiveExplorer
             key={`${initialFocus ?? "none"}:${initialView}`}
+            surface={SURFACE}
             index={index}
             initialFocus={initialFocus}
             initialView={initialView}
-            challengeGuestId={hasChallengeGuest(FNRAD_CHALLENGE.guestId) ? FNRAD_CHALLENGE.guestId : null}
+            collectiveExtras={collectiveExtras}
             browse={
               index.nodes.length > 0 ? (
-                <section className="mt-14" aria-labelledby="browse">
-                  <h2 id="browse" className="text-xl font-extrabold text-white" style={displayFont}>
-                    Browse the archive
-                  </h2>
-                  <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {ARCHIVE_TYPES.map((_, type) => (
-                      <TypeList key={type} index={index} type={type} />
-                    ))}
-                  </div>
-                </section>
+                <ArchiveBrowse surface={SURFACE} index={index} />
               ) : null
             }
           />

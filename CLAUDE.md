@@ -299,7 +299,7 @@ import { StoryCard as RichStoryCard } from "@/components/feed/story-card"
 | `/` | Hero + feature cards, browse link to top contributor |
 | `/profile` | Personal timeline — FeedView with `order` toggle, "Add Story" button |
 | `/feed` | Community activity stream — stories + claims, filter chips, context lines |
-| `/collective` | Community-wide FeedView |
+| `/collective` | Opens on the constellation: every connected public story (podcast + member), on the FNRad Archive engine. `?source=fnrad\|members`, `?lens=timeline` for the year-by-year graph. Graph build in `src/lib/story-graph.ts`, cached reads in `collective-graph.ts`, per-page config in `graph-surface.ts`. Story writes must call `invalidateStoryGraph()` |
 | `/people/[id]` | Public person profile (top-level, global; was `/[community]/riders/[id]` pre-PB-008-Phase-2). The proxy redirects every legacy shape: `/[community]/riders/[id]`, `/riders/[id]`, and stale slugs from `person_slug_aliases` or `merged_from_id`. The list page at `/people` filters to the active community by default; `?community=all` shows the global directory. |
 | `/events/[id]` | Event page — Stories tab added |
 | `/places/[id]` | Place page — Stories tab added |
