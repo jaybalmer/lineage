@@ -3463,3 +3463,15 @@ Riders like Terje Haakonsen and Jamie Anderson were held only because a similar 
 - tsc: clean
 
 Jay cleared Hannah Teter, held only over the spelling Hannah Teeter, which stays held. Merged by Claude.
+
+## 2026-12-01 - 125 held result names settled (feature)
+- type: feature
+- pr: #319
+- branch: claude/held-names-review
+- ids: none
+- scope: results-linking-decisions
+- migration: none (data run approved by Jay: 51 unclaimed people created, 343 event_results rows linked, 316 competed_at claims written)
+- status: merged
+- tsc: clean
+
+Jay approved the link and create calls from a review of all 259 held names. Decisions can now fold several spellings into one person, and the linker stops if a row is lost or doubled. 134 names stay held: 66 team results, 30 possible minors, 22 in Japanese script, 16 waiting on Jay. Merged by Claude.
