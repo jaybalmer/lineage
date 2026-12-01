@@ -3451,3 +3451,15 @@ Source intake brief, PR 2 of 2, plus competitor tagging requested by Jay. Videos
 - tsc: clean
 
 Riders like Terje Haakonsen and Jamie Anderson were held only because a similar spelling appears elsewhere in the results. Jay cleared them; the calls live in data/events/review/results-linking-decisions.csv and the look-alike spellings stay held. Merged by Claude.
+
+## 2026-12-01 - Hannah Teter linked to her results (chore)
+- type: chore
+- pr: #318
+- branch: claude/clear-hannah-teter
+- ids: none
+- scope: results-linking-decisions
+- migration: none (data run on Jay's request: 15 event_results rows linked, matching competed_at claims written)
+- status: merged
+- tsc: clean
+
+Jay cleared Hannah Teter, held only over the spelling Hannah Teeter, which stays held. Merged by Claude.
