@@ -3583,3 +3583,15 @@ A signed-in guest sees the same introduction card on their own page. Merged by C
 - tsc: clean
 
 publishEpisodes and mergeNode read past the 1,000-row cap. 85 episodes: batches of 25 covered 11,660 of 14,655 staged mentions before, all of them now. Past publishes missed nothing. 27 approved mentions remain ready because they were approved after their episode published. Merged by Claude.
+
+## 2026-12-01 - 27 leftover podcast mentions published (chore)
+- type: chore
+- pr: none (data run on Jay's request)
+- branch: none
+- ids: none
+- scope: podcast-leftover-mentions-publish
+- migration: none (published through publishEpisodes)
+- status: merged
+- tsc: clean
+
+Mentions approved after their episode had published, on 18 public episodes. Nothing approved is left unpublished. New rows listed in podcast_archive/leftover-publish-2026-12-01.json.
