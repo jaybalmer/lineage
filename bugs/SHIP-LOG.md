@@ -3475,3 +3475,15 @@ Jay cleared Hannah Teter, held only over the spelling Hannah Teeter, which stays
 - tsc: clean
 
 Jay approved the link and create calls from a review of all 259 held names. Decisions can now fold several spellings into one person, and the linker stops if a row is lost or doubled. 134 names stay held: 66 team results, 30 possible minors, 22 in Japanese script, 16 waiting on Jay. Merged by Claude.
+
+## 2026-12-01 - Guest introductions Phase 2, staging and review tab (feature)
+- type: feature
+- pr: #320
+- branch: claude/guest-introductions-brief-249c9d
+- ids: none
+- scope: fnrad-guest-introductions-phase-2
+- migration: 20261201000004_podcast_staging_intros.sql applied (SAFE: new table and view); 312 staging rows loaded
+- status: merged
+- tsc: clean
+
+Staging table, `--intros` loader and the Introductions tab at /admin/podcast/staging?tab=intros. 286 found, 26 none found, all pending; Erik's staged counts unchanged. Two seeds skipped (Jay Balmer S6E21, Devun Walsh S10E06 have no staging row). Not exercised: the signed-in tab end to end in a browser. Phase 1 (extraction) is complete under podcast_archive/; Phase 3 waits on review. Merged by Claude.
