@@ -3439,3 +3439,15 @@ Source intake brief, PR 1 of 2. Podium names link to people, person pages show a
 - tsc: clean
 
 Source intake brief, PR 2 of 2, plus competitor tagging requested by Jay. Videos get a page, a Videos tab and Appears in on person pages. Riders with a linked result are tagged as competitors, kept out of the feed. catalog-junctions now reads past 1,000 rows. Ten credits are held in data/videos/review/credits-linking-review.csv. Rollback ids are in the *-log.json files under data/events/review and data/videos/review. Merged by Claude.
+
+## 2026-12-01 - 17 held riders linked to their results (feature)
+- type: feature
+- pr: #317
+- branch: claude/clear-held-riders
+- ids: none
+- scope: results-linking-decisions
+- migration: none (data run on Jay's request: 196 event_results rows linked, 175 competed_at claims written)
+- status: merged
+- tsc: clean
+
+Riders like Terje Haakonsen and Jamie Anderson were held only because a similar spelling appears elsewhere in the results. Jay cleared them; the calls live in data/events/review/results-linking-decisions.csv and the look-alike spellings stay held. Merged by Claude.
