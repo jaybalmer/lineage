@@ -3499,3 +3499,15 @@ Staging table, `--intros` loader and the Introductions tab at /admin/podcast/sta
 - tsc: n/a (no code change)
 
 Longo S09E07 now points at hNHHX6GQcbU (the stories were Longo's all along). Labels, dates and slugs swapped back for Jamie Lynn S5E26b / S7E24, Side Hits 1 / 4 and Martin Gallant S4E13 / Remembering. Cause: wrong video picks in podcast-seeds/fnrad-archive-index.csv that build_manifest.py could not catch; index, manifest and script fixed in podcast_archive (local only). No mention rows changed. Open: Derrell Edwards and Stan LeVeille labels, one Andy Hetzel date note, viz/data.json not rebuilt, and the 7 intros need a staging reload.
+
+## 2026-12-01 - Guest introductions Phase 3, person page card and publish (feature)
+- type: feature
+- pr: #321
+- branch: claude/guest-introductions-phase3
+- ids: none
+- scope: fnrad-guest-introductions-phase-3
+- migration: 20261201000005_introductions.sql applied (SAFE: new table, FK on a same-day column)
+- status: merged
+- tsc: clean
+
+Card on /people/[id], GET /api/introductions, and "Publish approved intros" in the staging tab. Nothing is published: the introductions table is empty and 252 approved rows are ready. Two things wait on Jay: merge_person_into does not repoint introductions.subject_id yet (GATED), and the talk with Erik. Not exercised: the signed-in publish panel. Merged by Claude.
