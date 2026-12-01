@@ -154,7 +154,7 @@ export default function CommunityHome() {
         href="/collective"
         className="px-6 py-2.5 rounded-lg border border-border-default text-muted font-semibold text-sm hover:text-foreground hover:border-foreground/30 transition-colors"
       >
-        Collective Timeline
+        The Collective
       </CommunityLink>
       {community && (
         <button
