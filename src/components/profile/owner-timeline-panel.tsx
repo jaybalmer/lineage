@@ -26,6 +26,7 @@ import { groupRodeAtCompanions, countTimelineEntries } from "@/lib/companion-gro
 import { estimateShares } from "@/lib/equity-offer"
 import type { Claim, CelebrationPayload, Mention, PrivacyLevel, Story } from "@/types"
 import { PersonCredits, usePersonCredits } from "@/components/profile/person-credits"
+import { PersonIntroduction, usePersonIntroductions } from "@/components/profile/person-introduction"
 import { PersonResults, usePersonResults } from "@/components/profile/person-results"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
@@ -230,6 +231,7 @@ export function OwnerTimelinePanel() {
 
   const myDays = ridingDays.filter((d) => d.created_by === activePersonId)
   const results = usePersonResults(catalogLoaded && isAuthUser(activePersonId) ? activePersonId : null)
+  const introductions = usePersonIntroductions(catalogLoaded && isAuthUser(activePersonId) ? activePersonId : null)
   const credits = usePersonCredits(catalogLoaded && isAuthUser(activePersonId) ? activePersonId : null)
   const [editingProfile, setEditingProfile]   = useState(false)
   const [addingClaim,    setAddingClaim]       = useState(false)
@@ -828,6 +830,9 @@ export function OwnerTimelinePanel() {
             onEdit={() => setEditingProfile(true)}
           />
         )}
+
+        {/* How the host introduced them (FNRad guests), the same card visitors see. */}
+        {person && <PersonIntroduction introductions={introductions} name={person.display_name} className="mb-8" />}
 
         {/* Equity share so far (own profile only: this page redirects anyone
             who is not the signed-in user). A member or any rider who has earned
