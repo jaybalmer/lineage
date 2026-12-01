@@ -25,6 +25,7 @@ import { readSeenIds, writeSeenIds, isRecentlyCreated } from "@/lib/seen-celebra
 import { groupRodeAtCompanions, countTimelineEntries } from "@/lib/companion-grouping"
 import { estimateShares } from "@/lib/equity-offer"
 import type { Claim, CelebrationPayload, Mention, PrivacyLevel, Story } from "@/types"
+import { PersonResults, usePersonResults } from "@/components/profile/person-results"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
 import type { EpisodeCardData } from "@/lib/episode-cards"
@@ -227,6 +228,7 @@ export function OwnerTimelinePanel() {
   } = useLineageStore()
 
   const myDays = ridingDays.filter((d) => d.created_by === activePersonId)
+  const results = usePersonResults(catalogLoaded && isAuthUser(activePersonId) ? activePersonId : null)
   const [editingProfile, setEditingProfile]   = useState(false)
   const [addingClaim,    setAddingClaim]       = useState(false)
   const [addingStory,    setAddingStory]       = useState(false)
@@ -940,6 +942,8 @@ export function OwnerTimelinePanel() {
             </div>
           </div>
         )}
+
+        <PersonResults results={results} className="mb-8" />
 
         {/* Feed */}
         <FeedView
