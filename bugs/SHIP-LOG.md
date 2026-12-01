@@ -3511,3 +3511,15 @@ Longo S09E07 now points at hNHHX6GQcbU (the stories were Longo's all along). Lab
 - tsc: clean
 
 Card on /people/[id], GET /api/introductions, and "Publish approved intros" in the staging tab. Nothing is published: the introductions table is empty and 252 approved rows are ready. Two things wait on Jay: merge_person_into does not repoint introductions.subject_id yet (GATED), and the talk with Erik. Not exercised: the signed-in publish panel. Merged by Claude.
+
+## 2026-12-01 - Introductions follow people through merges and claims (chore)
+- type: chore
+- pr: #322
+- branch: claude/merge-person-introductions
+- ids: none
+- scope: fnrad-guest-introductions-merge-repoint
+- migration: 20261201000006_merge_person_introductions.sql applied (GATED: edits merge_person_into; approved by Jay)
+- status: merged
+- tsc: clean
+
+merge_person_into now repoints introductions.subject_id and drops a ghost's duplicate on the same episode. Verified by a rolled-back real merge. Publishing the 252 approved introductions waits on Jay and the talk with Erik. Merged by Claude.
