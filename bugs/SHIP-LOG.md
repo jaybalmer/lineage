@@ -3487,3 +3487,15 @@ Jay approved the link and create calls from a review of all 259 held names. Deci
 - tsc: clean
 
 Staging table, `--intros` loader and the Introductions tab at /admin/podcast/staging?tab=intros. 286 found, 26 none found, all pending; Erik's staged counts unchanged. Two seeds skipped (Jay Balmer S6E21, Devun Walsh S10E06 have no staging row). Not exercised: the signed-in tab end to end in a browser. Phase 1 (extraction) is complete under podcast_archive/; Phase 3 waits on review. Merged by Claude.
+
+## 2026-12-01 - FNRad episode records corrected (bug, no BUG id)
+- type: bug
+- pr: none (data only)
+- branch: claude/vigilant-benz-4bf260
+- ids: none
+- scope: fnrad-episode-records
+- migration: none (GATED data SQL approved by Jay and applied: 7 podcast_staging_episodes and 7 events corrected, 37 replay_of links reversed, 1 staged story year, 1 event_guests row)
+- status: merged
+- tsc: n/a (no code change)
+
+Longo S09E07 now points at hNHHX6GQcbU (the stories were Longo's all along). Labels, dates and slugs swapped back for Jamie Lynn S5E26b / S7E24, Side Hits 1 / 4 and Martin Gallant S4E13 / Remembering. Cause: wrong video picks in podcast-seeds/fnrad-archive-index.csv that build_manifest.py could not catch; index, manifest and script fixed in podcast_archive (local only). No mention rows changed. Open: Derrell Edwards and Stan LeVeille labels, one Andy Hetzel date note, viz/data.json not rebuilt, and the 7 intros need a staging reload.
