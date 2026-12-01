@@ -3595,3 +3595,15 @@ publishEpisodes and mergeNode read past the 1,000-row cap. 85 episodes: batches 
 - tsc: clean
 
 Mentions approved after their episode had published, on 18 public episodes. Nothing approved is left unpublished. New rows listed in podcast_archive/leftover-publish-2026-12-01.json.
+
+## 2026-12-01 - The Collective opens on the constellation (feature)
+- type: feature
+- pr: #325
+- branch: claude/collective-constellation-brief-97da37
+- ids: none
+- scope: collective-constellation-phase-1
+- migration: none (no schema change this phase)
+- status: merged
+- tsc: clean
+
+Phase 1 of linestry-ops/briefs/collective-constellation-brief-v1.md. Pre-flight: 60 public member stories, 57 with two or more subjects, 7 authors, 0 unresolved riders. FNRad index byte-identical before and after (recorded reads; the live build picks tied edges by network order). Verified on production signed out. Not exercised: a signed-in story save, hide or delete end to end; only the invalidation call itself was tested. Off-timeline stories leave the author out even when they tag themselves (2 stories). Phases 2 and 3 are not built. Merged by Claude.
