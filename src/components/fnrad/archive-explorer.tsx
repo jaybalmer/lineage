@@ -1,7 +1,9 @@
 "use client"
 
-// The FNRad Archive explorer (briefs/fnrad-archive-surface-brief-v1.md, A3 to A5,
-// A7, plus the Sketches views). Search, type chips, two views (Constellation and
+// The story graph explorer: the FNRad Archive (briefs/fnrad-archive-surface-brief-v1.md,
+// A3 to A5, A7, plus the Sketches views) and the Collective
+// (briefs/collective-constellation-brief-v1.md). What differs between the two
+// is the surface (src/lib/graph-surface.ts). Search, type chips, two views (Constellation and
 // Path), the node panel with its pair box (the stories two nodes share), and the
 // focused node's full story list under the drawing in place of the browse lists.
 // State is this component's own plus ?focus= and ?view=path (history.replaceState,
@@ -13,9 +15,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { trackEvent } from "@/lib/analytics"
 import { formatTimestamp } from "@/lib/mentions"
-import { FNRAD_ARCHIVE_HREF, addStoryAboutHref } from "@/lib/fnrad"
-import { ARCHIVE_TYPES, REPORT_HREF, SPAN_YEARS, TYPE_LABELS, archivePathHref } from "@/lib/fnrad-archive-shared"
-import type { ArchiveIndex, ArchiveNodeStories, ArchiveNodeStory } from "@/lib/fnrad-archive-shared"
+import { addStoryAboutHref } from "@/lib/fnrad"
+import { DEFAULT_COMMUNITY_SLUG } from "@/lib/community"
+import { collectiveHref, graphSurface } from "@/lib/graph-surface"
+import type { ExplorerStories, ExplorerStory, GraphSurface, SurfaceRef } from "@/lib/graph-surface"
+import { GRAPH_SOURCES, GRAPH_TYPES, SPAN_YEARS, TYPE_LABELS, skyMinimum } from "@/lib/story-graph-shared"
+import type { GraphContainer, GraphIndex } from "@/lib/story-graph-shared"
 import { parseYouTubeId } from "@/lib/utils"
 import { ENTITY_COLORS } from "@/lib/entity-colors"
 import { ArchivePath } from "./archive-path"
@@ -36,7 +41,6 @@ const SKY_SIZE = 140
 // Phones fit fewer stars in the shorter box; pinch reveals the rest.
 const SKY_SIZE_MOBILE = 40
 const SKY_MAX = 400
-const SKY_MIN_EPISODES = 2
 const LIST_PAGE = 25
 
 export type ArchiveView = "sky" | "path" | "retold"
@@ -71,44 +75,43 @@ function prompt(type: number, name: string): string {
 
 // ── one node's stories, fetched once per node per page load ─────────────────
 
-type NodeStoriesState = { status: "loading" | "ready" | "failed"; data: ArchiveNodeStories | null }
-const nodeStoriesCache = new Map<string, Promise<ArchiveNodeStories | null>>()
+type NodeStoriesState = { status: "loading" | "ready" | "failed"; data: ExplorerStories | null }
+const nodeStoriesCache = new Map<string, Promise<ExplorerStories | null>>()
 
-function loadNodeStories(focus: string): Promise<ArchiveNodeStories | null> {
-  let p = nodeStoriesCache.get(focus)
+function loadNodeStories(surface: GraphSurface, focus: string, index: GraphIndex): Promise<ExplorerStories | null> {
+  // Keyed on the build too, so a rebuilt index refetches.
+  const key = `${surface.key}|${index.built_at}|${focus}`
+  let p = nodeStoriesCache.get(key)
   if (!p) {
-    p = fetch(`/api/fnrad/archive/node?focus=${encodeURIComponent(focus)}`)
-      .then((r) => (r.ok ? (r.json() as Promise<ArchiveNodeStories>) : null))
-      .catch(() => null)
-      .then((d) => {
-        if (!d) nodeStoriesCache.delete(focus)
-        return d
-      })
-    nodeStoriesCache.set(focus, p)
+    p = surface.fetchStories(focus, index).then((d) => {
+      if (!d) nodeStoriesCache.delete(key)
+      return d
+    })
+    nodeStoriesCache.set(key, p)
   }
   return p
 }
 
-function useNodeStories(index: ArchiveIndex, i: number | null): NodeStoriesState {
-  const focus = i == null ? null : `${ARCHIVE_TYPES[index.nodes[i][0]]}:${index.nodes[i][1]}`
+function useNodeStories(surface: GraphSurface, index: GraphIndex, i: number | null): NodeStoriesState {
+  const focus = i == null ? null : `${GRAPH_TYPES[index.nodes[i][0]]}:${index.nodes[i][1]}`
   const [state, setState] = useState<{ focus: string | null } & NodeStoriesState>({ focus: null, status: "loading", data: null })
   useEffect(() => {
     if (!focus) return
     let live = true
-    loadNodeStories(focus).then((d) => {
+    loadNodeStories(surface, focus, index).then((d) => {
       if (live) setState({ focus, status: d ? "ready" : "failed", data: d })
     })
     return () => {
       live = false
     }
-  }, [focus])
+  }, [focus, surface, index])
   if (!focus || state.focus !== focus) return { status: "loading", data: null }
   return state
 }
 
 /** Years a story is drawn at (empty for undated or a wide span). */
-function yearsOf(s: ArchiveNodeStory): number[] {
-  const [, , , , a, b] = s
+function yearsOf(s: ExplorerStory): number[] {
+  const { start: a, end: b } = s
   if (a == null) return []
   const end = b ?? a
   if (end - a > SPAN_YEARS) return []
@@ -117,25 +120,37 @@ function yearsOf(s: ArchiveNodeStory): number[] {
   return out
 }
 
-function yearLabel(s: ArchiveNodeStory): string | null {
-  const [, , , , a, b] = s
+function yearLabel(s: ExplorerStory): string | null {
+  const { start: a, end: b } = s
   if (a == null) return null
   return b != null && b !== a ? `${a} to ${b}` : String(a)
 }
 
 export function ArchiveExplorer({
+  surface: surfaceRef,
   index,
   initialFocus,
-  initialView = "sky",
+  initialView: requestedView = "sky",
   browse,
+  collectiveExtras,
 }: {
-  index: ArchiveIndex
+  surface: SurfaceRef
+  index: GraphIndex
   initialFocus: number | null
   initialView?: ArchiveView
-  challengeGuestId: string | null
   /** The browse lists, shown under the drawing when nothing is focused. */
   browse?: ReactNode
+  /** FNRad page: nodes ("typeIndex:id") the Collective holds more stories for. */
+  collectiveExtras?: string[]
 }) {
+  const surface = useMemo(() => graphSurface(surfaceRef), [surfaceRef])
+  const initialView: ArchiveView = requestedView === "retold" && !surface.retold ? "sky" : requestedView
+  const extras = useMemo(() => new Set(collectiveExtras), [collectiveExtras])
+  const track = useCallback(
+    (event: string, props: Record<string, unknown>) =>
+      trackEvent("content", `${surface.analytics}_${event}`, { ...props, ...surface.analyticsProps }),
+    [surface],
+  )
   const [selected, setSelected] = useState<number | null>(initialFocus)
   const [view, setViewState] = useState<ArchiveView>(initialFocus != null || initialView === "retold" ? initialView : "sky")
   const [retoldId, setRetoldId] = useState<string | null>(null)
@@ -145,7 +160,7 @@ export function ArchiveExplorer({
   // Phones: the selected star shows in the sky (links lit, as on desktop) unless
   // Focus is on, which swaps in the ring of its strongest connections.
   const [ring, setRing] = useState(false)
-  const [types, setTypes] = useState<boolean[]>(() => ARCHIVE_TYPES.map(() => true))
+  const [types, setTypes] = useState<boolean[]>(() => GRAPH_TYPES.map(() => true))
   const [query, setQuery] = useState("")
   const [resetKey, setResetKey] = useState(0)
   const [backStack, setBackStack] = useState<number[]>([])
@@ -176,8 +191,8 @@ export function ArchiveExplorer({
   }, [])
 
   useEffect(() => {
-    trackEvent("content", "fnrad_archive_viewed", { focus: initialFocus != null, view: initialView })
-  }, [initialFocus, initialView])
+    track("viewed", { focus: initialFocus != null, view: initialView })
+  }, [initialFocus, initialView, track])
 
   // Nothing is selected until someone picks a star, on phones too.
   const centre = selected
@@ -186,7 +201,7 @@ export function ArchiveExplorer({
     centreRef.current = centre
   }, [centre])
 
-  const stories = useNodeStories(index, centre)
+  const stories = useNodeStories(surface, index, centre)
   const retold = useRetold(view === "retold")
   const retoldEntry = useMemo(
     () => (retoldId && retold.data ? retold.data.entries.find((e) => e[0] === retoldId) ?? null : null),
@@ -198,15 +213,15 @@ export function ArchiveExplorer({
       const url = new URL(window.location.href)
       if (i != null) {
         const n = index.nodes[i]
-        url.searchParams.set("focus", `${ARCHIVE_TYPES[n[0]]}:${n[1]}`)
-        document.title = `${n[2]} in the FNRad Archive`
+        url.searchParams.set("focus", `${GRAPH_TYPES[n[0]]}:${n[1]}`)
+        document.title = surface.docTitle(n[2])
       }
       if (v === "path" && i != null) url.searchParams.set("view", "path")
       else if (v === "retold") url.searchParams.set("view", "retold")
       else url.searchParams.delete("view")
       window.history.replaceState(window.history.state, "", url)
     },
-    [index],
+    [index, surface],
   )
 
   const select = useCallback(
@@ -220,9 +235,9 @@ export function ArchiveExplorer({
       setYear(null)
       writeUrl(i, view)
       const n = index.nodes[i]
-      trackEvent("content", "fnrad_archive_node_selected", { type: ARCHIVE_TYPES[n[0]], source, view })
+      track("node_selected", { type: GRAPH_TYPES[n[0]], source, view })
     },
-    [index, view, writeUrl],
+    [index, track, view, writeUrl],
   )
 
   const setView = (v: ArchiveView) => {
@@ -233,13 +248,13 @@ export function ArchiveExplorer({
       setSelected(i)
     }
     writeUrl(i, v)
-    trackEvent("content", "fnrad_archive_view_changed", { view: v })
+    track("view_changed", { view: v })
   }
 
   const choosePair = (j: number | null, y: number | null = null) => {
     setPair(j)
     setYear(y)
-    if (j != null) trackEvent("content", "fnrad_archive_pair_opened", { type: ARCHIVE_TYPES[index.nodes[j][0]] })
+    if (j != null) track("pair_opened", { type: GRAPH_TYPES[index.nodes[j][0]] })
   }
 
   // Close the selected node: clears it, the pair, the year and the retold
@@ -256,14 +271,14 @@ export function ArchiveExplorer({
     url.searchParams.delete("focus")
     url.searchParams.delete("view")
     window.history.replaceState(window.history.state, "", url)
-    document.title = "The FNRad Archive on Linestry"
+    document.title = surface.docTitle(null)
   }
 
   // Reset view: the whole archive again, with the zoom refit.
   const resetView = () => {
     clearSelection()
     setResetKey((k) => k + 1)
-    trackEvent("content", "fnrad_archive_reset", {})
+    track("reset", {})
   }
 
   const back = () => {
@@ -277,17 +292,19 @@ export function ArchiveExplorer({
     writeUrl(prev, view)
   }
 
-  // The sky: top non-host nodes with 2+ live episodes in the enabled types,
-  // ranked, plus the selected node when it is not among them.
+  // The sky: top non-host nodes with enough containers (two, or one in a small
+  // source) in the enabled types, ranked, plus the selected node when it is not
+  // among them.
+  const minimum = useMemo(() => skyMinimum(index), [index])
   const nodeSet = useMemo(() => {
     const out: number[] = []
     for (let i = 0; i < index.nodes.length && out.length < SKY_MAX; i++) {
       const n = index.nodes[i]
-      if (!n[6] && n[4] >= SKY_MIN_EPISODES && types[n[0]]) out.push(i)
+      if (!n[6] && n[4] >= minimum && types[n[0]]) out.push(i)
     }
     if (selected != null && !out.includes(selected)) out.push(selected)
     return out
-  }, [index, types, selected])
+  }, [index, minimum, types, selected])
 
   const results = useMemo(() => {
     const q = fold(query.trim())
@@ -315,14 +332,14 @@ export function ArchiveExplorer({
     let list = stories.data?.stories ?? []
     if (pair != null) {
       const k = `${index.nodes[pair][0]}:${index.nodes[pair][1]}`
-      list = list.filter((s) => s[6].includes(k))
+      list = list.filter((s) => s.others.includes(k))
     }
     if (year != null) list = list.filter((s) => yearsOf(s).includes(year))
     return list
   }, [stories.data, pair, year, index])
 
   if (index.nodes.length === 0) {
-    return <p className="text-sm text-white/60">The archive map is being built. The lists below have everything.</p>
+    return <p className="text-sm text-white/60">{surface.text.empty}</p>
   }
 
   const viewTab = (v: ArchiveView, label: string) => (
@@ -343,7 +360,7 @@ export function ArchiveExplorer({
       {/* Search */}
       <div className="relative">
         <label htmlFor="archive-search" className="sr-only">
-          Search the archive
+          {surface.text.searchLabel}
         </label>
         <input
           id="archive-search"
@@ -379,7 +396,7 @@ export function ArchiveExplorer({
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color(n[0]) }} />
                     <span className="min-w-0 flex-1 truncate text-sm text-white">{n[2]}</span>
                     <span className="shrink-0 text-xs text-white/45">
-                      {TYPE_SINGULAR[n[0]]} · {plural(n[4], "episode", "episodes")}
+                      {TYPE_SINGULAR[n[0]]} · {plural(n[4], ...surface.containerNoun)}
                     </span>
                   </button>
                 </li>
@@ -391,10 +408,10 @@ export function ArchiveExplorer({
 
       {/* Views + type chips */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1.5" role="group" aria-label="View the archive as">
+        <div className="flex gap-1.5" role="group" aria-label={surface.text.viewsLabel}>
           {viewTab("sky", "Constellation")}
           {viewTab("path", "Path")}
-          {viewTab("retold", "Retold")}
+          {surface.retold && viewTab("retold", "Retold")}
         </div>
         <span className="mx-1 hidden h-5 w-px bg-white/15 md:block" aria-hidden="true" />
         <div className="hidden flex-wrap gap-2 md:flex">
@@ -436,7 +453,7 @@ export function ArchiveExplorer({
                 selectedId={retoldId}
                 onSelect={(id) => {
                   setRetoldId(id)
-                  trackEvent("content", "fnrad_archive_retold_opened", {})
+                  track("retold_opened", {})
                   if (window.matchMedia("(max-width: 767px)").matches) {
                     requestAnimationFrame(() => panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }))
                   }
@@ -458,6 +475,7 @@ export function ArchiveExplorer({
               <p className="px-5 py-10 text-sm font-light text-white/60">The path did not load. Try again in a moment.</p>
             ) : (
               <ArchivePath
+                label={surface.text.pathLabel(index.nodes[centre][2])}
                 index={index}
                 sel={centre}
                 stories={stories.data!.stories}
@@ -476,6 +494,7 @@ export function ArchiveExplorer({
             <>
               {mobile !== null && (
                 <ArchiveConstellation
+                  alt={surface.text.constellationAlt}
                   index={index}
                   nodeSet={nodeSet}
                   neighbours={neighbours}
@@ -501,7 +520,7 @@ export function ArchiveExplorer({
                   aria-pressed={ring}
                   onClick={() => {
                     setRing((v) => !v)
-                    trackEvent("content", "fnrad_archive_focus_toggled", { on: !ring })
+                    track("focus_toggled", { on: !ring })
                   }}
                   className={`absolute bottom-3 right-3 min-h-11 rounded-full border px-4 text-sm font-medium ${
                     ring ? "border-white bg-white text-[#1C1917]" : "border-white/20 bg-black/40 text-white/80"
@@ -529,7 +548,7 @@ export function ArchiveExplorer({
             </button>
           )}
         </div>
-        <div ref={panelRef} className="mt-4 md:mt-0">
+        <div ref={panelRef} className={`mt-4 md:mt-0 ${surface.scrollMargin}`}>
           {view === "retold" && retoldEntry ? (
             <RetoldPanel
               index={index}
@@ -546,6 +565,9 @@ export function ArchiveExplorer({
           ) : centre != null ? (
             <NodePanel
               key={centre}
+              surface={surface}
+              inCollective={extras.has(`${index.nodes[centre][0]}:${index.nodes[centre][1]}`)}
+              track={track}
               index={index}
               i={centre}
               neighbours={neighbours(centre)}
@@ -571,6 +593,7 @@ export function ArchiveExplorer({
       {/* Under the drawing: the focused node's stories, or the browse lists. */}
       {selected != null ? (
         <StoryList
+          surface={surface}
           index={index}
           i={selected}
           stories={selected === centre ? stories : { status: "loading", data: null }}
@@ -595,38 +618,49 @@ function watchHref(mediaUrl: string | null | undefined, seconds: number | null):
   return seconds != null ? `https://www.youtube.com/watch?v=${id}&t=${seconds}s` : `https://www.youtube.com/watch?v=${id}`
 }
 
+const storyKey = (s: ExplorerStory) => `${s.container}|${s.seconds}`
+
 function StoryCardView({
-  index,
+  surface,
   s,
-  media,
+  containers,
   compact,
 }: {
-  index: ArchiveIndex
-  s: ArchiveNodeStory
-  media: Record<string, string>
+  surface: GraphSurface
+  s: ExplorerStory
+  containers: Record<string, GraphContainer>
   compact?: boolean
 }) {
-  const episodeById = useMemo(() => new Map(index.episodes.map((e) => [e[0], e])), [index])
-  const [epId, seconds, title, excerpt] = s
-  const ep = episodeById.get(epId)
-  const watch = watchHref(media[epId], seconds)
+  const { seconds, title, excerpt } = s
+  const c = containers[s.container]
+  const watch = c?.kind === "episode" ? watchHref(c.mediaUrl, seconds) : null
   const when = yearLabel(s)
   return (
     <li className="rounded-lg border border-white/10 bg-black/20 p-3">
+      {surface.mixesSources && (
+        <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-white/40">{GRAPH_SOURCES[s.source]?.label}</p>
+      )}
       {title && <p className="text-sm font-semibold text-white">{title}</p>}
       {excerpt && (
         <p className={`mt-1 text-xs font-light leading-relaxed text-white/70 ${compact ? "line-clamp-4" : ""}`}>{excerpt}</p>
       )}
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/45">
-        {ep?.[1] ? (
-          <Link href={`/t/${ep[1]}`} className="text-white/70 hover:text-white">
-            {ep[3]}
+        {c?.kind === "story" ? (
+          <span>Story by {c.label}</span>
+        ) : c?.href ? (
+          <Link href={c.href} className="text-white/70 hover:text-white">
+            {c.label}
           </Link>
         ) : (
-          ep && <span>{ep[3]}</span>
+          c?.label && <span>{c.label}</span>
         )}
         {when && <span>· {when}</span>}
-        {watch && (
+        {c?.kind === "story" && c.href && (
+          <Link href={c.href} className="text-white/70 hover:text-white">
+            · Read the story
+          </Link>
+        )}
+        {watch && seconds != null && (
           <a href={watch} target="_blank" rel="noopener noreferrer" className="text-white/70 hover:text-white">
             · Listen at {formatTimestamp(seconds)}
           </a>
@@ -637,6 +671,9 @@ function StoryCardView({
 }
 
 function NodePanel({
+  surface,
+  inCollective,
+  track,
   index,
   i,
   neighbours,
@@ -651,11 +688,15 @@ function NodePanel({
   onShowPath,
   onClose,
 }: {
-  index: ArchiveIndex
+  surface: GraphSurface
+  /** The Collective holds more stories for this node than this surface does. */
+  inCollective: boolean
+  track: (event: string, props: Record<string, unknown>) => void
+  index: GraphIndex
   i: number
   neighbours: [number, number][]
   stories: NodeStoriesState
-  filtered: ArchiveNodeStory[]
+  filtered: ExplorerStory[]
   pair: number | null
   year: number | null
   view: ArchiveView
@@ -668,9 +709,9 @@ function NodePanel({
 }) {
   const n = index.nodes[i]
   const [type, id, name, href, eps, storyCount] = n
-  const cta = (which: string) => trackEvent("content", "fnrad_archive_panel_cta_clicked", { type: ARCHIVE_TYPES[type], cta: which })
+  const cta = (which: string) => track("panel_cta_clicked", { type: GRAPH_TYPES[type], cta: which })
   const addHref = type === 0 ? addStoryAboutHref(id) : href
-  const media = stories.data?.media ?? {}
+  const containers = stories.data?.containers ?? {}
 
   // The pair box: the years the shared stories land in.
   const pairNode = pair != null ? index.nodes[pair] : null
@@ -678,13 +719,13 @@ function NodePanel({
     if (pair == null || !stories.data) return []
     const k = `${index.nodes[pair][0]}:${index.nodes[pair][1]}`
     const m = new Map<number, number>()
-    for (const s of stories.data.stories) if (s[6].includes(k)) for (const y of yearsOf(s)) m.set(y, (m.get(y) ?? 0) + 1)
+    for (const s of stories.data.stories) if (s.others.includes(k)) for (const y of yearsOf(s)) m.set(y, (m.get(y) ?? 0) + 1)
     return [...m].sort((a, b) => a[0] - b[0])
   }, [pair, stories.data, index])
-  const shared = pair != null ? (stories.data ? stories.data.stories.filter((s) => s[6].includes(`${index.nodes[pair][0]}:${index.nodes[pair][1]}`)).length : null) : null
+  const shared = pair != null ? (stories.data ? stories.data.stories.filter((s) => s.others.includes(`${index.nodes[pair][0]}:${index.nodes[pair][1]}`)).length : null) : null
 
   return (
-    <aside className="rounded-2xl border border-white/10 bg-white/5 p-5" aria-label={`${name} in the archive`}>
+    <aside className="rounded-2xl border border-white/10 bg-white/5 p-5" aria-label={surface.text.panelLabel(name)}>
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
         <span className="h-2 w-2 rounded-full" style={{ background: color(type) }} />
         {TYPE_SINGULAR[type]}
@@ -711,7 +752,7 @@ function NodePanel({
       </h3>
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         {[
-          [eps, "episodes"],
+          [eps, surface.containerNoun[1]],
           [storyCount, "stories"],
           [neighbours.length, "connections"],
         ].map(([v, l]) => (
@@ -742,6 +783,16 @@ function NodePanel({
           className={`${view !== "path" ? "mt-2" : "mt-4"} flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-white/20 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-white/10`}
         >
           {name}&apos;s page on Linestry <span aria-hidden="true">&rarr;</span>
+        </Link>
+      )}
+
+      {inCollective && (
+        <Link
+          href={collectiveHref(`/${DEFAULT_COMMUNITY_SLUG}/collective`, { type, id, view: "path" })}
+          onClick={() => cta("collective")}
+          className="mt-3 block text-sm font-semibold text-white/75 hover:text-white"
+        >
+          See everything about {name} in the Collective <span aria-hidden="true">&rarr;</span>
         </Link>
       )}
 
@@ -829,7 +880,7 @@ function NodePanel({
           <>
             <ul className="mt-2 space-y-3">
               {filtered.slice(0, 3).map((s) => (
-                <StoryCardView key={`${s[0]}|${s[1]}`} index={index} s={s} media={media} compact />
+                <StoryCardView key={storyKey(s)} surface={surface} s={s} containers={containers} compact />
               ))}
             </ul>
             {filtered.length > 3 && (
@@ -851,7 +902,7 @@ function NodePanel({
       )}
       <p className="mt-3 text-xs text-white/40">
         Something wrong with a story?{" "}
-        <a href={REPORT_HREF(name)} onClick={() => cta("report")} className="text-white/60 hover:text-white">
+        <a href={surface.reportHref(name)} onClick={() => cta("report")} className="text-white/60 hover:text-white">
           Tell us.
         </a>
       </p>
@@ -862,6 +913,7 @@ function NodePanel({
 // ── every story about the focused node, under the drawing ───────────────────
 
 function StoryList({
+  surface,
   index,
   i,
   stories,
@@ -870,10 +922,11 @@ function StoryList({
   year,
   onClear,
 }: {
-  index: ArchiveIndex
+  surface: GraphSurface
+  index: GraphIndex
   i: number
   stories: NodeStoriesState
-  filtered: ArchiveNodeStory[]
+  filtered: ExplorerStory[]
   pair: number | null
   year: number | null
   onClear: () => void
@@ -883,7 +936,7 @@ function StoryList({
   const name = index.nodes[i][2]
   const narrowed = pair != null || year != null
   return (
-    <section id="archive-stories" className="mt-14 scroll-mt-6" aria-labelledby="archive-stories-h">
+    <section id="archive-stories" className={`mt-14 ${surface.scrollMargin}`} aria-labelledby="archive-stories-h">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="archive-stories-h" className="text-xl font-extrabold text-white" style={{ fontFamily: "var(--font-display)" }}>
           {narrowed
@@ -906,7 +959,7 @@ function StoryList({
         <>
           <ul className="mt-4 grid gap-3 md:grid-cols-2">
             {filtered.slice(0, limit).map((s) => (
-              <StoryCardView key={`${s[0]}|${s[1]}`} index={index} s={s} media={stories.data!.media} />
+              <StoryCardView key={storyKey(s)} surface={surface} s={s} containers={stories.data!.containers} />
             ))}
           </ul>
           {filtered.length > limit && (
@@ -921,8 +974,8 @@ function StoryList({
         </>
       )}
       <p className="mt-6 text-sm text-white/55">
-        <a href={FNRAD_ARCHIVE_HREF} className="font-semibold text-white/75 hover:text-white">
-          Browse the whole archive <span aria-hidden="true">&rarr;</span>
+        <a href={surface.baseHref} className="font-semibold text-white/75 hover:text-white">
+          {surface.text.browseAll} <span aria-hidden="true">&rarr;</span>
         </a>
       </p>
     </section>
@@ -933,7 +986,8 @@ function StoryList({
 // The server renders each type's top rows as plain links; the rest expand here
 // from the index the page already ships, so the HTML stays small.
 
-export function ArchiveListMore({ index, type, skip }: { index: ArchiveIndex; type: number; skip: number }) {
+export function ArchiveListMore({ surface: surfaceRef, index, type, skip }: { surface: SurfaceRef; index: GraphIndex; type: number; skip: number }) {
+  const surface = graphSurface(surfaceRef)
   const [open, setOpen] = useState(false)
   const rest = useMemo(() => index.nodes.filter((n) => n[0] === type).slice(skip), [index, type, skip])
   if (!rest.length) return null
@@ -952,10 +1006,10 @@ export function ArchiveListMore({ index, type, skip }: { index: ArchiveIndex; ty
     <ul className="divide-y divide-white/5">
       {rest.map((n, k) => (
         <li key={`${n[1]}-${k}`}>
-          <Link href={archivePathHref(n[0], n[1])} className="group flex items-baseline justify-between gap-3 py-1.5 text-sm">
+          <Link href={surface.nodeHref(n[0], n[1])} className="group flex items-baseline justify-between gap-3 py-1.5 text-sm">
             <span className="min-w-0 truncate text-white/85 group-hover:text-white">{n[2]}</span>
             <span className="shrink-0 text-xs text-white/40">
-              {n[4].toLocaleString("en-US")} ep · {n[5].toLocaleString("en-US")} {n[5] === 1 ? "story" : "stories"}
+              {surface.listCounts(n[4], n[5])}
             </span>
           </Link>
         </li>

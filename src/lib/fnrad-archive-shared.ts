@@ -2,36 +2,28 @@
 // Client-safe: types and pure helpers only. The server build lives in
 // src/lib/fnrad-archive.ts, which re-exports everything here.
 
-import type { MentionSubjectType } from "@/types"
+import { GRAPH_TYPES } from "@/lib/story-graph-shared"
+import type { GraphIndex, GraphType } from "@/lib/story-graph-shared"
 import { LEGAL_CONTACT } from "@/components/legal/legal-shell"
 
 /** Cache tag for the shared index build. Writers that change what is live invalidate it. */
 export const FNRAD_ARCHIVE_TAG = "fnrad-archive"
 
-/** Type index order used in ArchiveIndex.nodes. */
-export const ARCHIVE_TYPES = ["person", "place", "org", "event", "board"] as const satisfies readonly MentionSubjectType[]
-export type ArchiveType = (typeof ARCHIVE_TYPES)[number]
-
-/** [type index, subject id, name, href, live episode count, story count, is host] */
-export type ArchiveNode = [number, string, string, string | null, number, number, boolean]
-/** [node index a, node index b, shared story count], a < b */
-export type ArchiveEdge = [number, number, number]
-/** [event id, public slug, display label, title, air date (YYYY-MM-DD or ""), story count] */
-export type ArchiveEpisode = [string, string | null, string, string, string, number]
-
-export type ArchiveIndex = {
-  built_at: string
-  totals: { episodes: number; stories: number; people: number; places: number; orgs: number; boards: number; events: number }
-  nodes: ArchiveNode[]
-  edges: ArchiveEdge[]
-  episodes: ArchiveEpisode[]
-}
+// The generic graph shape lives in story-graph-shared; the archive keeps its names.
+export { GRAPH_TYPES as ARCHIVE_TYPES, SPAN_YEARS, TYPE_LABELS, findFocus } from "@/lib/story-graph-shared"
+export type {
+  GraphEdge as ArchiveEdge,
+  GraphEpisode as ArchiveEpisode,
+  GraphIndex as ArchiveIndex,
+  GraphNode as ArchiveNode,
+  GraphType as ArchiveType,
+} from "@/lib/story-graph-shared"
 
 /** The archive card's data (briefs/fnrad-archive-front-doors-brief-v1.md, A1).
  *  The sky is laid out on the server into a 1000 x 600 viewBox, so the card
  *  draws inline SVG and never loads d3. */
 export type ArchiveCardData = {
-  totals: ArchiveIndex["totals"]
+  totals: GraphIndex["totals"]
   scaleLine: string
   sky: {
     /** [x, y, r, type index, label or null] */
@@ -64,32 +56,13 @@ export type ArchiveRetelling = [
 ]
 export type ArchiveRetold = { entries: ArchiveRetelling[]; media: Record<string, string> }
 
-/** A story dated across more than this many years is a span: drawn as a faint
- *  bar on the Path, never a dot per year (the Sketches rule). */
-export const SPAN_YEARS = 3
-
-/** Parse ?focus={type}:{id} against the index. Null on anything unknown. */
-export function findFocus(index: ArchiveIndex, focus: string | string[] | undefined): number | null {
-  if (typeof focus !== "string") return null
-  const at = focus.indexOf(":")
-  if (at < 1) return null
-  const t = ARCHIVE_TYPES.indexOf(focus.slice(0, at) as ArchiveType)
-  const id = focus.slice(at + 1)
-  if (t < 0 || !id) return null
-  const i = index.nodes.findIndex((n) => n[0] === t && n[1] === id)
-  return i < 0 ? null : i
-}
-
 /** The archive URL for a node, opening on its Path. Used by the browse lists
  *  and by entity pages linking into the archive. Path-only constant so this
  *  module stays free of app imports. */
-export function archivePathHref(type: number | ArchiveType, id: string): string {
-  const t = typeof type === "number" ? ARCHIVE_TYPES[type] : type
+export function archivePathHref(type: number | GraphType, id: string): string {
+  const t = typeof type === "number" ? GRAPH_TYPES[type] : type
   return `/fnrad/archive?focus=${t}:${encodeURIComponent(id)}&view=path`
 }
-
-/** Section and chip labels, in ARCHIVE_TYPES order (Appendix A). */
-export const TYPE_LABELS = ["People", "Places", "Brands and shops", "Events", "Boards"]
 
 /** "Report a problem" (A6): no feedback widget reaches a chromeless page, so a
  *  mailto to the same contact /privacy uses. */
@@ -99,7 +72,7 @@ export function REPORT_HREF(name?: string): string {
 }
 
 /** "{episodes} episodes · {stories} stories · ..." from the index totals (Appendix A). */
-export function archiveScaleLine(t: ArchiveIndex["totals"]): string {
+export function archiveScaleLine(t: GraphIndex["totals"]): string {
   const f = (n: number) => n.toLocaleString("en-US")
   return [
     `${f(t.episodes)} episodes`,

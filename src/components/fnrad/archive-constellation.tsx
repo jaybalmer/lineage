@@ -1,8 +1,9 @@
 "use client"
 
-// The FNRad Archive constellation (briefs/fnrad-archive-surface-brief-v1.md, A3).
+// The story constellation (briefs/fnrad-archive-surface-brief-v1.md, A3), drawn on
+// the FNRad Archive and the Collective.
 //
-// A way in, not a destination: every star is a node of the archive index, and
+// A way in, not a destination: every star is a node of the graph index, and
 // selecting one opens the panel that links to the plain entity page. Loaded with
 // next/dynamic from ArchiveExplorer so d3 stays out of the page's first chunk.
 //
@@ -21,16 +22,15 @@ import { select } from "d3-selection"
 import { zoom, zoomIdentity } from "d3-zoom"
 import type { ZoomBehavior, ZoomTransform } from "d3-zoom"
 import { ENTITY_COLORS } from "@/lib/entity-colors"
-import type { ArchiveIndex } from "@/lib/fnrad-archive-shared"
+import type { GraphIndex } from "@/lib/story-graph-shared"
 
 export const TYPE_KIND = ["rider", "place", "brand", "event", "board"] as const
 export const typeColor = (t: number) => ENTITY_COLORS[TYPE_KIND[t] ?? "story"].glow
 
-export const CONSTELLATION_ALT =
-  "A map of the people, places and brands named across the FNRad archive. Everything on it is also in the lists below."
-
 type Props = {
-  index: ArchiveIndex
+  /** Text alternative for the drawing. */
+  alt: string
+  index: GraphIndex
   /** Node indexes to draw (desktop), already filtered by type and threshold. */
   nodeSet: number[]
   /** Neighbours of a node, heaviest first: [node index, shared stories]. */
@@ -66,7 +66,7 @@ export default function ArchiveConstellation(props: Props) {
 
 // ── desktop: the wide sky ───────────────────────────────────────────────────
 
-function WideSky({ index, nodeSet, neighbours, selected, onSelect, onBackground, resetKey, baseCount, mobile, height: H }: Props & { height: number }) {
+function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackground, resetKey, baseCount, mobile, height: H }: Props & { height: number }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null)
@@ -194,7 +194,7 @@ function WideSky({ index, nodeSet, neighbours, selected, onSelect, onBackground,
         width={width}
         height={H}
         role="img"
-        aria-label={CONSTELLATION_ALT}
+        aria-label={alt}
         className="block cursor-grab active:cursor-grabbing select-none"
         onClick={(e) => {
           // d3-zoom swallows the click that ends a drag, so this is a real click.
@@ -283,7 +283,7 @@ function WideSky({ index, nodeSet, neighbours, selected, onSelect, onBackground,
 
 // ── mobile: focused mode ────────────────────────────────────────────────────
 
-function FocusedRing({ index, neighbours, selected, onSelect, onBackground }: Props) {
+function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(360)
   useEffect(() => {
@@ -309,7 +309,7 @@ function FocusedRing({ index, neighbours, selected, onSelect, onBackground }: Pr
         width={width}
         height={MOBILE_H}
         role="img"
-        aria-label={CONSTELLATION_ALT}
+        aria-label={alt}
         className="block select-none"
         onClick={(e) => {
           if (e.target === e.currentTarget) onBackground?.()

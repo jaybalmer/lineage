@@ -1,6 +1,6 @@
 "use client"
 
-// The FNRad Archive Path view (ported from the podcast Sketches Path, admin
+// The Path view, on the FNRad Archive and the Collective (ported from the podcast Sketches Path, admin
 // sketch-engine.ts drawPath). One node, year by year: the top row is the
 // node's own stories per year; below it, each row is someone or something told
 // in the same stories, starting at the first year they are told together. A
@@ -9,8 +9,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ENTITY_COLORS } from "@/lib/entity-colors"
-import { SPAN_YEARS, TYPE_LABELS } from "@/lib/fnrad-archive-shared"
-import type { ArchiveIndex, ArchiveNodeStory } from "@/lib/fnrad-archive-shared"
+import { SPAN_YEARS, TYPE_LABELS } from "@/lib/story-graph-shared"
+import type { GraphIndex } from "@/lib/story-graph-shared"
+import type { ExplorerStory } from "@/lib/graph-surface"
 
 const KIND = ["rider", "place", "brand", "event", "board"] as const
 const color = (t: number) => ENTITY_COLORS[KIND[t]].glow
@@ -23,8 +24,8 @@ const FONT = "var(--font-body), system-ui, sans-serif"
 type Co = { j: number; total: number; dated: number; y: Map<number, number>; spans: [number, number][]; first: number; last: number }
 
 /** The years a story is drawn at, or a span for a wide range. */
-function storyYears(s: ArchiveNodeStory): { ys: number[]; span: [number, number] | null } {
-  const [, , , , a, b] = s
+function storyYears(s: ExplorerStory): { ys: number[]; span: [number, number] | null } {
+  const { start: a, end: b } = s
   if (a == null) return { ys: [], span: null }
   const end = b ?? a
   if (a < MIN_YEAR || a > MAX_YEAR) return { ys: [], span: null }
@@ -35,6 +36,7 @@ function storyYears(s: ArchiveNodeStory): { ys: number[]; span: [number, number]
 }
 
 export function ArchivePath({
+  label,
   index,
   sel,
   stories,
@@ -45,9 +47,11 @@ export function ArchivePath({
   onPair,
   onYear,
 }: {
-  index: ArchiveIndex
+  /** Text alternative for the drawing. */
+  label: string
+  index: GraphIndex
   sel: number
-  stories: ArchiveNodeStory[]
+  stories: ExplorerStory[]
   keyToIndex: Map<string, number>
   types: boolean[]
   pair: number | null
@@ -77,7 +81,7 @@ export function ArchivePath({
       if (ys.length || span) dated++
       ys.forEach((y) => own.set(y, (own.get(y) ?? 0) + 1))
       if (span) ownSpans.push(span)
-      for (const key of s[6]) {
+      for (const key of s.others) {
         const j = keyToIndex.get(key)
         if (j == null) continue
         let c = co.get(j)
@@ -244,7 +248,7 @@ export function ArchivePath({
           height={y0 + 10}
           viewBox={`0 0 ${W} ${y0 + 10}`}
           role="img"
-          aria-label={`${n[2]}'s path through the archive, year by year, with the riders, places and brands told in the same stories`}
+          aria-label={label}
           style={{ fontFamily: FONT, fontSize: 11 }}
           className="block select-none"
         >
