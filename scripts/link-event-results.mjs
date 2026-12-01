@@ -107,6 +107,23 @@ for (const p of plans) {
   if (p.personId && archivedIds.has(p.personId)) Object.assign(p, { bucket: "held", personId: null, reasons: ["archived_member"] })
 }
 
+// Jay's calls on held names: name,person_id. A decision lifts the in-run twin
+// hold and nothing else, and only onto the catalog row the name matches exactly.
+const decisionsFile = join(outDir, `${target.prefix}-linking-decisions.csv`)
+let decided = 0
+if (existsSync(decisionsFile)) {
+  for (const line of readFileSync(decisionsFile, "utf8").trim().split("\n").slice(1)) {
+    const [name, personId] = line.split(",")
+    const p = plans.find((x) => x.name === name)
+    if (!p || p.reasons.join() !== "in_run_twin" || !p.candidates.some((c) => c.kind === "exact" && c.id === personId)) {
+      console.error(`Decision not applied, it no longer fits: ${line}`)
+      continue
+    }
+    Object.assign(p, { bucket: "matched", personId, reasons: [] })
+    decided++
+  }
+}
+
 // Someone known only from recent grom or junior divisions may still be a child.
 // Never mint a public, claimable page for them unseen. Groms start around 5 and
 // juniors around 12, so these windows end when the youngest would be 18.
@@ -209,6 +226,7 @@ const lines = [
   `- Rows: ${rows.length}, of which ${rows.length - openRows.size} were already linked`,
   `- Distinct people after folding: ${plans.length}`,
   `- Matched: ${matched.length} names, ${rowCount(matched)} open rows`,
+  `- Of those, by decision: ${decided}`,
   `- New: ${toCreate.length} names, ${rowCount(toCreate)} open rows`,
   `- Held: ${held.length} names, ${rowCount(held)} open rows`,
   ...Object.entries(reasonCounts).sort((a, b) => b[1] - a[1]).map(([r, n]) => `  - ${r}: ${n}`),
