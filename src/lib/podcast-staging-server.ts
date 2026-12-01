@@ -47,6 +47,25 @@ export async function selectAll<T>(db: SupabaseClient, table: string, cols: stri
   }
 }
 
+/**
+ * Read every row of one query, 1000 at a time. A bigger .range() does not lift
+ * the PostgREST cap: it returns the first 1000 rows and no error. Build a fresh
+ * query per page (builders accumulate modifiers) and order it by a unique key.
+ */
+export async function selectPaged<T>(
+  what: string,
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1)
+    if (error) throw new Error(`${what}: ${error.message}`)
+    const rows = (data ?? []) as T[]
+    out.push(...rows)
+    if (rows.length < PAGE) return out
+  }
+}
+
 // ── catalog index ───────────────────────────────────────────────────────────
 // Same sources and label shapes as loadIndex in mention-import-server.ts
 // (person = profiles UNION people, archived profiles skipped), read in full,

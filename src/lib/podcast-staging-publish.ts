@@ -26,7 +26,7 @@ import type {
   StagingSubjectType,
   StoryDecision,
 } from "@/lib/podcast-staging"
-import { loadCatalogType, selectAll } from "@/lib/podcast-staging-server"
+import { loadCatalogType, selectAll, selectPaged } from "@/lib/podcast-staging-server"
 
 const COMMUNITY_SLUG = "snowboarding"
 
@@ -165,25 +165,28 @@ async function loadBatch(db: SupabaseClient, episodeIds: string[]) {
   if (error) throw new Error(`episodes: ${error.message}`)
   const episodes = (eps ?? []) as EpisodeRow[]
 
-  const { data: storyRows, error: sErr } = await db
-    .from("podcast_staging_stories")
-    .select("id")
-    .in("episode_id", episodeIds)
-    .range(0, 9999)
-  if (sErr) throw new Error(`stories: ${sErr.message}`)
-  const storyIds = ((storyRows ?? []) as { id: string }[]).map((s) => s.id)
+  // Both reads are paged: a batch of episodes passes 1000 stories, and 150
+  // stories pass 1000 mentions, and either cut would drop mentions silently.
+  const storyRows = await selectPaged<{ id: string }>("stories", (from, to) =>
+    db.from("podcast_staging_stories").select("id").in("episode_id", episodeIds).order("id").range(from, to),
+  )
+  const storyIds = storyRows.map((s) => s.id)
 
   const mentions: MentionRow[] = []
   for (let i = 0; i < storyIds.length; i += 150) {
-    const { data, error: mErr } = await db
-      .from("podcast_staging_mentions")
-      .select(
-        `id, decision, published_mention_id, node:podcast_staging_nodes(${NODE_COLS}), ` +
-          "story:podcast_staging_stories(id, episode_id, timestamp_seconds, title, excerpt, decision, start_year, end_year)",
-      )
-      .in("story_id", storyIds.slice(i, i + 150))
-    if (mErr) throw new Error(`mentions: ${mErr.message}`)
-    mentions.push(...((data ?? []) as unknown as MentionRow[]))
+    const chunk = storyIds.slice(i, i + 150)
+    const rows = await selectPaged<MentionRow>("mentions", (from, to) =>
+      db
+        .from("podcast_staging_mentions")
+        .select(
+          `id, decision, published_mention_id, node:podcast_staging_nodes(${NODE_COLS}), ` +
+            "story:podcast_staging_stories(id, episode_id, timestamp_seconds, title, excerpt, decision, start_year, end_year)",
+        )
+        .in("story_id", chunk)
+        .order("id")
+        .range(from, to),
+    )
+    for (const r of rows) mentions.push(r)
   }
   return { episodes, mentions }
 }
@@ -416,13 +419,19 @@ export async function publishEpisodes(
     const mine = publishable.filter((m) => m.story!.episode_id === e.id && !failedNodes.has(m.node!.id))
     if (!mine.length) continue
 
-    const { data: existingRows } = await db
-      .from("mentions")
-      .select("id, subject_type, subject_id, timestamp_seconds")
-      .eq("episode_event_id", eventId)
+    const existingRows = await selectPaged<{ id: string; subject_type: string; subject_id: string; timestamp_seconds: number | null }>(
+      "existing mentions",
+      (from, to) =>
+        db
+          .from("mentions")
+          .select("id, subject_type, subject_id, timestamp_seconds")
+          .eq("episode_event_id", eventId)
+          .order("id")
+          .range(from, to),
+    )
     const byKey = new Map<string, string>()
     const preexisting = new Set<string>()
-    for (const r of (existingRows ?? []) as { id: string; subject_type: string; subject_id: string; timestamp_seconds: number | null }[]) {
+    for (const r of existingRows) {
       const k = mentionDedupeKey(r.subject_type, r.subject_id, r.timestamp_seconds)
       byKey.set(k, r.id)
       preexisting.add(k)
