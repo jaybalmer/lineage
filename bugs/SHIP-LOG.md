@@ -3547,3 +3547,15 @@ Live on 208 people's pages, 37 of them with more than one. Every row is served b
 - tsc: clean
 
 A signed-in guest sees the same introduction card on their own page. Merged by Claude.
+
+## 2026-12-01 - Jeremy Jones split into two people (chore)
+- type: chore
+- pr: none (data run on Jay's request)
+- branch: none
+- ids: none
+- scope: fnrad-jeremy-jones-split
+- migration: none (GATED data SQL approved by Jay: new person and staging node, 65 mentions, 81 staged mentions, 1 guest credit and 1 staged intro moved)
+- status: merged
+- tsc: clean
+
+"Jeremy Jones (Utah)" (7a1d5c1e-6b0f-4c53-9a52-2f0e8d1b7e41) now holds the Forum 8 rider's stories; the original record keeps the Jones Snowboards founder's 77. Left for Jay: three unclear mentions and the 1997 US Open result. SQL and undo note: podcast_archive/jeremy-jones-split.sql.
