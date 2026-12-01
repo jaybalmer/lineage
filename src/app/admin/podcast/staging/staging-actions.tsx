@@ -23,7 +23,7 @@ const BASE = "/admin/podcast/staging"
 
 type ApiResult = Record<string, unknown> & { error?: string }
 
-function useAction() {
+export function useAction() {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -61,12 +61,12 @@ function useAction() {
 }
 
 const btn = "px-2.5 py-1 rounded-lg border text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-const btnNeutral = cn(btn, "bg-surface border-border-default text-foreground hover:bg-surface-hover")
-const btnPrimary = cn(btn, "bg-[var(--accent)] border-transparent text-white hover:opacity-90")
+export const btnNeutral = cn(btn, "bg-surface border-border-default text-foreground hover:bg-surface-hover")
+export const btnPrimary = cn(btn, "bg-[var(--accent)] border-transparent text-white hover:opacity-90")
 const btnDanger = cn(btn, "bg-surface border-red-500/40 text-red-700 dark:text-red-300 hover:bg-red-500/10")
-const input = "px-2.5 py-1.5 rounded-lg border border-border-default bg-surface text-sm text-foreground placeholder:text-muted min-w-0"
+export const input = "px-2.5 py-1.5 rounded-lg border border-border-default bg-surface text-sm text-foreground placeholder:text-muted min-w-0"
 
-function ErrorLine({ error }: { error: string | null }) {
+export function ErrorLine({ error }: { error: string | null }) {
   if (!error) return null
   return <p role="alert" className="text-xs text-red-700 dark:text-red-300 mt-1">{error}</p>
 }
@@ -591,6 +591,21 @@ export function StoriesConfidentApprove() {
           : `Approve ${p.count} confident ${p.count === 1 ? "story" : "stories"} across all episodes? Nothing publishes until an episode is published. ${p.left_out} ${p.left_out === 1 ? "stays" : "stay"} for review${p.left_out ? `: ${p.reasons}` : ""}.`
       }
       doneLabel={(n) => `Approved ${n} ${n === 1 ? "story" : "stories"}.`}
+    />
+  )
+}
+
+export function IntrosBulkApprove() {
+  return (
+    <BulkApprove
+      label="Approve high-confidence intros"
+      body={{ kind: "intros" }}
+      sentence={(p) =>
+        p.count === 0
+          ? `No pending introductions qualify.${p.left_out ? ` ${p.left_out} left for review: ${p.reasons}.` : ""}`
+          : `Approve ${p.count} high-confidence ${p.count === 1 ? "introduction" : "introductions"}? Nothing publishes yet. ${p.left_out} ${p.left_out === 1 ? "stays" : "stay"} for review${p.left_out ? `: ${p.reasons}` : ""}.`
+      }
+      doneLabel={(n) => `Approved ${n} ${n === 1 ? "introduction" : "introductions"}.`}
     />
   )
 }

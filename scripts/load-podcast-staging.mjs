@@ -19,6 +19,9 @@
 //       matched, unmatched and already-loaded counts; --dry-run is the default.
 //   node scripts/load-podcast-staging.mjs --replays <replays.json> [--apply]
 //       marks each replayed copy with replay_of = its original story
+//   node scripts/load-podcast-staging.mjs --intros <podcast_archive dir> [--apply]
+//       guest introductions: reads every <folder>/intros/<slug>.json under the
+//       dir into podcast_staging_intros. Same re-run rule as stories.
 //
 // The pilot fixture lives in the main checkout only (podcast_archive/ is
 // ignored locally), so from a worktree pass absolute paths:
@@ -112,13 +115,16 @@ const resolveOnly = args.includes("--resolve-only")
 const valueOf = (flag) => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined }
 const datesDir = valueOf("--dates")
 const replaysFile = valueOf("--replays")
-const flagValues = new Set([datesDir, replaysFile].filter(Boolean))
+const introsDir = valueOf("--intros")
+const flagValues = new Set([datesDir, replaysFile, introsDir].filter(Boolean))
 const positional = args.filter((a) => !a.startsWith("--") && !flagValues.has(a))
 
 if (args.includes("--dates") && !datesDir) { console.error("--dates needs the podcast_archive directory"); process.exit(1) }
 if (args.includes("--replays") && !replaysFile) { console.error("--replays needs the path to replays.json"); process.exit(1) }
 
-if (!resolveOnly && !datesDir && !replaysFile && positional.length < 2) {
+if (args.includes("--intros") && (!introsDir || introsDir.startsWith("--"))) { console.error("--intros needs the podcast_archive directory"); process.exit(1) }
+
+if (!resolveOnly && !datesDir && !replaysFile && !introsDir && positional.length < 2) {
   console.error("Usage: node scripts/load-podcast-staging.mjs <manifest.csv> <seeds-dir> [--apply]\n       node scripts/load-podcast-staging.mjs --resolve-only [--apply]")
   process.exit(1)
 }
@@ -142,6 +148,24 @@ function printDateReport(label, r, extra = "") {
   const shown = r.unmatched.slice(0, 40)
   for (const u of shown) console.log(`    - ${u.where}: ${u.why}`)
   if (r.unmatched.length > shown.length) console.log(`    ... and ${r.unmatched.length - shown.length} more`)
+}
+
+if (introsDir) {
+  const { loadIntros } = await import(pathToFileURL(join(SRC, "lib", "podcast-staging-intros.ts")).href)
+  const files = readdirSync(introsDir, { recursive: true })
+    .map(String)
+    .filter((f) => /^(pilot|batches\/[^/]+)\/intros\/[^/]+\.json$/.test(f))
+    .sort()
+    .map((f) => ({ file: f, ...JSON.parse(readFileSync(join(introsDir, f), "utf8")) }))
+  const r = await loadIntros(db, files, { apply })
+  console.log("\nINTROS")
+  console.log(`  files ${r.files}`)
+  console.log(`  found ${r.found}, none found ${r.none_found}, low confidence ${r.low}, dedicated ${r.dedicated}`)
+  console.log(`  guest resolved ${r.resolved}, guest unresolved ${r.unresolved.length}, overlap a staged story ${r.overlap}`)
+  for (const u of r.unresolved) console.log(`    - unresolved: ${u}`)
+  console.log(`  insert ${r.to_insert}, update ${r.to_update}, revision pending ${r.to_revise}, unchanged ${r.unchanged}, written ${r.written}`)
+  for (const x of r.refusals) console.log(`    - skipped: ${x.where}: ${x.why}`)
+  process.exit(0)
 }
 
 if (datesDir || replaysFile) {

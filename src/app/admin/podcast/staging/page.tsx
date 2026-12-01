@@ -27,6 +27,7 @@ import {
   FilterChip,
 } from "./staging-ui"
 import { NodesToolbar, StoriesConfidentApprove } from "./staging-actions"
+import { IntrosTab } from "./intros/intros-tab"
 import { SketchesTab } from "./sketches/sketches-tab"
 
 // Podcast archive staging: the review surface (Phase 1 views, Phase 2 decisions).
@@ -34,6 +35,7 @@ import { SketchesTab } from "./sketches/sketches-tab"
 // /admin/podcast/staging                 Nodes (default)
 // /admin/podcast/staging?tab=episodes    Episodes
 // /admin/podcast/staging?tab=stories     All stories
+// /admin/podcast/staging?tab=intros      Guest introductions
 // /admin/podcast/staging?tab=sketches    Sketches (client-drawn from a live payload)
 //
 // Strict gate (brief D5): requireModeratorPage() wants is_editor = true. The
@@ -68,7 +70,7 @@ export default async function PodcastStagingPage({ searchParams }: { searchParam
   await requireModeratorPage()
   const sp = await searchParams
   const tab =
-    sp.tab === "episodes" ? "episodes" : sp.tab === "stories" ? "stories" : sp.tab === "sketches" ? "sketches" : "nodes"
+    sp.tab === "episodes" ? "episodes" : sp.tab === "stories" ? "stories" : sp.tab === "intros" ? "intros" : sp.tab === "sketches" ? "sketches" : "nodes"
   const db = getServiceClient()
 
   return (
@@ -76,6 +78,7 @@ export default async function PodcastStagingPage({ searchParams }: { searchParam
       {tab === "nodes" && <NodesTab db={db} filters={parseNodeFilters(sp)} />}
       {tab === "episodes" && <EpisodesTab db={db} sp={sp} />}
       {tab === "stories" && <StoriesTab db={db} sp={sp} />}
+      {tab === "intros" && <IntrosTab db={db} sp={sp} />}
       {tab === "sketches" && <SketchesTab />}
     </StagingShell>
   )

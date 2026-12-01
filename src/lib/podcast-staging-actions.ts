@@ -420,6 +420,13 @@ export async function mergeNode(
     if (error) return fail(500, `dedupe: ${error.message}`)
   }
 
+  // Guest introductions follow the merge (the text of each stays as it is).
+  const { error: introErr } = await db
+    .from("podcast_staging_intros")
+    .update({ guest_node_id: targetId, ...touched() })
+    .eq("guest_node_id", sourceId)
+  if (introErr) return fail(500, `repoint introductions: ${introErr.message}`)
+
   // B inherits what A knew: how the name was heard, ghost fields B lacks, and
   // an also-known-as link if B has none.
   const ghost: StagingGhost = { ...(a.ghost ?? {}), ...(b.ghost ?? {}) }
