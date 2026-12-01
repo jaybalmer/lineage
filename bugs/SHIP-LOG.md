@@ -3559,3 +3559,15 @@ A signed-in guest sees the same introduction card on their own page. Merged by C
 - tsc: clean
 
 "Jeremy Jones (Utah)" (7a1d5c1e-6b0f-4c53-9a52-2f0e8d1b7e41) now holds the Forum 8 rider's stories; the original record keeps the Jones Snowboards founder's 77. Left for Jay: three unclear mentions and the 1997 US Open result. SQL and undo note: podcast_archive/jeremy-jones-split.sql.
+
+## 2026-12-01 - 14 FNRad guests, 734 mentions and 20 introductions published (feature)
+- type: feature
+- pr: none (data run on Jay's request)
+- branch: none
+- ids: none
+- scope: fnrad-pending-guests-publish
+- migration: none (published through publishEpisodes and publishIntros; one people row renamed, Matt Cummings to Matt Cummins, with a slug alias)
+- status: merged
+- tsc: clean
+
+20 guests approved in staging after 11 duplicate nodes were merged; 14 people and 14 guest credits created. 272 introductions are now live on 228 pages. New rows are listed in podcast_archive/guest-publish-2026-12-01.json for undo, merges in guest-node-merges-2026-12-01.json. Known bug, not fixed: publishEpisodes silently drops mentions in large multi-episode batches (1,000-row read cap); the admin page publishes one episode at a time and is not affected.
