@@ -25,6 +25,7 @@ import { readSeenIds, writeSeenIds, isRecentlyCreated } from "@/lib/seen-celebra
 import { groupRodeAtCompanions, countTimelineEntries } from "@/lib/companion-grouping"
 import { estimateShares } from "@/lib/equity-offer"
 import type { Claim, CelebrationPayload, Mention, PrivacyLevel, Story } from "@/types"
+import { PersonCredits, usePersonCredits } from "@/components/profile/person-credits"
 import { PersonResults, usePersonResults } from "@/components/profile/person-results"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
@@ -229,6 +230,7 @@ export function OwnerTimelinePanel() {
 
   const myDays = ridingDays.filter((d) => d.created_by === activePersonId)
   const results = usePersonResults(catalogLoaded && isAuthUser(activePersonId) ? activePersonId : null)
+  const credits = usePersonCredits(catalogLoaded && isAuthUser(activePersonId) ? activePersonId : null)
   const [editingProfile, setEditingProfile]   = useState(false)
   const [addingClaim,    setAddingClaim]       = useState(false)
   const [addingStory,    setAddingStory]       = useState(false)
@@ -944,6 +946,7 @@ export function OwnerTimelinePanel() {
         )}
 
         <PersonResults results={results} className="mb-8" />
+        <PersonCredits credits={credits} className="mb-8" />
 
         {/* Feed */}
         <FeedView

@@ -219,7 +219,7 @@ export type OrgType = "brand" | "shop" | "team" | "magazine" | "event-series" | 
 // "episode" (FNRad Featured Timelines Phase 1): one episode of a media show,
 // linked to its show org via events.show_org_id. events.event_type is text, so
 // this value needs no DB enum change.
-export type EventType = "contest" | "film-shoot" | "trip" | "camp" | "gathering" | "episode"
+export type EventType = "contest" | "film-shoot" | "trip" | "camp" | "gathering" | "episode" | "video"
 export type Predicate =
   | "rode_at"
   | "worked_at"
@@ -412,6 +412,8 @@ export interface Event {
   external_ref?: string
   description?: string
   image_url?: string
+  /** Videos: the company as the source prints it (linked orgs live in event_orgs). */
+  production_company?: string | null
   community_status?: CommunityStatus
   // ── Events catalog import (migration 20260907000001) ──
   /** Free-text venue/city/country from the researched catalog, shown when no
@@ -475,6 +477,19 @@ export interface EventResult {
   sources?: string[] | null
   confidence?: "verified" | "likely" | null
   citation_status?: string | null
+}
+
+/** A credit on a video (public.event_credits). credited_as is the source's own
+ *  spelling; person_id is set by scripts/link-event-results.mjs. */
+export interface EventCredit {
+  id: number
+  event_id: string
+  role: "rider" | "filmer" | "director" | "editor" | "photographer" | "producer" | "other"
+  credited_as: string
+  person_id?: string | null
+  position?: number | null
+  sources?: string[] | null
+  confidence?: "verified" | "likely" | null
 }
 
 export type EntityType = "person" | "place" | "org" | "board" | "event"

@@ -21,6 +21,7 @@ import { StoryCard } from "@/components/feed/story-card"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { EditEventModal } from "@/components/ui/edit-event-modal"
 import { EpisodeView } from "@/components/events/episode-page"
+import { VideoView } from "@/components/events/video-page"
 import { EntityMentions } from "@/components/feed/entity-mentions"
 import { parseYouTubeId, formatEventDateRange } from "@/lib/utils"
 
@@ -821,6 +822,10 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
   // rendered by a dedicated surface rather than the contest-style instance view.
   if (instance && !series && instance.event_type === "episode") {
     return <EpisodeView instance={instance} />
+  }
+
+  if (instance && !series && instance.event_type === "video") {
+    return <VideoView instance={instance} stories={eventStories} setStories={setEventStories} />
   }
 
   // ── Instance view ────────────────────────────────────────────────────────

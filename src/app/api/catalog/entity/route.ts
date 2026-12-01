@@ -25,7 +25,7 @@ import { str, optStr } from "@/app/api/claims/validation"
 type CreatableType = "place" | "board" | "event" | "event_series" | "org"
 
 const PLACE_TYPES = new Set(["resort", "shop", "zone", "city", "venue"])
-const EVENT_TYPES = new Set(["contest", "film-shoot", "trip", "camp", "gathering"])
+const EVENT_TYPES = new Set(["contest", "film-shoot", "trip", "camp", "gathering", "video"])
 const SERIES_FREQUENCIES = new Set(["annual", "tour", "irregular"])
 const ORG_TYPES = new Set(["brand", "shop", "team", "magazine", "event-series"])
 const BRAND_CATEGORIES = new Set([

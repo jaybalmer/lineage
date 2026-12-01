@@ -373,6 +373,7 @@ const EVENT_TYPE_COLOR: Record<string, string> = {
   trip: ENTITY_RAIL_CLASS.event,
   camp: ENTITY_RAIL_CLASS.event,
   gathering: ENTITY_RAIL_CLASS.event,
+  video: ENTITY_RAIL_CLASS.event,
 }
 
 type FeedTab = "all" | "people" | "boards" | "events" | "places" | "stories"
@@ -1148,7 +1149,7 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
                                 accentColor
                               )}>
                                 <div className="shrink-0 w-9 h-9 rounded-lg bg-surface-hover border border-border-default flex items-center justify-center text-base">
-                                  {item.event.event_type === "contest" ? "🏆" : item.event.event_type === "film-shoot" ? "🎬" : item.event.event_type === "trip" ? "🏔" : "📅"}
+                                  {item.event.event_type === "contest" ? "🏆" : item.event.event_type === "film-shoot" || item.event.event_type === "video" ? "🎬" : item.event.event_type === "trip" ? "🏔" : "📅"}
                                 </div>
                                 <div className="flex-1 min-w-0">
                                   <div className="text-sm font-medium text-foreground group-hover:text-blue-300 transition-colors">{item.event.name}</div>
@@ -1328,7 +1329,7 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
                             accentColor
                           )}>
                             <div className="shrink-0 w-9 h-9 rounded-lg bg-surface-hover border border-border-default flex items-center justify-center text-base">
-                              {event.event_type === "contest" ? "🏆" : event.event_type === "film-shoot" ? "🎬" : event.event_type === "trip" ? "🏔" : "📅"}
+                              {event.event_type === "contest" ? "🏆" : event.event_type === "film-shoot" || event.event_type === "video" ? "🎬" : event.event_type === "trip" ? "🏔" : "📅"}
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="text-sm font-medium text-foreground group-hover:text-blue-300 transition-colors">{event.name}</div>

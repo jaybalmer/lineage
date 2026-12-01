@@ -19,6 +19,7 @@ const TYPE_LABEL: Record<EventType, string> = {
   camp: "Camp",
   gathering: "Gathering",
   episode: "Episode",
+  video: "Video",
 }
 
 function EventAvatarStack({ riderIds }: { riderIds: string[] }) {
