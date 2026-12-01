@@ -33,7 +33,7 @@ import type {
   StagingSubjectType,
   StoryDecision,
 } from "@/lib/podcast-staging"
-import { loadCatalogType, resolveStaging } from "@/lib/podcast-staging-server"
+import { loadCatalogType, resolveStaging, selectPaged } from "@/lib/podcast-staging-server"
 import {
   NODE_HOLD_LABEL,
   STORY_HOLD_LABEL,
@@ -386,24 +386,24 @@ export async function mergeNode(
     return fail(400, "Merge works within one type. Link them as also-known-as instead.")
   }
 
-  const { data: aRows, error: aErr } = await db
-    .from("podcast_staging_mentions")
-    .select("id, story_id, published_mention_id")
-    .eq("node_id", sourceId)
-    .range(0, 9999)
-  if (aErr) return fail(500, aErr.message)
-  const fromA = (aRows ?? []) as { id: string; story_id: string; published_mention_id: string | null }[]
+  // Paged: the busiest nodes pass the 1000-row cap.
+  let fromA: { id: string; story_id: string; published_mention_id: string | null }[]
+  let bRows: { story_id: string }[]
+  try {
+    fromA = await selectPaged("source mentions", (from, to) =>
+      db.from("podcast_staging_mentions").select("id, story_id, published_mention_id").eq("node_id", sourceId).order("id").range(from, to),
+    )
+    bRows = await selectPaged("target mentions", (from, to) =>
+      db.from("podcast_staging_mentions").select("story_id").eq("node_id", targetId).order("id").range(from, to),
+    )
+  } catch (e) {
+    return fail(500, (e as Error).message)
+  }
   if (fromA.some((m) => m.published_mention_id)) {
     return fail(409, "Some of this node's mentions are already published. Unpublish the episode first.")
   }
 
-  const { data: bRows, error: bErr } = await db
-    .from("podcast_staging_mentions")
-    .select("story_id")
-    .eq("node_id", targetId)
-    .range(0, 9999)
-  if (bErr) return fail(500, bErr.message)
-  const bStories = new Set(((bRows ?? []) as { story_id: string }[]).map((m) => m.story_id))
+  const bStories = new Set(bRows.map((m) => m.story_id))
 
   const duplicates = fromA.filter((m) => bStories.has(m.story_id)).map((m) => m.id)
   const movable = fromA.filter((m) => !bStories.has(m.story_id)).map((m) => m.id)
