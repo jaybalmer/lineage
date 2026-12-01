@@ -3523,3 +3523,15 @@ Card on /people/[id], GET /api/introductions, and "Publish approved intros" in t
 - tsc: clean
 
 merge_person_into now repoints introductions.subject_id and drops a ghost's duplicate on the same episode. Verified by a rolled-back real merge. Publishing the 252 approved introductions waits on Jay and the talk with Erik. Merged by Claude.
+
+## 2026-12-01 - 252 guest introductions published (feature)
+- type: feature
+- pr: none (data run on Jay's request)
+- branch: none
+- ids: none
+- scope: fnrad-guest-introductions-publish
+- migration: none (252 rows inserted into introductions through publishIntros)
+- status: merged
+- tsc: clean
+
+Live on 208 people's pages, 37 of them with more than one. Every row is served by GET /api/introductions; mention totals and Erik's staged counts are unchanged. Pavva was skipped (node not approved). Each can be taken down with Unpublish in the Introductions tab.
