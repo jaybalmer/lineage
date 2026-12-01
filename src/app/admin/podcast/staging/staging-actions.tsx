@@ -610,6 +610,86 @@ export function IntrosBulkApprove() {
   )
 }
 
+type IntroPublishPlan = {
+  to_publish: number
+  already_published: number
+  skipped: { intro: string; reason: string }[]
+  skipped_by_reason: Record<string, number>
+  result?: { published: number; refusals: string[] }
+}
+
+/** Publish approved introductions. Dry run first, always. */
+export function IntrosPublish() {
+  const { run, busy, error } = useAction()
+  const [plan, setPlan] = useState<IntroPublishPlan | null>(null)
+  const [done, setDone] = useState<IntroPublishPlan["result"] | null>(null)
+  const url = `${API}/intros/publish`
+  return (
+    <div className="max-w-xl">
+      {plan ? (
+        <div className="rounded-lg border border-border-default bg-surface p-3">
+          <p className="text-sm text-foreground">
+            {plan.to_publish === 0
+              ? "Nothing to publish."
+              : `Publish ${plan.to_publish} ${plan.to_publish === 1 ? "introduction" : "introductions"}? They show on guest pages right away where the episode is public.`}
+            {plan.already_published > 0 && ` ${plan.already_published} already published.`}
+          </p>
+          {plan.skipped.length > 0 && (
+            <>
+              <p className="text-xs text-muted mt-1">
+                {plan.skipped.length} approved but left out: {Object.entries(plan.skipped_by_reason).map(([r, n]) => `${n} ${r}`).join(", ")}.
+              </p>
+              <details className="mt-1 text-xs text-muted">
+                <summary className="cursor-pointer">Show them</summary>
+                <ul className="mt-1 max-h-48 overflow-y-auto">
+                  {plan.skipped.map((s, i) => <li key={i}>{s.intro}: {s.reason}</li>)}
+                </ul>
+              </details>
+            </>
+          )}
+          <div className="flex gap-2 mt-2">
+            <button
+              type="button"
+              disabled={busy || plan.to_publish === 0}
+              onClick={async () => {
+                const r = await run(url, "POST", { dryRun: false })
+                if (r) {
+                  setDone((r as unknown as IntroPublishPlan).result ?? null)
+                  setPlan(null)
+                }
+              }}
+              className={btnPrimary}
+            >
+              {busy ? "Publishing..." : `Publish ${plan.to_publish}`}
+            </button>
+            <button type="button" onClick={() => setPlan(null)} className={btnNeutral}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setDone(null)
+            const r = await run(url, "POST", { dryRun: true }, { refresh: false })
+            if (r) setPlan(r as unknown as IntroPublishPlan)
+          }}
+          className={btnNeutral}
+        >
+          {busy ? "Checking..." : "Publish approved intros"}
+        </button>
+      )}
+      {done && (
+        <div className="text-xs text-muted mt-1">
+          Published {done.published}.
+          {done.refusals.map((r, i) => <p key={i} className="text-red-700 dark:text-red-300">{r}</p>)}
+        </div>
+      )}
+      <ErrorLine error={error} />
+    </div>
+  )
+}
+
 export function NodesToolbar({ type }: { type: StagingSubjectType | null }) {
   const { run, busy, error } = useAction()
   const [recheck, setRecheck] = useState<string | null>(null)
@@ -679,6 +759,7 @@ type PublishPlan = {
 
 type UnpublishPlan = {
   mentions_to_delete: number
+  introductions_to_delete: number
   created_nodes: { id: string; name: string; subject_type: StagingSubjectType; subject_id: string }[]
   created_episode_event_id: string | null
   deleted?: number
@@ -815,7 +896,7 @@ export function PublishPanel({
           {unplan ? (
             <div className="text-sm">
               <p className="text-foreground">
-                Unpublish removes the {plural(unplan.mentions_to_delete, "mention", "mentions")} this episode published.
+                Unpublish removes the {plural(unplan.mentions_to_delete, "mention", "mentions")} this episode published{unplan.introductions_to_delete > 0 && ` and ${plural(unplan.introductions_to_delete, "guest introduction", "guest introductions")}`}.
                 {unplan.created_nodes.length > 0 && ` The ${plural(unplan.created_nodes.length, "node", "nodes")} it created stay in the catalog: `}
                 {unplan.created_nodes.map((n) => n.name).join(", ")}
                 {unplan.created_episode_event_id && ". The episode event it created stays too"}.

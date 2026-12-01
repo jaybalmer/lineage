@@ -13,7 +13,7 @@
 import { getServiceClient } from "@/lib/auth"
 import { SUBJECT_MENTION_CAP, YEAR_ROLLUP_THRESHOLD } from "@/lib/mentions"
 import type { MentionYearStub, SubjectMentionsPayload } from "@/lib/mentions"
-import type { Mention, MentionSubjectType } from "@/types"
+import type { Introduction, Mention, MentionSubjectType } from "@/types"
 
 /**
  * Podcast pass Session C: every PUBLISHED mention on an episode, timestamp
@@ -58,7 +58,7 @@ function episodeIsLive(row: { public_enabled: boolean | null; publish_at: string
   return Number.isFinite(at) && at <= now
 }
 
-export async function filterLiveEpisodes(rows: Mention[]): Promise<Mention[]> {
+export async function filterLiveEpisodes<T extends { episode_event_id: string }>(rows: T[]): Promise<T[]> {
   if (rows.length === 0) return []
   const db = getServiceClient()
   const ids = Array.from(new Set(rows.map((m) => m.episode_event_id)))
@@ -73,7 +73,7 @@ export async function filterLiveEpisodes(rows: Mention[]): Promise<Mention[]> {
 }
 
 /** Attach { episode } context to a set of raw mention rows, in place of a join. */
-export async function hydrateEpisodes(rows: Mention[]): Promise<Mention[]> {
+export async function hydrateEpisodes<T extends { episode_event_id: string }>(rows: T[]): Promise<(T & { episode?: Mention["episode"] })[]> {
   if (rows.length === 0) return []
   const db = getServiceClient()
 
@@ -120,6 +120,24 @@ export async function hydrateEpisodes(rows: Mention[]): Promise<Mention[]> {
       },
     }
   })
+}
+
+/**
+ * A person's published introductions on live episodes, earliest first (D8).
+ * Same visibility rule as mentions; drafts are never returned.
+ */
+export async function readPublishedIntroductions(subjectId: string): Promise<Introduction[]> {
+  if (!subjectId) return []
+  const { data, error } = await getServiceClient()
+    .from("introductions")
+    .select("id, subject_id, episode_event_id, subject_kind, speaker_person_id, speaker_name, timestamp_seconds, excerpt, status")
+    .eq("subject_id", subjectId)
+    .eq("status", "published")
+    .order("id")
+  if (error) throw new Error(error.message)
+  const rows = await hydrateEpisodes(await filterLiveEpisodes((data ?? []) as Introduction[]))
+  // No air date sorts last, so an undated episode never leads.
+  return rows.sort((a, b) => (a.episode?.start_date ?? "9999").localeCompare(b.episode?.start_date ?? "9999"))
 }
 
 // ---------------------------------------------------------------------------

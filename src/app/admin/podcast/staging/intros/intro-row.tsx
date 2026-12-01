@@ -54,7 +54,7 @@ export function IntroRow({ row, defaultOpen }: { row: IntroListRow; defaultOpen:
         </td>
         <td className="px-3 py-2 text-xs">
           <span className={cn(row.decision === "approved" ? "text-emerald-700 dark:text-emerald-300 font-semibold" : "text-muted")}>
-            {found ? DECISION[row.decision] : "\u2013"}
+            {found ? (row.published_intro_id ? "Published" : DECISION[row.decision]) : "\u2013"}
           </span>
         </td>
       </tr>
@@ -149,9 +149,9 @@ function IntroDetail({ row }: { row: IntroListRow }) {
           ) : (
             "Guest: unresolved, pick the person."
           )}{" "}
-          <button type="button" onClick={() => setPicking((p) => !p)} aria-expanded={picking} className="text-[var(--accent-strong)] hover:underline">
+          {!row.published_intro_id && <button type="button" onClick={() => setPicking((p) => !p)} aria-expanded={picking} className="text-[var(--accent-strong)] hover:underline">
             {picking ? "Cancel" : row.guest_node_id ? "Change" : "Pick guest"}
-          </button>
+          </button>}
           {picking && (
             <div className="mt-1 max-w-sm">
               <NodePicker
@@ -179,7 +179,14 @@ function IntroDetail({ row }: { row: IntroListRow }) {
         </div>
       )}
 
-      {found && !editing && (
+      {row.published_intro_id && (
+        <div className="flex flex-wrap items-center gap-2 mt-3">
+          <span className={pill}>Published</span>
+          <button type="button" disabled={busy} onClick={() => act("unpublish")} className={btnNeutral}>Unpublish</button>
+        </div>
+      )}
+
+      {found && !editing && !row.published_intro_id && (
         <div className="flex flex-wrap items-center gap-2 mt-3">
           {row.decision === "approved" ? <span className={pill}>Approved</span> : (
             <button type="button" disabled={busy} onClick={() => act("approve")} className={btnPrimary}>Approve</button>

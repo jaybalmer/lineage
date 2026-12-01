@@ -299,6 +299,7 @@ export type IntroListRow = {
   outside_window: boolean
   decision: IntroDecision
   revision_pending: IntroContent | null
+  published_intro_id: string | null
   archive_label: string | null
   episode_guest: string | null
   episode_name: string
@@ -322,7 +323,7 @@ export const INTRO_SORTS = {
 } as const
 export type IntroSort = keyof typeof INTRO_SORTS
 
-export const INTRO_FILTERS = ["all", "pending", "low", "unresolved", "none_found", "dedicated", "overlap", "approved", "trimmed"] as const
+export const INTRO_FILTERS = ["all", "pending", "low", "unresolved", "none_found", "dedicated", "overlap", "approved", "trimmed", "published"] as const
 export type IntroFilter = (typeof INTRO_FILTERS)[number]
 
 export type IntroFilters = { filter: IntroFilter; q: string | null; sort: IntroSort; dir: "asc" | "desc"; page: number; open: boolean }
@@ -344,7 +345,7 @@ export function parseIntroFilters(sp: Record<string, string | string[] | undefin
 }
 
 const COLS =
-  "id, episode_id, guest_node_id, guest_picked, guest_name, subject_kind, speaker_name, status, timestamp_seconds, end_seconds, excerpt, confidence, notes, reason, alternates, outside_window, decision, revision_pending, archive_label, episode_guest, episode_name, air_date, video_id, episode_event_id, node_name, node_decision, node_subject_id, overlap_count"
+  "id, episode_id, guest_node_id, guest_picked, guest_name, subject_kind, speaker_name, status, timestamp_seconds, end_seconds, excerpt, confidence, notes, reason, alternates, outside_window, decision, revision_pending, published_intro_id, archive_label, episode_guest, episode_name, air_date, video_id, episode_event_id, node_name, node_decision, node_subject_id, overlap_count"
 
 /** A filter as [column, operator, value] conditions on the list view. */
 const CONDITIONS: Record<IntroFilter, [string, string, unknown][]> = {
@@ -357,6 +358,7 @@ const CONDITIONS: Record<IntroFilter, [string, string, unknown][]> = {
   overlap: [["overlap_count", "gt", 0]],
   approved: [["decision", "eq", "approved"]],
   trimmed: [["decision", "eq", "trimmed"]],
+  published: [["published_intro_id", "not.is", null]],
 }
 
 const like = (q: string) => `%${q.replace(/([%_\\])/g, "\\$1").replace(/[,()"]/g, " ")}%`
@@ -435,7 +437,7 @@ export async function decideIntro(
   if (readErr) return fail(500, readErr.message)
   const row = data as { status: string; excerpt: string | null; decision: IntroDecision; revision_pending: IntroContent | null; published_intro_id: string | null } | null
   if (!row) return fail(404, "Introduction not found")
-  if (row.published_intro_id) return fail(409, "This introduction is already published. Unpublish the episode first.")
+  if (row.published_intro_id) return fail(409, "This introduction is published. Unpublish it first.")
 
   let patch: Record<string, unknown>
   switch (body.action as IntroAction) {
