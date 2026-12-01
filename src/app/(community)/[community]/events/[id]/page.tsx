@@ -1,6 +1,7 @@
 "use client"
 
 import { use, useState, useEffect, useRef, useMemo } from "react"
+import Link from "next/link"
 import { CommunityLink } from "@/components/ui/community-link"
 import { notFound } from "next/navigation"
 import { CatalogGate } from "@/components/ui/catalog-gate"
@@ -8,6 +9,7 @@ import { Nav } from "@/components/ui/nav"
 import { ImageLightbox } from "@/components/ui/image-lightbox"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { personHref } from "@/lib/entity-links"
+import { usePersonHref } from "@/lib/use-person-href"
 import { useCanonicalPath } from "@/lib/use-canonical-path"
 import { supabase } from "@/lib/supabase"
 import { EVENTS, EVENT_SERIES, eventSlug, eventMatchesSlug, seriesSlug, placeSlug } from "@/lib/mock-data"
@@ -629,8 +631,9 @@ function AddRiderToEvent({
 
 // ─── Podium results (read-only) ─────────────────────────────────────────────
 // Renders public.event_results grouped by discipline then division. rider_name is
-// plain text: no person link yet (import DECISION 3 keeps person_id null until a
-// rider is matched on demand), so this section states the record, it does not claim.
+// always shown as the source printed it; where scripts/link-event-results.mjs set
+// person_id it links to that person, and unlinked names stay plain text. This
+// section states the record, it does not claim.
 
 const PLACE_MEDAL: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" }
 const CLASS_LABEL: Record<string, string> = {
@@ -648,6 +651,7 @@ function divisionName(r: EventResult): string {
 }
 
 function ResultsSection({ results }: { results: EventResult[] }) {
+  const personLink = usePersonHref()
   const groups = useMemo(() => {
     // discipline -> division -> rows (sorted by place)
     const byDiscipline = new Map<string, Map<string, EventResult[]>>()
@@ -695,7 +699,11 @@ function ResultsSection({ results }: { results: EventResult[] }) {
                           {PLACE_MEDAL[r.place] ?? <span className="text-muted">{r.place}</span>}
                         </span>
                         <span className="flex-1 min-w-0 text-sm text-foreground truncate">
-                          {r.rider_name}
+                          {r.person_id ? (
+                            <Link href={personLink(r.person_id)} className="underline decoration-border-default underline-offset-4 hover:text-violet-500 hover:decoration-current transition-colors">
+                              {r.rider_name}
+                            </Link>
+                          ) : r.rider_name}
                           {r.nationality && <span className="text-muted text-xs ml-1.5">{r.nationality}</span>}
                         </span>
                         {r.score_or_time && (
@@ -758,7 +766,7 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
   }, [instanceId])
 
   // Podium results for this edition (public.event_results, public-read). rider_name
-  // is text; results are read-only here (no bulk person nodes, import DECISION 3).
+  // is text as printed, person_id links it when set; results are read-only here.
   const [results, setResults] = useState<EventResult[]>([])
   useEffect(() => {
     if (!instanceId) { setResults([]); return }
