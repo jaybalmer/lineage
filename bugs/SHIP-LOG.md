@@ -3607,3 +3607,15 @@ Mentions approved after their episode had published, on 18 public episodes. Noth
 - tsc: clean
 
 Phase 1 of linestry-ops/briefs/collective-constellation-brief-v1.md. Pre-flight: 60 public member stories, 57 with two or more subjects, 7 authors, 0 unresolved riders. FNRad index byte-identical before and after (recorded reads; the live build picks tied edges by network order). Verified on production signed out. Not exercised: a signed-in story save, hide or delete end to end; only the invalidation call itself was tested. Off-timeline stories leave the author out even when they tag themselves (2 stories). Phases 2 and 3 are not built. Merged by Claude.
+
+## 2026-12-01 - Community page Collective button renamed (feature)
+- type: feature
+- pr: #326
+- branch: claude/collective-button-label
+- ids: none
+- scope: collective-button-label
+- migration: none
+- status: merged
+- tsc: clean
+
+"Collective Timeline" became "The Collective", since the button now opens the constellation. Follow-up to #325. Merged by Claude.
