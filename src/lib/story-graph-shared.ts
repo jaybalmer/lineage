@@ -62,6 +62,20 @@ export type GraphNodeStory = [number, string, number | null, string, string, num
 export type GraphContainer = { kind: "episode" | "story"; label: string; href: string | null; mediaUrl?: string }
 export type GraphNodeStories = { stories: GraphNodeStory[]; containers: Record<string, GraphContainer> }
 
+// ── claimed years (the Path's structure, Collective only) ───────────────────
+
+/** Claims drawn as a bar of years. */
+export const CLAIM_SPANS = ["sponsored_by", "part_of_team", "worked_at", "rode_at", "coached_by"] as const
+/** Claims drawn as a hollow dot at one year. */
+export const CLAIM_POINTS = ["competed_at", "owned_board"] as const
+
+/** One claim: ["typeIndex:id" of the other node, predicate, first year, last
+ *  year, approximate]. */
+export type GraphClaimMark = [string, string, number, number, boolean]
+/** nodes: names for the marks' keys, since a claimed node need not be in any story. */
+export type GraphStructure = { nodes: Record<string, { name: string; href: string | null }>; marks: GraphClaimMark[] }
+export const emptyStructure = (): GraphStructure => ({ nodes: {}, marks: [] })
+
 /** A story dated across more than this many years is a span: drawn as a faint
  *  bar on the Path, never a dot per year (the Sketches rule). */
 export const SPAN_YEARS = 3

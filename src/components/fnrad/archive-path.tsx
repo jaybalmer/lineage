@@ -6,22 +6,29 @@
 // in the same stories, starting at the first year they are told together. A
 // dot is a year with shared stories; a faint bar is a story dated across more
 // than SPAN_YEARS years. Plain SVG, no d3.
+//
+// On the Collective, claimed years sit behind the stories: a flat bar for a span
+// (rode at, sponsored by), a hollow dot for a point (contest, board). A claim
+// with no shared story gets a row of its own, structure only.
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ENTITY_COLORS } from "@/lib/entity-colors"
-import { SPAN_YEARS, TYPE_LABELS } from "@/lib/story-graph-shared"
-import type { GraphIndex } from "@/lib/story-graph-shared"
+import { CLAIM_POINTS, SPAN_YEARS, TYPE_LABELS } from "@/lib/story-graph-shared"
+import type { GraphClaimMark, GraphIndex, GraphStructure } from "@/lib/story-graph-shared"
 import type { ExplorerStory } from "@/lib/graph-surface"
+import { PREDICATE_LABELS } from "@/lib/utils"
 
 const KIND = ["rider", "place", "brand", "event", "board"] as const
 const color = (t: number) => ENTITY_COLORS[KIND[t]].glow
 /** Rows shown per type, in ARCHIVE_TYPES order (the Sketches K). */
 const ROWS = [12, 9, 9, 6, 5]
+/** Structure-only rows shown per type: the rest are counted, not drawn. */
+const CLAIM_ROWS = [6, 4, 4, 6, 4]
 const MIN_YEAR = 1960
 const MAX_YEAR = new Date().getFullYear()
 const FONT = "var(--font-body), system-ui, sans-serif"
 
-type Co = { j: number; total: number; dated: number; y: Map<number, number>; spans: [number, number][]; first: number; last: number }
+type Co = { key: string; j: number | null; name: string; href: string | null; marks: GraphClaimMark[]; total: number; dated: number; y: Map<number, number>; spans: [number, number][]; first: number; last: number }
 
 /** The years a story is drawn at, or a span for a wide range. */
 function storyYears(s: ExplorerStory): { ys: number[]; span: [number, number] | null } {
@@ -40,24 +47,30 @@ export function ArchivePath({
   index,
   sel,
   stories,
+  structure,
   keyToIndex,
   types,
   pair,
   year,
   onPair,
   onYear,
+  onOpen,
 }: {
   /** Text alternative for the drawing. */
   label: string
   index: GraphIndex
   sel: number
   stories: ExplorerStory[]
+  /** Claimed years. Absent on the FNRad surface. */
+  structure?: GraphStructure
   keyToIndex: Map<string, number>
   types: boolean[]
   pair: number | null
   year: number | null
   onPair: (j: number, year: number | null) => void
   onYear: (y: number) => void
+  /** Open another node (structure-only rows share no story to pair on). */
+  onOpen: (j: number) => void
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -74,7 +87,8 @@ export function ArchivePath({
   const model = useMemo(() => {
     const own = new Map<number, number>()
     const ownSpans: [number, number][] = []
-    const co = new Map<number, Co>()
+    const co = new Map<string, Co>()
+    const row = (key: string, j: number | null, name: string, href: string | null): Co => ({ key, j, name, href, marks: [], total: 0, dated: 0, y: new Map(), spans: [], first: 9999, last: 0 })
     let dated = 0
     for (const s of stories) {
       const { ys, span } = storyYears(s)
@@ -84,10 +98,10 @@ export function ArchivePath({
       for (const key of s.others) {
         const j = keyToIndex.get(key)
         if (j == null) continue
-        let c = co.get(j)
+        let c = co.get(key)
         if (!c) {
-          c = { j, total: 0, dated: 0, y: new Map(), spans: [], first: 9999, last: 0 }
-          co.set(j, c)
+          c = row(key, j, index.nodes[j][2], null)
+          co.set(key, c)
         }
         c.total++
         if (ys.length || span) c.dated++
@@ -95,9 +109,36 @@ export function ArchivePath({
         if (span) c.spans.push(span)
       }
     }
-    const all = [...own.keys(), ...ownSpans.flat()]
-    return { own, ownSpans, co, dated, range: all.length ? [Math.min(...all) - 1, Math.max(...all) + 1] : null }
-  }, [stories, keyToIndex])
+    for (const mark of structure?.marks ?? []) {
+      const [key, , from, to] = mark
+      if (from < MIN_YEAR || from > MAX_YEAR) continue
+      let c = co.get(key)
+      if (!c) {
+        const j = keyToIndex.get(key) ?? null
+        const named = structure!.nodes[key]
+        c = row(key, j, j != null ? index.nodes[j][2] : named.name, named.href)
+        co.set(key, c)
+      }
+      c.marks.push([key, mark[1], from, Math.min(to, MAX_YEAR), mark[4]])
+    }
+
+    // Rows: per type, the most shared, plus a few that only have claimed years.
+    const sections: { t: number; rows: Co[]; hidden: number }[] = []
+    TYPE_LABELS.forEach((_, t) => {
+      if (!types[t]) return
+      const ofType = [...co.values()].filter((c) => c.key.startsWith(`${t}:`) && !(c.j != null && index.nodes[c.j][6]))
+      const told = ofType
+        .filter((c) => c.total > 0)
+        .sort((p, q) => q.total - p.total)
+        .slice(0, ROWS[t])
+      const claimed = ofType.filter((c) => c.total === 0).sort((p, q) => claimedYears(q) - claimedYears(p) || firstClaim(p) - firstClaim(q) || p.name.localeCompare(q.name))
+      const rows = [...told, ...claimed.slice(0, CLAIM_ROWS[t])]
+      if (rows.length) sections.push({ t, rows, hidden: Math.max(0, claimed.length - CLAIM_ROWS[t]) })
+    })
+    // Claimed years widen the chart only for rows that are drawn.
+    const all = [...own.keys(), ...ownSpans.flat(), ...sections.flatMap((s) => s.rows.flatMap((c) => c.marks.flatMap((m) => [m[2], m[3]])))]
+    return { own, ownSpans, sections, dated, range: all.length ? [Math.min(...all) - 1, Math.max(...all) + 1] : null }
+  }, [stories, structure, keyToIndex, types, index])
 
   // Narrow screens: a slimmer name column, and open scrolled to the busiest year.
   const L = width < 600 ? 118 : 200
@@ -116,7 +157,7 @@ export function ArchivePath({
     el.scrollLeft = Math.max(0, L + (peakYear - a0 + 0.5) * cw0 - (L + el.clientWidth) / 2)
   }, [peakYear, model.range, width, L])
 
-  if (!stories.length) return <Note>No stories with a moment yet for {n[2]}.</Note>
+  if (!stories.length && !model.range) return <Note>No stories with a moment yet for {n[2]}.</Note>
   if (!model.range) return <Note>None of the stories about {n[2]} have a year yet, so there is no path to draw. They are all listed below.</Note>
 
   const [a, b] = model.range
@@ -128,63 +169,100 @@ export function ArchivePath({
   const top = n[0]
   const mx = Math.max(1, ...model.own.values())
 
-  // Rows: per type, the most shared, then ordered by first shared year.
-  const sections: { t: number; rows: Co[] }[] = []
-  TYPE_LABELS.forEach((_, t) => {
-    if (!types[t]) return
-    const rows = [...model.co.values()]
-      .filter((c) => index.nodes[c.j][0] === t && !index.nodes[c.j][6])
-      .sort((p, q) => q.total - p.total)
-      .slice(0, ROWS[t])
-    if (!rows.length) return
-    rows.forEach((c) => {
-      const d = [...c.y.keys()].filter((y) => y >= a && y <= b)
-      const ends = c.spans.flat().map(clampY)
-      c.first = d.length || ends.length ? Math.min(...d, ...ends) : 9999
-      c.last = d.length ? Math.max(...d) : 0
-    })
-    rows.sort((p, q) => p.first - q.first || q.total - p.total)
-    sections.push({ t, rows })
-  })
+  // Rows ordered by the first year they share, told or claimed.
+  const sections = model.sections.map(({ t, rows, hidden }) => ({
+    t,
+    hidden,
+    rows: rows
+      .map((c): Co => {
+        const d = [...c.y.keys()].filter((y) => y >= a && y <= b)
+        const ends = c.spans.flat().map(clampY)
+        return { ...c, first: d.length || ends.length ? Math.min(...d, ...ends) : 9999, last: d.length ? Math.max(...d) : 0 }
+      })
+      .sort((p, q) => Math.min(p.first, firstClaim(p)) - Math.min(q.first, firstClaim(q)) || q.total - p.total),
+  }))
+  const hasMarks = sections.some((s) => s.rows.some((c) => c.marks.length))
 
   let y0 = 74
   const body: React.ReactNode[] = []
   // Names sit in their own pinned layer so they stay put while the years scroll.
   const labels: React.ReactNode[] = []
   const active = new Map<number, number>()
-  for (const { t, rows } of sections) {
+  for (const { t, rows, hidden } of sections) {
     labels.push(
       <text key={`h${t}`} x={0} y={y0 + 13} fill="#ffffff" fillOpacity={0.45} fontWeight={700}>
         {TYPE_LABELS[t]}
+        {hidden > 0 && (
+          <tspan fontWeight={300}>
+            {" "}
+            · {hidden.toLocaleString("en-US")} more claimed
+          </tspan>
+        )}
       </text>,
     )
     y0 += 20
     for (const c of rows) {
-      const m = index.nodes[c.j]
+      const told = c.total > 0
+      // A story row opens its pair; a structure-only row opens the other node.
+      const open = () => {
+        if (told) onPair(c.j!, null)
+        else if (c.j != null) onOpen(c.j)
+      }
       const cy = y0 + rh / 2
       const mxc = Math.max(1, ...c.y.values())
       const ds = [...c.y.keys()].filter((y) => y >= a && y <= b)
       const und = c.total - c.dated
-      const on = pair === c.j
-      labels.push(
+      const on = c.j != null && pair === c.j
+      const label = (
         <text
-            key={`l${c.j}`}
+            key={`l${c.key}`}
             x={L - 10}
             y={cy + 1}
             textAnchor="end"
             dominantBaseline="middle"
             fill="#ffffff"
-            fillOpacity={on ? 1 : 0.8}
+            fillOpacity={on ? 1 : told ? 0.8 : 0.55}
             fontWeight={on ? 700 : 300}
             className="cursor-pointer"
-            onClick={() => onPair(c.j, null)}
+            onClick={open}
           >
-            {m[2].length > maxName ? `${m[2].slice(0, maxName - 1)}…` : m[2]}
-            <title>{`${m[2]}: ${c.total} shared ${c.total === 1 ? "story" : "stories"}`}</title>
-          </text>,
+            {c.name.length > maxName ? `${c.name.slice(0, maxName - 1)}…` : c.name}
+            <title>{told ? `${c.name}: ${c.total} shared ${c.total === 1 ? "story" : "stories"}` : `${c.name}: claimed, no shared story yet`}</title>
+          </text>
+      )
+      // Claimed but in no story anywhere: the name links to its page instead.
+      labels.push(
+        c.j == null && c.href ? (
+          <a key={`a${c.key}`} href={c.href}>
+            {label}
+          </a>
+        ) : (
+          label
+        ),
       )
       body.push(
-        <g key={`r${c.j}`}>
+        <g key={`r${c.key}`}>
+          {c.marks
+            .filter((m) => !isPoint(m))
+            .map(([, predicate, p, q, approx], k) => (
+              <rect
+                key={`c${k}`}
+                x={X(p) - cw / 2}
+                y={cy - 7}
+                width={(q - p + 1) * cw}
+                height={14}
+                rx={2}
+                fill={color(t)}
+                fillOpacity={0.14}
+                stroke={color(t)}
+                strokeOpacity={0.35}
+                strokeDasharray={approx ? "3 3" : undefined}
+                className={told || c.j != null ? "cursor-pointer" : undefined}
+                onClick={open}
+              >
+                <title>{claimTitle(c.name, predicate, p, q, approx)}</title>
+              </rect>
+            ))}
           {c.spans.map(([p, q], k) => (
             <rect
               key={`s${k}`}
@@ -196,9 +274,9 @@ export function ArchivePath({
               fill={color(t)}
               opacity={0.16}
               className="cursor-pointer"
-              onClick={() => onPair(c.j, null)}
+              onClick={open}
             >
-              <title>{`${n[2]} and ${m[2]}: a story dated ${p} to ${q}`}</title>
+              <title>{`${n[2]} and ${c.name}: a story dated ${p} to ${q}`}</title>
             </rect>
           ))}
           {ds.length > 0 && (
@@ -218,14 +296,36 @@ export function ArchivePath({
                 stroke={hit ? "#ffffff" : "#1C1917"}
                 strokeWidth={2}
                 className="cursor-pointer"
-                onClick={() => onPair(c.j, y)}
+                onClick={() => onPair(c.j!, y)}
               >
-                <title>{`${n[2]} and ${m[2]}, ${y}: ${v} ${v > 1 ? "stories" : "story"}`}</title>
+                <title>{`${n[2]} and ${c.name}, ${y}: ${v} ${v > 1 ? "stories" : "story"}`}</title>
+              </circle>
+            )
+          })}
+          {c.marks.filter(isPoint).map(([, predicate, p, , approx], k) => {
+            const v = c.y.get(p)
+            return (
+              <circle
+                key={`p${k}`}
+                cx={X(p)}
+                cy={cy}
+                r={v ? 6.5 + (3.5 * v) / mxc : 5}
+                fill="transparent"
+                // A ring around a dot must not take the dot's click.
+                pointerEvents={v ? "none" : undefined}
+                stroke={color(t)}
+                strokeOpacity={0.8}
+                strokeWidth={1.5}
+                strokeDasharray={approx ? "2 2" : undefined}
+                className={told || c.j != null ? "cursor-pointer" : undefined}
+                onClick={open}
+              >
+                <title>{claimTitle(c.name, predicate, p, p, approx)}</title>
               </circle>
             )
           })}
           {und > 0 && (
-            <text x={W - 70} y={cy + 1} dominantBaseline="middle" fill="#ffffff" fillOpacity={0.4} className="cursor-pointer" onClick={() => onPair(c.j, null)}>
+            <text x={W - 70} y={cy + 1} dominantBaseline="middle" fill="#ffffff" fillOpacity={0.4} className="cursor-pointer" onClick={open}>
               {und} more
             </text>
           )}
@@ -314,10 +414,29 @@ export function ArchivePath({
       <p className="px-4 pb-4 text-xs font-light leading-relaxed text-white/45">
         The top row is {n[2]}: stories per year. Each line below is someone or something told in the same stories, starting the
         first year they are told together. Click a dot, a name or a year to read those stories. {model.dated.toLocaleString("en-US")} of{" "}
-        {stories.length.toLocaleString("en-US")} stories have a year; &ldquo;more&rdquo; counts shared stories without one.
+        {stories.length.toLocaleString("en-US")}{" "}
+        stories have a year; &ldquo;more&rdquo; counts shared stories without one.
+        {hasMarks && (
+          <span className="mt-1 block">Bars are claimed years. Dots are stories. Hollow dots are claimed contests and boards.</span>
+        )}
       </p>
     </div>
   )
+}
+
+const isPoint = (m: GraphClaimMark) => (CLAIM_POINTS as readonly string[]).includes(m[1])
+const firstClaim = (c: Co) => Math.min(9999, ...c.marks.map((m) => m[2]))
+
+/** Distinct years claimed, for ranking structure-only rows. */
+function claimedYears(c: Co): number {
+  const ys = new Set<number>()
+  for (const [, , p, q] of c.marks) for (let y = p; y <= q; y++) ys.add(y)
+  return ys.size
+}
+
+function claimTitle(name: string, predicate: string, p: number, q: number, approx: boolean): string {
+  const label = (PREDICATE_LABELS as Record<string, string>)[predicate] ?? predicate.replace(/_/g, " ")
+  return `${name}: ${label.toLowerCase()}, ${p === q ? p : `${p} to ${q}`}${approx ? ", approximate" : ""} (claimed)`
 }
 
 function Note({ children }: { children: React.ReactNode }) {

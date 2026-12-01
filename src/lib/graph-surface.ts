@@ -8,7 +8,7 @@ import { REPORT_HREF, archivePathHref } from "@/lib/fnrad-archive-shared"
 import type { ArchiveNodeStories } from "@/lib/fnrad-archive-shared"
 import { LEGAL_CONTACT } from "@/components/legal/legal-shell"
 import { GRAPH_SOURCES, GRAPH_TYPES } from "@/lib/story-graph-shared"
-import type { GraphContainer, GraphIndex, GraphNodeStories, GraphSelection } from "@/lib/story-graph-shared"
+import type { GraphContainer, GraphIndex, GraphNodeStories, GraphSelection, GraphStructure } from "@/lib/story-graph-shared"
 
 export type SurfaceRef = { kind: "fnrad" } | { kind: "collective"; basePath: string; source: GraphSelection }
 
@@ -25,7 +25,8 @@ export type ExplorerStory = {
   /** Other subjects as "typeIndex:id". */
   others: string[]
 }
-export type ExplorerStories = { stories: ExplorerStory[]; containers: Record<string, GraphContainer> }
+/** structure: claimed years for the Path. Absent on the FNRad surface. */
+export type ExplorerStories = { stories: ExplorerStory[]; containers: Record<string, GraphContainer>; structure?: GraphStructure }
 
 export type GraphSurface = {
   /** Distinguishes cached node stories between surfaces. */
@@ -135,10 +136,11 @@ function collectiveSurface(basePath: string, source: GraphSelection): GraphSurfa
     mixesSources: source === "all",
     reportHref: (name) => `mailto:${LEGAL_CONTACT}?subject=${encodeURIComponent(`Collective: problem with ${name}`)}`,
     async fetchStories(focus) {
-      const data = await getJson<GraphNodeStories>(`/api/collective/node?focus=${encodeURIComponent(focus)}&source=${source}`)
+      const data = await getJson<GraphNodeStories & { structure: GraphStructure }>(`/api/collective/node?focus=${encodeURIComponent(focus)}&source=${source}`)
       if (!data) return null
       return {
         containers: data.containers,
+        structure: data.structure,
         stories: data.stories.map(([s, container, seconds, title, excerpt, start, end, others]) => ({
           source: s,
           container,

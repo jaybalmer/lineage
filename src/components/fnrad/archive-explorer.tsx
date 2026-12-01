@@ -479,6 +479,8 @@ export function ArchiveExplorer({
                 index={index}
                 sel={centre}
                 stories={stories.data!.stories}
+                structure={stories.data!.structure}
+                onOpen={(j) => select(j, "chip")}
                 keyToIndex={keyToIndex}
                 types={types}
                 pair={pair}
