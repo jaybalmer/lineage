@@ -16,8 +16,8 @@ import {
   videoLink,
 } from "@/lib/podcast-staging"
 import type { NodeDecision, NodeFlag, NodeResolution, StagingSubjectType, StoryDecision } from "@/lib/podcast-staging"
-import type { StoryCardData } from "@/lib/podcast-staging-queries"
-import { CastChipControl, StoryActions } from "./staging-actions"
+import type { EpisodeNode, StoryCardData } from "@/lib/podcast-staging-queries"
+import { CastChipControl, EpisodeApproveMatches, EpisodeNodeActions, StoryActions } from "./staging-actions"
 
 export const BASE = "/admin/podcast/staging"
 
@@ -182,6 +182,84 @@ export function StoryCard({ story, showEpisode, currentNodeId }: { story: StoryC
       )}
       <StoryActions story={story} />
     </article>
+  )
+}
+
+/**
+ * Every node this episode names, once each, with its catalog match and what
+ * is holding its mentions back. Undecided nodes sit open at the top; approved,
+ * held and rejected ones fold away underneath.
+ */
+export function EpisodeNodesPanel({ nodes }: { nodes: EpisodeNode[] }) {
+  if (!nodes.length) return null
+  const open = nodes.filter((n) => n.decision === "pending" && n.kept_story_count > 0)
+  const rest = nodes.filter((n) => !open.includes(n))
+  const waiting = open.reduce((t, n) => t + n.waiting_count, 0)
+  const quick = open
+    .filter((n) => n.resolution === "matched" && !n.blocker && !n.flags.includes("all_inferred"))
+    .map((n) => n.id)
+  return (
+    <section className="mb-6 rounded-xl border border-border-default bg-surface p-4" aria-labelledby="episode-nodes">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="episode-nodes" className="text-sm font-semibold text-foreground">Nodes in this episode</h3>
+          <p className="text-xs text-muted mt-0.5">
+            {nodes.length} {nodes.length === 1 ? "node" : "nodes"}: {open.length} need a decision
+            {waiting > 0 && `, holding back ${waiting} ${waiting === 1 ? "mention" : "mentions"} on approved stories`}.
+            {" "}A mention publishes only when its story and its node are both approved.
+          </p>
+        </div>
+        <EpisodeApproveMatches ids={quick} />
+      </div>
+      {open.length > 0 ? (
+        <ul className="mt-3 divide-y divide-border-default rounded-lg border border-border-default overflow-hidden">
+          {open.map((n) => <EpisodeNodeRow key={n.id} node={n} />)}
+        </ul>
+      ) : (
+        <p className="mt-3 text-xs text-muted">Every node with a kept story here is decided.</p>
+      )}
+      {rest.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs text-muted hover:text-foreground">
+            {rest.length} decided or only in trimmed stories
+          </summary>
+          <ul className="mt-2 divide-y divide-border-default rounded-lg border border-border-default overflow-hidden">
+            {rest.map((n) => <EpisodeNodeRow key={n.id} node={n} />)}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+function EpisodeNodeRow({ node: n }: { node: EpisodeNode }) {
+  const counts = [
+    `${n.kept_story_count} kept ${n.kept_story_count === 1 ? "story" : "stories"}`,
+    n.waiting_count > 0 && `${n.waiting_count} waiting on this node`,
+    n.ready_count > 0 && `${n.ready_count} ready to publish`,
+    n.published_count > 0 && `${n.published_count} published`,
+  ].filter(Boolean)
+  return (
+    <li className="bg-background px-3 py-2 flex flex-wrap items-start justify-between gap-2">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`${BASE}/nodes/${n.id}`} className="text-sm font-medium text-foreground hover:underline">
+            {n.name}
+          </Link>
+          <TypeLabel type={n.subject_type} />
+          <ResolutionBadge resolution={n.resolution} />
+          <NodeDecisionLabel decision={n.decision} />
+          {n.inferred && <span className="text-[11px] text-muted" title="Name inferred in at least one mention here">name inferred</span>}
+        </div>
+        <p className="text-xs text-muted mt-0.5">
+          {n.catalog_label ? <>Catalog: <span className="text-foreground">{n.catalog_label}</span> · </> : n.resolution === "new" ? "New catalog node on publish · " : ""}
+          {counts.join(" · ")}
+          {n.heard_as.length > 0 && <> · heard as {n.heard_as.map((h) => `"${h}"`).join(", ")}</>}
+        </p>
+        {n.blocker && n.decision !== "approved" && <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">{n.blocker} Open the node to fix it.</p>}
+      </div>
+      <EpisodeNodeActions id={n.id} decision={n.decision} blocker={n.blocker} />
+    </li>
   )
 }
 
