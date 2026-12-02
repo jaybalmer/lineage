@@ -3631,3 +3631,15 @@ Phase 1 of linestry-ops/briefs/collective-constellation-brief-v1.md. Pre-flight:
 - tsc: clean
 
 Phase 2 of linestry-ops/briefs/collective-constellation-brief-v1.md: public claims as bars and hollow dots behind the stories, Collective only. Differs from the brief: an open-ended claim draws its start year only, not a bar to now (92 of 95 dated rode_at claims have no end; matches BUG-033). competed_at claims already cover contest results that are linked to a person, so Phase 3's results part is mostly done; only videos remain. Merged by Claude.
+
+## 2026-12-01 - Videos as a Collective source (feature)
+- type: feature
+- pr: #328
+- branch: claude/collective-videos
+- ids: none
+- scope: collective-constellation-phase-3
+- migration: none
+- status: merged
+- tsc: clean
+
+Phase 3 of linestry-ops/briefs/collective-constellation-brief-v1.md: a Videos chip; 33 videos with a credit linked to a person, lines person to video only (0 person-person edges). Results needed no work: 3,754 of 3,755 person-linked results already have competed_at claims, drawn by Phase 2. FNRad index byte-identical. The brief's three phases are all shipped. Merged by Claude.
