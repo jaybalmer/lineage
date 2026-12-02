@@ -3691,3 +3691,15 @@ Event edition pages now show stories directly under the header, with count cards
 - tsc: clean
 
 Follow-up to #331. Place and brand Stories tabs no longer open with the podcast mention list; mentions move to a Podcast tab with a count (shown only when there are mentions). Curated partner sections untouched. Burton Podcast 767, Westbeach 64, Breckenridge 90. Merged by Claude.
+
+## 2026-12-02 - Board pages lead with stories (feature)
+- type: feature
+- pr: #333
+- branch: claude/board-stories-first
+- ids: none
+- scope: board-stories-first
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #331/#332. Board page order is now Stories, Rider stories, Riders who owned this board, podcast mentions, Links (was roster and mentions first). Pure reorder. Merged by Claude.
