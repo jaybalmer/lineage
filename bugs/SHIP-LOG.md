@@ -3679,3 +3679,15 @@ Riders tagged in an event's stories now show in its Participants list: under Com
 - tsc: clean
 
 Event edition pages now show stories directly under the header, with count cards (stories, riders, podcast mentions) that jump to each section; Participants and the podcast mention list moved below the stories. 1986 Worlds: 3 / 24 / 13. EntityMentions gained id + onCount props. Merged by Claude.
+
+## 2026-12-02 - Place and brand podcast mentions get their own tab (feature)
+- type: feature
+- pr: #332
+- branch: claude/place-brand-stories-first
+- ids: none
+- scope: place-brand-podcast-tab
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #331. Place and brand Stories tabs no longer open with the podcast mention list; mentions move to a Podcast tab with a count (shown only when there are mentions). Curated partner sections untouched. Burton Podcast 767, Westbeach 64, Breckenridge 90. Merged by Claude.
