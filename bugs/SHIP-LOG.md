@@ -3667,3 +3667,15 @@ The homepage banner is the photo from the story "1986 World Championships Group 
 - tsc: clean
 
 Riders tagged in an event's stories now show in its Participants list: under Competitors on contests ("Tagged in a story"), a "Tagged in stories" group otherwise. Derived on read from story_riders_public, nothing written; an explicit claim wins. 1986 Worlds: Competitors 7 to 22. Noticed: Damian Sanders and Damien Sanders are both competitors there, likely a duplicate person to merge. Merged by Claude.
+
+## 2026-12-02 - Event pages lead with stories (feature)
+- type: feature
+- pr: #331
+- branch: claude/story-visibility-layout-a6fbf3
+- ids: none
+- scope: event-stories-first-jump-cards
+- migration: none
+- status: merged
+- tsc: clean
+
+Event edition pages now show stories directly under the header, with count cards (stories, riders, podcast mentions) that jump to each section; Participants and the podcast mention list moved below the stories. 1986 Worlds: 3 / 24 / 13. EntityMentions gained id + onCount props. Merged by Claude.
