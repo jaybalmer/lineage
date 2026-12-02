@@ -22,7 +22,7 @@ import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { SignInPrompt } from "@/components/ui/sign-in-prompt"
 import type { Story } from "@/types"
 
-type PlaceTab = "all" | "riders" | "events" | "stories"
+type PlaceTab = "all" | "riders" | "events" | "stories" | "podcast"
 
 // D1: every event subtype takes the one Event color (contests are an
 // event_type, not a separate entity). One amber dot, one amber left rail.
@@ -84,6 +84,8 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
   const [removingPhoto, setRemovingPhoto] = useState(false)
   const [photoError, setPhotoError] = useState<string | null>(null)
   const [placeStories, setPlaceStories] = useState<Story[]>([])
+  // Published podcast mentions, reported by EntityMentions for the tab count.
+  const [mentionCount, setMentionCount] = useState(0)
   const [addingStory, setAddingStory] = useState(false)
   // BUG-162: the "+ Add to my profile" CTA is shown signed out; gate it.
   const [signinPromptOpen, setSigninPromptOpen] = useState(false)
@@ -152,6 +154,7 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
     { key: "riders",  label: "Riders",  count: riderIds.length },
     { key: "events",  label: "Events",  count: placeEvents.length },
     { key: "stories", label: "Stories", count: placeStories.length },
+    ...(mentionCount > 0 ? [{ key: "podcast" as const, label: "Podcast", count: mentionCount }] : []),
   ]
 
   const sortedDecades = Object.keys(byDecade).sort((a, b) => parseInt(b) - parseInt(a))
@@ -663,10 +666,17 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
               </div>
             )}
 
+            {/* ── Podcast tab ── Always mounted (hidden when another tab is
+                active) so its one read also feeds the tab count; it renders
+                nothing when the entity was never talked about. Kept out of the
+                Stories tab so mentions no longer bury the stories. */}
+            <div hidden={tab !== "podcast"}>
+              <EntityMentions subjectType="place" subjectId={place.id} onCount={setMentionCount} />
+            </div>
+
             {/* ── Stories tab ── */}
             {tab === "stories" && (
               <div className="space-y-4">
-                <EntityMentions subjectType="place" subjectId={place.id} className="mb-6" />
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Stories</h2>
                   {isAuth && (
