@@ -649,6 +649,8 @@ function StoryCardView({
       <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/45">
         {c?.kind === "story" ? (
           <span>Story by {c.label}</span>
+        ) : c?.kind === "video" ? (
+          <span>Video</span>
         ) : c?.href ? (
           <Link href={c.href} className="text-white/70 hover:text-white">
             {c.label}
@@ -660,6 +662,11 @@ function StoryCardView({
         {c?.kind === "story" && c.href && (
           <Link href={c.href} className="text-white/70 hover:text-white">
             · Read the story
+          </Link>
+        )}
+        {c?.kind === "video" && c.href && (
+          <Link href={c.href} className="text-white/70 hover:text-white">
+            · {c.label}
           </Link>
         )}
         {watch && seconds != null && (

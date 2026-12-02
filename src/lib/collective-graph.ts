@@ -10,7 +10,10 @@ import { unstable_cache } from "next/cache"
 import { getServiceClient } from "@/lib/auth"
 import { DEFAULT_COMMUNITY_SLUG } from "@/lib/community"
 import { getArchiveIndex, getArchiveNodeStories, loadFnradSource, readArchiveIndex } from "@/lib/fnrad-archive"
-import { ID_CHUNK, buildGraphIndex, chunks, emptyGraphIndex, loadMemberStories, memberSource } from "@/lib/story-graph"
+import { ID_CHUNK, buildGraphIndex, chunks, emptyGraphIndex, loadMemberStories, loadVideos, memberSource, videoSource } from "@/lib/story-graph"
+import { eventSlug } from "@/lib/mock-data"
+import { creditRoleLabel } from "@/lib/videos"
+import type { EventCredit } from "@/types"
 import { GRAPH_SOURCES, GRAPH_TYPES, ROLL_CALL, STORY_GRAPH_TAG } from "@/lib/story-graph-shared"
 import type { GraphContainer, GraphIndex, GraphNodeStories, GraphNodeStory, GraphSelection, GraphSourceKey, GraphType } from "@/lib/story-graph-shared"
 
@@ -23,13 +26,13 @@ const sourceIndex = (key: GraphSourceKey) => GRAPH_SOURCES.findIndex((s) => s.ke
 
 const getAllIndex = unstable_cache(
   async (): Promise<GraphIndex> => {
-    const [fnrad, members] = await Promise.all([loadFnradSource(), loadMemberStories()])
-    const index = await buildGraphIndex([fnrad, memberSource(members)])
+    const [fnrad, members, videos] = await Promise.all([loadFnradSource(), loadMemberStories(), loadVideos()])
+    const index = await buildGraphIndex([fnrad, memberSource(members), videoSource(videos)])
     // Same guard as the archive: no episodes means a read went wrong.
     if (!index.totals.episodes || !index.nodes.length) throw new Error("empty collective index, not caching")
     return index
   },
-  ["story-graph-all-v1"],
+  ["story-graph-all-v2"],
   { revalidate: 3600, tags: [STORY_GRAPH_TAG] },
 )
 
@@ -40,9 +43,16 @@ const getMembersIndex = unstable_cache(
   { revalidate: 3600, tags: [STORY_GRAPH_TAG] },
 )
 
+const getVideosIndex = unstable_cache(
+  async (): Promise<GraphIndex> => buildGraphIndex([videoSource(await loadVideos())]),
+  ["story-graph-videos-v1"],
+  { revalidate: 3600, tags: [STORY_GRAPH_TAG] },
+)
+
 export function getStoryGraphIndex(selection: GraphSelection): Promise<GraphIndex> {
   if (selection === "fnrad") return getArchiveIndex()
-  return selection === "members" ? getMembersIndex() : getAllIndex()
+  if (selection === "members") return getMembersIndex()
+  return selection === "videos" ? getVideosIndex() : getAllIndex()
 }
 
 /** The index, plus whether the build failed, so a page can tell an empty source
@@ -58,11 +68,15 @@ export async function readStoryGraphIndex(selection: GraphSelection): Promise<{ 
 
 /** Archive nodes the Collective holds more stories for ("type:id" keys). A
  *  story belongs to one source, so "more than the archive" is exactly "named in
- *  a member story". Empty on failure: the archive page never depends on it. */
+ *  another source". Empty on failure: the archive page never depends on it. */
 export async function readCollectiveExtras(): Promise<string[]> {
-  const [archive, members] = await Promise.all([readArchiveIndex(), readStoryGraphIndex("members")])
+  const [archive, ...others] = await Promise.all([readArchiveIndex(), readStoryGraphIndex("members"), readStoryGraphIndex("videos")])
   const inArchive = new Set(archive.nodes.map((n) => `${n[0]}:${n[1]}`))
-  return members.index.nodes.filter((n) => n[5] > 0 && inArchive.has(`${n[0]}:${n[1]}`)).map((n) => `${n[0]}:${n[1]}`)
+  const extras = new Set<string>()
+  for (const { index } of others) {
+    for (const n of index.nodes) if (n[5] > 0 && inArchive.has(`${n[0]}:${n[1]}`)) extras.add(`${n[0]}:${n[1]}`)
+  }
+  return [...extras]
 }
 
 // ── one node's stories ──────────────────────────────────────────────────────
@@ -137,6 +151,31 @@ const memberNodeStories = unstable_cache(
   { revalidate: 3600, tags: [STORY_GRAPH_TAG] },
 )
 
+const videoNodeStories = unstable_cache(
+  async (type: GraphType, id: string): Promise<SourceStories> => {
+    const out: SourceStories = { told: [], containers: {} }
+    if (type !== "person" && type !== "event") return out
+    const src = sourceIndex("videos")
+    for (const v of await loadVideos()) {
+      const roles = type === "person" ? v.credits.get(id) : undefined
+      if (type === "event" ? v.id !== id : !roles) continue
+      out.containers[v.id] = {
+        kind: "video",
+        label: v.watchable ? "Watch" : "See the video",
+        href: `/${DEFAULT_COMMUNITY_SLUG}/events/${eventSlug({ name: v.name })}`,
+      }
+      const credit = roles?.map((r) => creditRoleLabel(r as EventCredit["role"])).join(", ")
+      const excerpt = [credit, v.company && `Produced by ${v.company}`].filter(Boolean).map((s) => `${s}.`).join(" ")
+      // The lines' rule again: a person's story holds the video, not its cast.
+      const others = type === "event" ? [...v.credits.keys()].map((p) => indexedKey(`person:${p}`)) : [indexedKey(`event:${v.id}`)]
+      out.told.push({ told: v.year ? `${v.year}` : "", story: [src, v.id, null, v.name, excerpt, v.year, v.year, others] })
+    }
+    return out
+  },
+  ["story-graph-video-node-v1"],
+  { revalidate: 3600, tags: [STORY_GRAPH_TAG] },
+)
+
 function indexedKey(key: string): string {
   const at = key.indexOf(":")
   return `${GRAPH_TYPES.indexOf(key.slice(0, at) as GraphType)}:${key.slice(at + 1)}`
@@ -153,8 +192,9 @@ function excerptOf(body: string): string {
 /** Every story about one node in the selection, most recently told first. */
 export async function getGraphNodeStories(selection: GraphSelection, type: GraphType, id: string): Promise<GraphNodeStories> {
   const parts = await Promise.all([
-    selection !== "members" ? podcastNodeStories(type, id) : null,
-    selection !== "fnrad" ? memberNodeStories(type, id) : null,
+    selection === "all" || selection === "fnrad" ? podcastNodeStories(type, id) : null,
+    selection === "all" || selection === "members" ? memberNodeStories(type, id) : null,
+    selection === "all" || selection === "videos" ? videoNodeStories(type, id) : null,
   ])
   const told = parts.flatMap((p) => p?.told ?? [])
   told.sort((a, b) => b.told.localeCompare(a.told) || (a.story[2] ?? 0) - (b.story[2] ?? 0))

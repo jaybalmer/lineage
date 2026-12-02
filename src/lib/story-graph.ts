@@ -1,13 +1,13 @@
 // The story graph build (linestry-ops briefs/collective-constellation-brief-v1.md,
-// T1 to T3). Server only.
+// T1 to T3, videos from Phase 3). Server only.
 //
 // Each source adapter reads its own tables and returns the same flat shape: one
 // ref per (subject, container, story). buildGraphIndex() turns any set of
 // sources into one index. Nothing here caches; fnrad-archive.ts and
 // collective-graph.ts own the caches.
 //
-// Public data only: published mentions on live episodes, and public member
-// stories. podcast_staging_* and private stories are never read here.
+// Public data only: published mentions on live episodes, public member stories,
+// and video credits. podcast_staging_* and private stories are never read here.
 
 import { getServiceClient } from "@/lib/auth"
 import { episodeDisplayLabel } from "@/lib/fnrad"
@@ -19,6 +19,18 @@ import type { GraphEdge, GraphEpisode, GraphIndex, GraphNode, GraphType } from "
 
 export const PAGE = 1000 // PostgREST row cap per request
 export const ID_CHUNK = 150 // keeps .in() URLs well under the gateway limit
+
+/** Every row of a paged read. PostgREST stops at PAGE rows per request. */
+async function readPages<T>(label: string, page: (from: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from)
+    if (error) throw new Error(`${label}: ${error.message}`)
+    const rows = (data ?? []) as T[]
+    out.push(...rows)
+    if (rows.length < PAGE) return out
+  }
+}
 
 export function chunks<T>(xs: T[], n: number): T[][] {
   const out: T[][] = []
@@ -115,6 +127,9 @@ export type GraphSourceData = {
   hostNames: readonly string[]
   /** Live episodes, for podcast sources. Story counts are filled by the build. */
   episodes: GraphEpisode[]
+  /** Story to hub subject. A story with a hub draws lines to the hub only, never
+   *  between its other subjects, so the roll-call rule does not apply to it. */
+  hubs?: Map<string, string>
 }
 
 /** A podcast: every published mention on the show's live episodes. A story is
@@ -186,6 +201,76 @@ export async function loadPodcastSource({ showSlug, hostNames }: { showSlug: str
   }
 }
 
+/** A video and the people credited on it. */
+export type VideoStory = {
+  id: string
+  name: string
+  year: number | null
+  company: string | null
+  watchable: boolean
+  /** Person id to credited roles, in credit order. Never empty. */
+  credits: Map<string, string[]>
+}
+
+/** Every video with a credit linked to a person. A video nobody is linked to
+ *  connects nothing, so it is left out. */
+export async function loadVideos(): Promise<VideoStory[]> {
+  const db = getServiceClient()
+  type EventRow = { id: string; name: string; year: number | null; start_date: string | null; production_company: string | null; youtube_url: string | null; website_url: string | null }
+  type CreditRow = { event_id: string; role: string; person_id: string }
+  const [events, credits] = await Promise.all([
+    readPages<EventRow>("videos", (from) =>
+      db
+        .from("events")
+        .select("id, name, year, start_date, production_company, youtube_url, website_url")
+        .eq("event_type", "video")
+        .order("id")
+        .range(from, from + PAGE - 1),
+    ),
+    readPages<CreditRow>("credits", (from) =>
+      db.from("event_credits").select("event_id, role, person_id").not("person_id", "is", null).order("position").order("id").range(from, from + PAGE - 1),
+    ),
+  ])
+  const byEvent = new Map<string, Map<string, string[]>>()
+  for (const c of credits) {
+    const people = byEvent.get(c.event_id) ?? new Map<string, string[]>()
+    const roles = people.get(c.person_id) ?? []
+    if (!roles.includes(c.role)) roles.push(c.role)
+    people.set(c.person_id, roles)
+    byEvent.set(c.event_id, people)
+  }
+  return events.flatMap((e) => {
+    const people = byEvent.get(e.id)
+    if (!people) return []
+    return [
+      {
+        id: e.id,
+        name: e.name,
+        year: e.year ?? (e.start_date ? Number(e.start_date.slice(0, 4)) || null : null),
+        company: e.production_company,
+        watchable: !!(e.youtube_url || e.website_url),
+        credits: people,
+      },
+    ]
+  })
+}
+
+/** A video is one story: itself plus the people credited on it. Lines run from
+ *  each person to the video, never person to person. */
+export function videoSource(videos: VideoStory[]): GraphSourceData {
+  const hubs = new Map<string, string>()
+  const refs = videos.flatMap((v) => {
+    const story = `v:${v.id}`
+    const hub = `event:${v.id}`
+    hubs.set(story, hub)
+    return [
+      { subject: hub, type: "event" as const, id: v.id, container: v.id, story },
+      ...[...v.credits.keys()].map((id) => ({ subject: `person:${id}`, type: "person" as const, id, container: v.id, story })),
+    ]
+  })
+  return { refs, hubs, hostNames: [], episodes: [] }
+}
+
 /** One public member story and the subjects it connects. */
 export type MemberStory = {
   id: string
@@ -203,17 +288,6 @@ export type MemberStory = {
  *  applied (D4). */
 export async function loadMemberStories(): Promise<MemberStory[]> {
   const db = getServiceClient()
-  const pages = async <T>(label: string, page: (from: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> => {
-    const out: T[] = []
-    for (let from = 0; ; from += PAGE) {
-      const { data, error } = await page(from)
-      if (error) throw new Error(`${label}: ${error.message}`)
-      const rows = (data ?? []) as T[]
-      out.push(...rows)
-      if (rows.length < PAGE) return out
-    }
-  }
-
   type StoryRow = {
     id: string
     author_id: string
@@ -225,7 +299,7 @@ export async function loadMemberStories(): Promise<MemberStory[]> {
     linked_org_id: string | null
   }
   const [rows, archived] = await Promise.all([
-    pages<StoryRow>("stories", (from) =>
+    readPages<StoryRow>("stories", (from) =>
       db
         .from("stories")
         .select("id, author_id, story_date, created_at, on_timeline, linked_place_id, linked_event_id, linked_org_id")
@@ -233,7 +307,7 @@ export async function loadMemberStories(): Promise<MemberStory[]> {
         .order("id")
         .range(from, from + PAGE - 1),
     ),
-    pages<{ id: string }>("archived authors", (from) =>
+    readPages<{ id: string }>("archived authors", (from) =>
       db.from("profiles").select("id").eq("is_archived", true).order("id").range(from, from + PAGE - 1),
     ),
   ])
@@ -262,7 +336,7 @@ export async function loadMemberStories(): Promise<MemberStory[]> {
     junctions.map(async ([table, col, type]) => {
       await Promise.all(
         chunks(stories.map((s) => s.id), ID_CHUNK).map(async (ids) => {
-          const found = await pages<Record<string, string>>(table, (from) =>
+          const found = await readPages<Record<string, string>>(table, (from) =>
             db.from(table).select(`story_id, ${col}`).in("story_id", ids).order("story_id").order(col).range(from, from + PAGE - 1),
           )
           for (const r of found) add(r.story_id, type, r[col])
@@ -358,7 +432,20 @@ export async function buildGraphIndex(sources: GraphSourceData[]): Promise<Graph
 
   // Edges: subjects named in the same story, weight = shared stories.
   const weights = new Map<string, number>()
-  for (const subjects of storySubjects.values()) {
+  const hubs = new Map(sources.flatMap((s) => [...(s.hubs ?? [])]))
+  for (const [story, subjects] of storySubjects) {
+    const hubKey = hubs.get(story)
+    if (hubKey) {
+      const h = indexOf.get(hubKey)
+      if (h == null) continue
+      for (const k of subjects) {
+        const i = indexOf.get(k)
+        if (i == null || i === h) continue
+        const pair = i < h ? `${i},${h}` : `${h},${i}`
+        weights.set(pair, (weights.get(pair) ?? 0) + 1)
+      }
+      continue
+    }
     if (subjects.size < 2 || subjects.size > ROLL_CALL) continue
     const idx = [...subjects].map((k) => indexOf.get(k)).filter((i): i is number => i != null).sort((a, b) => a - b)
     for (let i = 0; i < idx.length; i++) {
