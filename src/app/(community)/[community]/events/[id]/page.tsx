@@ -33,7 +33,33 @@ function parseResult(result?: string): number {
   return isNaN(n) ? 9999 : n
 }
 
-function AttendeeList({ eventId }: { eventId: string }) {
+/** Riders tagged in this event's stories, in first-seen order. rider_ids come
+ *  from story_riders_public, so a declined or consent-gated tag never shows. */
+function storyTaggedRiderIds(stories: Story[]): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const s of stories) {
+    for (const rid of s.rider_ids ?? []) {
+      if (seen.has(rid)) continue
+      seen.add(rid)
+      out.push(rid)
+    }
+  }
+  return out
+}
+
+function AttendeeList({
+  eventId,
+  storyRiderIds = [],
+  eventType,
+}: {
+  eventId: string
+  /** Riders tagged in stories linked to this event. Anyone without an explicit
+   *  claim at the event is listed as inferred: under Competitors for a contest,
+   *  otherwise in a "Tagged in stories" group. Derived on read, never written. */
+  storyRiderIds?: string[]
+  eventType?: string
+}) {
   const { catalog, sessionClaims, dbClaims, membership, removeClaim } = useLineageStore()
   const isEditor = membership.is_editor
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
@@ -60,7 +86,22 @@ function AttendeeList({ eventId }: { eventId: string }) {
   const attendees = claims.filter((c) => c.predicate === "spectated_at")
   const organizers = claims.filter((c) => c.predicate === "organized_at")
 
-  if (claims.length === 0) {
+  // Story-tagged riders who have no explicit role here. An explicit claim wins,
+  // so an attendee tagged in a group shot stays an attendee.
+  const claimedSubjects = new Set(claims.map((c) => c.subject_id))
+  const inferred: Claim[] = storyRiderIds
+    .filter((rid) => !claimedSubjects.has(rid) && catalog.people.some((p) => p.id === rid))
+    .map((rid) => ({
+      id: `story-tag:${rid}`,
+      subject_id: rid,
+      predicate: "competed_at",
+      object_id: eventId,
+    }) as Claim)
+  const inferCompetitors = eventType === "contest"
+  const allCompetitors = inferCompetitors ? [...competitors, ...inferred] : competitors
+  const taggedOnly = inferCompetitors ? [] : inferred
+
+  if (claims.length === 0 && inferred.length === 0) {
     return <div className="text-xs text-muted italic py-2">No participants documented</div>
   }
 
@@ -71,9 +112,10 @@ function AttendeeList({ eventId }: { eventId: string }) {
     setDeleting(false)
   }
 
-  const RiderChip = ({ claim }: { claim: typeof claims[0] }) => {
+  const RiderChip = ({ claim }: { claim: Claim }) => {
     const person = catalog.people.find((p) => p.id === claim.subject_id)
     if (!person) return null
+    const isInferred = claim.id.startsWith("story-tag:")
     const isConfirming = confirmDeleteId === claim.id
     return (
       <div className="relative">
@@ -90,6 +132,9 @@ function AttendeeList({ eventId }: { eventId: string }) {
             <div className="text-xs font-medium text-foreground group-hover:text-blue-400 transition-colors leading-tight">
               {person.display_name}
             </div>
+            {isInferred && (
+              <div className="text-[10px] text-muted leading-tight mt-0.5">Tagged in a story</div>
+            )}
             {(claim.division || claim.result) && (
               <div className="text-[10px] text-muted leading-tight mt-0.5 flex items-center gap-1">
                 {claim.result && (
@@ -100,7 +145,7 @@ function AttendeeList({ eventId }: { eventId: string }) {
               </div>
             )}
           </div>
-          {isEditor && !isConfirming && (
+          {isEditor && !isConfirming && !isInferred && (
             <button
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); setConfirmDeleteId(claim.id) }}
               className="opacity-0 group-hover:opacity-100 shrink-0 w-5 h-5 flex items-center justify-center rounded-full text-muted hover:text-red-400 hover:bg-red-500/10 transition-all text-xs"
@@ -134,14 +179,14 @@ function AttendeeList({ eventId }: { eventId: string }) {
 
   return (
     <div className="space-y-5">
-      {competitors.length > 0 && (
+      {allCompetitors.length > 0 && (
         <div>
           <div className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2 flex items-center gap-1.5">
             <span className="text-amber-400">🏆</span> Competitors
-            <span className="text-muted font-normal">({competitors.length})</span>
+            <span className="text-muted font-normal">({allCompetitors.length})</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-            {competitors.map((c) => <RiderChip key={c.id} claim={c} />)}
+            {allCompetitors.map((c) => <RiderChip key={c.id} claim={c} />)}
           </div>
         </div>
       )}
@@ -164,6 +209,17 @@ function AttendeeList({ eventId }: { eventId: string }) {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
             {organizers.map((c) => <RiderChip key={c.id} claim={c} />)}
+          </div>
+        </div>
+      )}
+      {taggedOnly.length > 0 && (
+        <div>
+          <div className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2 flex items-center gap-1.5">
+            <span>📸</span> Tagged in stories
+            <span className="text-muted font-normal">({taggedOnly.length})</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {taggedOnly.map((c) => <RiderChip key={c.id} claim={c} />)}
           </div>
         </div>
       )}
@@ -839,9 +895,13 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
         )
       : []
     const place = instance.place_id ? catalog.places.find((p) => p.id === instance.place_id) : null
-    const totalAttendees = catalog.claims.filter(
-      (c) => c.object_id === instance.id && EVENT_PREDICATES.includes(c.predicate as typeof EVENT_PREDICATES[number])
-    ).length
+    const storyRiderIds = storyTaggedRiderIds(eventStories)
+    const totalAttendees = new Set([
+      ...catalog.claims
+        .filter((c) => c.object_id === instance.id && EVENT_PREDICATES.includes(c.predicate as typeof EVENT_PREDICATES[number]))
+        .map((c) => c.subject_id),
+      ...storyRiderIds.filter((rid) => catalog.people.some((p) => p.id === rid)),
+    ]).size
 
     return (
       <div className="min-h-screen bg-background text-foreground">
@@ -980,7 +1040,7 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
               />
             )}
             <div className="bg-background border border-border-default rounded-xl p-4">
-              <AttendeeList eventId={instance.id} />
+              <AttendeeList eventId={instance.id} storyRiderIds={storyRiderIds} eventType={instance.event_type} />
             </div>
           </section>
 
