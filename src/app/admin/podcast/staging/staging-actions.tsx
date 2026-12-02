@@ -240,11 +240,13 @@ export function CastChipControl({ chip, current }: { chip: CastChip; current?: b
   const kind = kindForObjectType(chip.subject_type)
   const tone = kind ? ENTITY_CHIP_CLASS[kind] : "bg-surface-2 border-border-default text-foreground"
   const rejected = chip.decision === "rejected"
-  const title = chip.inferred
+  const caption = chip.inferred
     ? `Name inferred. Captions read: ${chip.heard_as ?? "(nothing recorded)"}`
     : chip.heard_as
       ? `Captions read: ${chip.heard_as}`
-      : undefined
+      : null
+  const nodeState = chip.node_decision === "approved" ? null : NODE_STATE_HINT[chip.node_decision]
+  const title = [caption, nodeState].filter(Boolean).join(". ") || undefined
   const url = `${API}/mentions/${chip.mention_id}`
 
   return (
@@ -261,6 +263,12 @@ export function CastChipControl({ chip, current }: { chip: CastChip; current?: b
             current && "ring-2 ring-offset-1 ring-[var(--accent)]",
           )}
         >
+          {nodeState && (
+            <span
+              aria-label={nodeState}
+              className={cn("inline-block w-1.5 h-1.5 rounded-full shrink-0", NODE_STATE_DOT[chip.node_decision])}
+            />
+          )}
           {chip.name}
           {chip.inferred && <span aria-label="name inferred">?</span>}
         </Link>
@@ -294,6 +302,83 @@ export function CastChipControl({ chip, current }: { chip: CastChip; current?: b
           <ErrorLine error={error} />
         </span>
       )}
+    </span>
+  )
+}
+
+// ── node state on a chip ────────────────────────────────────────────────────
+
+const NODE_STATE_HINT: Record<NodeDecision, string> = {
+  pending: "Node not approved yet, so this mention will not publish",
+  approved: "",
+  hold: "Node on hold, so this mention will not publish",
+  rejected: "Node rejected, so this mention will not publish",
+}
+
+const NODE_STATE_DOT: Record<NodeDecision, string> = {
+  pending: "bg-amber-500",
+  approved: "",
+  hold: "bg-orange-600",
+  rejected: "bg-red-600",
+}
+
+// ── nodes in one episode ────────────────────────────────────────────────────
+
+/** Approve / hold / reset one node from the episode page. Same route as the node page. */
+export function EpisodeNodeActions({ id, decision, blocker }: { id: string; decision: NodeDecision; blocker: string | null }) {
+  const { run, busy, error } = useAction()
+  const url = `${API}/nodes/${id}`
+  const act = (action: string) => run(url, "PATCH", { action })
+  return (
+    <span className="inline-flex flex-col items-end">
+      <span className="inline-flex flex-wrap justify-end gap-1">
+        {decision !== "approved" && (
+          <button type="button" disabled={busy || !!blocker} onClick={() => act("approve")} className={btnPrimary} title={blocker ?? undefined}>
+            Approve
+          </button>
+        )}
+        {decision === "pending" && (
+          <button type="button" disabled={busy} onClick={() => act("hold")} className={btnNeutral}>Hold</button>
+        )}
+        {decision !== "pending" && (
+          <button type="button" disabled={busy} onClick={() => act("reset")} className={btnNeutral} title="Back to pending, and re-check against the catalog">
+            Reset
+          </button>
+        )}
+      </span>
+      <ErrorLine error={error} />
+    </span>
+  )
+}
+
+/**
+ * Approve this episode's exact catalog matches in one go: pending, matched to
+ * one catalog row, nothing blocking. Inferred names stay for a look (D7), the
+ * same rule as the archive-wide button.
+ */
+export function EpisodeApproveMatches({ ids }: { ids: string[] }) {
+  const router = useRouter()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!ids.length) return null
+  const go = async () => {
+    setBusy(true)
+    setError(null)
+    let failed = 0
+    for (const id of ids) {
+      const res = await fetch(`${API}/nodes/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approve" }) }).catch(() => null)
+      if (!res?.ok) failed++
+    }
+    setBusy(false)
+    if (failed) setError(`${failed} of ${ids.length} could not be approved; refresh and check them one by one.`)
+    router.refresh()
+  }
+  return (
+    <span className="inline-flex flex-col">
+      <button type="button" disabled={busy} onClick={go} className={btnPrimary}>
+        {busy ? "Approving..." : `Approve ${ids.length} exact ${ids.length === 1 ? "match" : "matches"}`}
+      </button>
+      <ErrorLine error={error} />
     </span>
   )
 }

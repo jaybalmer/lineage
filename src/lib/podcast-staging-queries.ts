@@ -16,10 +16,11 @@ import type {
   NodeDecision,
   NodeFlag,
   NodeResolution,
+  StagingGhost,
   StagingSubjectType,
   StoryDecision,
 } from "@/lib/podcast-staging"
-import { STAGING_SUBJECT_TYPES } from "@/lib/podcast-staging"
+import { STAGING_SUBJECT_TYPES, approveBlocker } from "@/lib/podcast-staging"
 
 export const PAGE_SIZE = 50
 
@@ -89,6 +90,33 @@ export type CastChip = {
   inferred: boolean
   /** "rejected" drops this subject from an otherwise approved story (T9). */
   decision: "inherit" | "rejected"
+  /** The node's own decision: only an approved node's mentions publish. */
+  node_decision: NodeDecision
+  published: boolean
+}
+
+/** One node as it appears in one episode: the "Nodes in this episode" panel. */
+export type EpisodeNode = {
+  id: string
+  name: string
+  subject_type: StagingSubjectType
+  resolution: NodeResolution
+  decision: NodeDecision
+  subject_id: string | null
+  /** The catalog row a match points at, as a readable label. */
+  catalog_label: string | null
+  flags: NodeFlag[]
+  /** Why approve is refused, or null when it can be approved as is. */
+  blocker: string | null
+  heard_as: string[]
+  inferred: boolean
+  /** Stories in this episode that name it and are not trimmed. */
+  kept_story_count: number
+  /** Approved stories here whose mention would publish once the node is approved. */
+  waiting_count: number
+  /** Mentions here that will publish on the next publish run. */
+  ready_count: number
+  published_count: number
 }
 
 export type StoryEpisode = {
@@ -397,7 +425,7 @@ export async function listEpisodes(
   return { rows: (data ?? []) as EpisodeListRow[], total: count ?? 0, page, pageSize: PAGE_SIZE }
 }
 
-export async function getEpisode(db: SupabaseClient, id: string): Promise<(EpisodeListRow & { notes: string | null; published_mentions: number; stories: StoryCardData[] }) | null> {
+export async function getEpisode(db: SupabaseClient, id: string): Promise<(EpisodeListRow & { notes: string | null; published_mentions: number; stories: StoryCardData[]; nodes: EpisodeNode[] }) | null> {
   const { data: ep, error } = await db
     .from("podcast_staging_episode_stats")
     .select("id, archive_label, guest, episode_name, proposed_episode_number, air_date, video_id, status, episode_event_id, series_note, wave, story_count, trimmed_count, mention_count, inferred_count, pending_count, approved_count, held_count, ready_count, published_story_count")
@@ -426,7 +454,97 @@ export async function getEpisode(db: SupabaseClient, id: string): Promise<(Episo
       .not("published_mention_id", "is", null)
     published += count ?? 0
   }
-  return { ...(ep as EpisodeListRow), notes: (extra as { notes: string | null } | null)?.notes ?? null, published_mentions: published, stories }
+  const nodes = await episodeNodes(db, stories)
+  return { ...(ep as EpisodeListRow), notes: (extra as { notes: string | null } | null)?.notes ?? null, published_mentions: published, stories, nodes }
+}
+
+/**
+ * Every node this episode's stories name, once each, with what is holding its
+ * mentions back. Ordered so the nodes that need a decision come first: those
+ * with approved stories waiting on them, then the rest of the undecided, then
+ * the approved, held and rejected.
+ */
+async function episodeNodes(db: SupabaseClient, stories: StoryCardData[]): Promise<EpisodeNode[]> {
+  type Acc = { kept: number; waiting: number; ready: number; published: number; inferred: boolean; heard: Set<string> }
+  const acc = new Map<string, Acc>()
+  for (const s of stories) {
+    for (const c of s.cast) {
+      const a = acc.get(c.node_id) ?? { kept: 0, waiting: 0, ready: 0, published: 0, inferred: false, heard: new Set<string>() }
+      if (s.decision !== "trimmed") a.kept++
+      if (c.heard_as) a.heard.add(c.heard_as)
+      if (c.inferred) a.inferred = true
+      if (c.published) a.published++
+      else if (s.decision === "approved" && c.decision !== "rejected") {
+        if (c.node_decision === "approved") a.ready++
+        else if (c.node_decision === "pending") a.waiting++
+      }
+      acc.set(c.node_id, a)
+    }
+  }
+  const ids = [...acc.keys()]
+  if (!ids.length) return []
+  const rows: { id: string; name: string; subject_type: StagingSubjectType; resolution: NodeResolution; decision: NodeDecision; subject_id: string | null; flags: NodeFlag[] | null; ghost: Record<string, unknown> | null }[] = []
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await db
+      .from("podcast_staging_nodes")
+      .select("id, name, subject_type, resolution, decision, subject_id, flags, ghost")
+      .in("id", ids.slice(i, i + 150))
+    if (error) throw new Error(`episode nodes: ${error.message}`)
+    rows.push(...((data ?? []) as typeof rows))
+  }
+  const labels = await catalogLabels(db, rows.filter((r) => r.subject_id).map((r) => ({ type: r.subject_type, id: r.subject_id! })))
+  const rank = (n: EpisodeNode) =>
+    n.decision === "pending" ? (n.waiting_count > 0 ? 0 : n.kept_story_count > 0 ? 1 : 3) : n.decision === "approved" ? 2 : 4
+  const out = rows.map((r): EpisodeNode => {
+    const a = acc.get(r.id)!
+    return {
+      id: r.id,
+      name: r.name,
+      subject_type: r.subject_type,
+      resolution: r.resolution,
+      decision: r.decision,
+      subject_id: r.subject_id,
+      catalog_label: r.subject_id ? labels.get(`${r.subject_type}|${r.subject_id}`) ?? null : null,
+      flags: r.flags ?? [],
+      blocker: approveBlocker({ subject_type: r.subject_type, resolution: r.resolution, subject_id: r.subject_id, ghost: (r.ghost ?? {}) as StagingGhost }),
+      heard_as: [...a.heard].filter((h) => h !== r.name),
+      inferred: a.inferred,
+      kept_story_count: a.kept,
+      waiting_count: a.waiting,
+      ready_count: a.ready,
+      published_count: a.published,
+    }
+  })
+  return out.sort(
+    (x, y) =>
+      rank(x) - rank(y) ||
+      y.waiting_count - x.waiting_count ||
+      STAGING_SUBJECT_TYPES.indexOf(x.subject_type) - STAGING_SUBJECT_TYPES.indexOf(y.subject_type) ||
+      x.name.localeCompare(y.name),
+  )
+}
+
+/** Readable catalog labels for matched nodes, keyed "type|id". */
+async function catalogLabels(db: SupabaseClient, items: { type: StagingSubjectType; id: string }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const idsOf = (t: StagingSubjectType) => [...new Set(items.filter((i) => i.type === t).map((i) => i.id))]
+  const people = idsOf("person")
+  const uuids = people.filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+  const [pe, pr, pl, or, ev, bo] = await Promise.all([
+    people.length ? db.from("people").select("id, display_name").in("id", people) : null,
+    uuids.length ? db.from("profiles").select("id, display_name").in("id", uuids) : null,
+    idsOf("place").length ? db.from("places").select("id, name").in("id", idsOf("place")) : null,
+    idsOf("org").length ? db.from("orgs").select("id, name").in("id", idsOf("org")) : null,
+    idsOf("event").length ? db.from("events").select("id, name, year").in("id", idsOf("event")) : null,
+    idsOf("board").length ? db.from("boards").select("id, brand, model, model_year").in("id", idsOf("board")) : null,
+  ])
+  for (const r of (pe?.data ?? []) as { id: string; display_name: string }[]) out.set(`person|${r.id}`, r.display_name)
+  for (const r of (pr?.data ?? []) as { id: string; display_name: string | null }[]) if (r.display_name) out.set(`person|${r.id}`, `${r.display_name} (member)`)
+  for (const r of (pl?.data ?? []) as { id: string; name: string }[]) out.set(`place|${r.id}`, r.name)
+  for (const r of (or?.data ?? []) as { id: string; name: string }[]) out.set(`org|${r.id}`, r.name)
+  for (const r of (ev?.data ?? []) as { id: string; name: string; year: number | null }[]) out.set(`event|${r.id}`, r.year && !r.name.includes(String(r.year)) ? `${r.name} (${r.year})` : r.name)
+  for (const r of (bo?.data ?? []) as { id: string; brand: string; model: string; model_year: number | null }[]) out.set(`board|${r.id}`, `${r.brand} ${r.model}${r.model_year ? ` ${r.model_year}` : ""}`)
+  return out
 }
 
 // ── stories ─────────────────────────────────────────────────────────────────
@@ -467,7 +585,7 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
       .select(
         "id, timestamp_seconds, title, excerpt, decision, activity, skip_reason, revision_pending, " +
           "episode:podcast_staging_episodes(id, archive_label, guest, episode_name, video_id, air_date), " +
-          "mentions:podcast_staging_mentions(id, heard_as, inferred, decision, node:podcast_staging_nodes(id, name, subject_type, resolution))",
+          "mentions:podcast_staging_mentions(id, heard_as, inferred, decision, published_mention_id, node:podcast_staging_nodes(id, name, subject_type, resolution, decision))",
       )
       .in("id", chunk)
     if (error) throw new Error(`stories: ${error.message}`)
@@ -481,7 +599,7 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
       skip_reason: string | null
       revision_pending: StoryCardData["revision_pending"]
       episode: StoryEpisode | null
-      mentions: { id: string; heard_as: string | null; inferred: boolean; decision: "inherit" | "rejected"; node: { id: string; name: string; subject_type: StagingSubjectType; resolution: NodeResolution } | null }[]
+      mentions: { id: string; heard_as: string | null; inferred: boolean; decision: "inherit" | "rejected"; published_mention_id: string | null; node: { id: string; name: string; subject_type: StagingSubjectType; resolution: NodeResolution; decision: NodeDecision } | null }[]
     }[]) {
       out.push({
         id: s.id,
@@ -504,6 +622,8 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
             heard_as: m.heard_as,
             inferred: m.inferred,
             decision: m.decision,
+            node_decision: m.node!.decision,
+            published: !!m.published_mention_id,
           }))
           .sort((a, b) => STAGING_SUBJECT_TYPES.indexOf(a.subject_type) - STAGING_SUBJECT_TYPES.indexOf(b.subject_type) || a.name.localeCompare(b.name)),
       })

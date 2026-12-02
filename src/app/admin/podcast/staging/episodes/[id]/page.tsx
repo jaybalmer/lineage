@@ -2,11 +2,13 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { getServiceClient, requireModeratorPage } from "@/lib/auth"
 import { getEpisode } from "@/lib/podcast-staging-queries"
-import { BASE, Empty, StagingShell, StoryCard } from "../../staging-ui"
+import { BASE, Empty, EpisodeNodesPanel, StagingShell, StoryCard } from "../../staging-ui"
 import { EpisodeBulkApprove, PublishPanel } from "../../staging-actions"
 
 // One staged episode: its stories in order, each with decision controls, plus
-// the bulk approve (pending stories only; trimmed and sensitive never swept up).
+// the bulk approve (pending stories only; trimmed and sensitive never swept up),
+// and the nodes the episode names with their decisions (a mention publishes only
+// when its story and its node are both approved).
 
 export const dynamic = "force-dynamic"
 
@@ -55,6 +57,7 @@ export default async function StagingEpisodePage({ params }: { params: Promise<{
       <div className="mb-6">
         <PublishPanel episodeId={ep.id} episodeEventId={ep.episode_event_id} publishedMentions={ep.published_mentions} />
       </div>
+      <EpisodeNodesPanel nodes={ep.nodes} />
       {ep.stories.length === 0 ? (
         <Empty>No stories staged for this episode.</Empty>
       ) : (
