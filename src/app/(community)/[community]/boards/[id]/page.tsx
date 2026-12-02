@@ -726,44 +726,40 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
         <div className="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-6">
           <div className="space-y-8">
 
-            {/* Riders list */}
-            <div>
-              <h2 className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">
-                Riders who owned this board
-              </h2>
-              {riderIds.length === 0 ? (
-                <div className="text-sm text-muted py-8 text-center border border-dashed border-border-default rounded-xl">
-                  No riders documented yet.
+            {/* Stories lead the page; the owner roster and podcast mentions sit
+                below them so a long mention list never buries a story. */}
+            {/* ── Rich Stories ──────────────────────────────────────────────── */}
+            {(richStories.length > 0 || isAuth) && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Stories</h2>
+                  {isAuth && (
+                    <button onClick={() => setAddingRichStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors">
+                      ✍ Add a story
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  {riderIds.map((rid) => {
-                    const person = catalog.people.find((p) => p.id === rid)
-                    if (!person) return null
-                    const claim = ownedClaims.find((c) => c.subject_id === rid)
-                    return (
-                      <CommunityLink key={rid} href={personLink(rid)}>
-                        <div className="flex items-center gap-3 px-4 py-3 bg-surface border border-border-default rounded-xl hover:border-border-default transition-all group">
-                          <div className="w-9 h-9 rounded-full bg-[#1C1917] flex items-center justify-center text-sm font-bold text-foreground shrink-0">
-                            {initials(person.display_name)}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium text-foreground group-hover:text-blue-300 transition-colors">
-                              {person.display_name}
-                            </div>
-                            {person.birth_year && <div className="text-xs text-muted">b. {person.birth_year}</div>}
-                          </div>
-                          {claim && <div className="text-xs text-muted shrink-0">{formatDateRange(claim.start_date, claim.end_date)}</div>}
-                          {claim?.confidence === "documented" && (
-                            <div className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800/40 shrink-0">doc</div>
-                          )}
-                        </div>
-                      </CommunityLink>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+                {richStories.length === 0 ? (
+                  <div className="py-6 text-center border border-dashed border-border-default rounded-xl">
+                    <div className="text-xs text-muted">No stories yet.</div>
+                    <button onClick={() => setAddingRichStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors mt-1">
+                      Be the first to share one →
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {richStories.map((s) => (
+                      <RichStoryCard
+                        key={s.id}
+                        story={s}
+                        isOwn={s.author_id === activePersonId}
+                        onDelete={(sid) => setRichStories((prev) => prev.filter((x) => x.id !== sid))}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* ── Rider Stories ─────────────────────────────────────────────── */}
             <div>
@@ -839,40 +835,46 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
               )}
             </div>
 
-            <EntityMentions subjectType="board" subjectId={board.id} className="mb-8" />
-
-            {/* ── Rich Stories ──────────────────────────────────────────────── */}
-            {(richStories.length > 0 || isAuth) && (
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Stories</h2>
-                  {isAuth && (
-                    <button onClick={() => setAddingRichStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors">
-                      ✍ Add a story
-                    </button>
-                  )}
+            {/* Riders list */}
+            <div>
+              <h2 className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">
+                Riders who owned this board
+              </h2>
+              {riderIds.length === 0 ? (
+                <div className="text-sm text-muted py-8 text-center border border-dashed border-border-default rounded-xl">
+                  No riders documented yet.
                 </div>
-                {richStories.length === 0 ? (
-                  <div className="py-6 text-center border border-dashed border-border-default rounded-xl">
-                    <div className="text-xs text-muted">No stories yet.</div>
-                    <button onClick={() => setAddingRichStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors mt-1">
-                      Be the first to share one →
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {richStories.map((s) => (
-                      <RichStoryCard
-                        key={s.id}
-                        story={s}
-                        isOwn={s.author_id === activePersonId}
-                        onDelete={(sid) => setRichStories((prev) => prev.filter((x) => x.id !== sid))}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+              ) : (
+                <div className="space-y-2">
+                  {riderIds.map((rid) => {
+                    const person = catalog.people.find((p) => p.id === rid)
+                    if (!person) return null
+                    const claim = ownedClaims.find((c) => c.subject_id === rid)
+                    return (
+                      <CommunityLink key={rid} href={personLink(rid)}>
+                        <div className="flex items-center gap-3 px-4 py-3 bg-surface border border-border-default rounded-xl hover:border-border-default transition-all group">
+                          <div className="w-9 h-9 rounded-full bg-[#1C1917] flex items-center justify-center text-sm font-bold text-foreground shrink-0">
+                            {initials(person.display_name)}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-medium text-foreground group-hover:text-blue-300 transition-colors">
+                              {person.display_name}
+                            </div>
+                            {person.birth_year && <div className="text-xs text-muted">b. {person.birth_year}</div>}
+                          </div>
+                          {claim && <div className="text-xs text-muted shrink-0">{formatDateRange(claim.start_date, claim.end_date)}</div>}
+                          {claim?.confidence === "documented" && (
+                            <div className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800/40 shrink-0">doc</div>
+                          )}
+                        </div>
+                      </CommunityLink>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            <EntityMentions subjectType="board" subjectId={board.id} />
 
             {/* ── Links ─────────────────────────────────────────────────────── */}
             <div>
