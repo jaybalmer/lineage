@@ -20,7 +20,7 @@ export const ROLL_CALL = 12
 export const EDGES_PER_NODE = 12
 
 /** [type index, subject id, name, href, container count, story count, is host].
- *  A container is an episode or a member story. */
+ *  A container is an episode, a member story or a video. */
 export type GraphNode = [number, string, string, string | null, number, number, boolean]
 /** [node index a, node index b, shared story count], a < b */
 export type GraphEdge = [number, number, number]
@@ -42,7 +42,8 @@ export type GraphIndex = {
 export const GRAPH_SOURCES = [
   { key: "fnrad", kind: "podcast", label: "FNRad" },
   { key: "members", kind: "member", label: "Member stories" },
-] as const satisfies readonly { key: string; kind: "podcast" | "member"; label: string }[]
+  { key: "videos", kind: "video", label: "Videos" },
+] as const satisfies readonly { key: string; kind: "podcast" | "member" | "video"; label: string }[]
 export type GraphSourceKey = (typeof GRAPH_SOURCES)[number]["key"]
 /** What the Collective is showing: everything, or one source. */
 export type GraphSelection = "all" | GraphSourceKey
@@ -58,8 +59,9 @@ export function parseSelection(raw: string | string[] | null | undefined): Graph
  *  "typeIndex:id"]. */
 export type GraphNodeStory = [number, string, number | null, string, string, number | null, number | null, string[]]
 /** Where a story lives. episode: label is the episode title, href its page.
- *  story: label is the author's name, href the story permalink. */
-export type GraphContainer = { kind: "episode" | "story"; label: string; href: string | null; mediaUrl?: string }
+ *  story: label is the author's name, href the story permalink.
+ *  video: label is the link text, href the video page. */
+export type GraphContainer = { kind: "episode" | "story" | "video"; label: string; href: string | null; mediaUrl?: string }
 export type GraphNodeStories = { stories: GraphNodeStory[]; containers: Record<string, GraphContainer> }
 
 // ── claimed years (the Path's structure, Collective only) ───────────────────
@@ -114,5 +116,8 @@ export const TYPE_LABELS = ["People", "Places", "Brands and shops", "Events", "B
 /** "{stories} stories · {riders} riders · ...": the Collective's scale line. */
 export function collectiveScaleLine(t: GraphIndex["totals"]): string {
   const f = (n: number) => n.toLocaleString("en-US")
-  return [`${f(t.stories)} stories`, `${f(t.people)} riders`, `${f(t.places)} places`, `${f(t.orgs)} brands and shops`].join(" · ")
+  return ([[t.stories, "stories"], [t.people, "riders"], [t.places, "places"], [t.orgs, "brands and shops"]] as const)
+    .filter(([n]) => n > 0)
+    .map(([n, label]) => `${f(n)} ${label}`)
+    .join(" · ")
 }

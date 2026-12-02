@@ -131,7 +131,7 @@ function collectiveSurface(basePath: string, source: GraphSelection): GraphSurfa
     containerNoun: ["source", "sources"],
     listCounts: (_, stories) => `${f(stories)} ${storiesWord(stories)}`,
     // Retellings are FNRad's own groupings (D8).
-    retold: source !== "members",
+    retold: source === "all" || source === "fnrad",
     scrollMargin: "scroll-mt-36",
     mixesSources: source === "all",
     reportHref: (name) => `mailto:${LEGAL_CONTACT}?subject=${encodeURIComponent(`Collective: problem with ${name}`)}`,
@@ -157,7 +157,9 @@ function collectiveSurface(basePath: string, source: GraphSelection): GraphSurfa
       empty:
         source === "members"
           ? "No member stories are connected yet. Add yours and it shows up here."
-          : "The Collective did not load. Try again in a moment.",
+          : source === "videos"
+            ? "No videos are connected yet."
+            : "The Collective did not load. Try again in a moment.",
       searchLabel: "Search the Collective",
       viewsLabel: "View the Collective as",
       panelLabel: (name) => `${name} in the Collective`,
