@@ -3643,3 +3643,15 @@ Phase 2 of linestry-ops/briefs/collective-constellation-brief-v1.md: public clai
 - tsc: clean
 
 Phase 3 of linestry-ops/briefs/collective-constellation-brief-v1.md: a Videos chip; 33 videos with a credit linked to a person, lines person to video only (0 person-person edges). Results needed no work: 3,754 of 3,755 person-linked results already have competed_at claims, drawn by Phase 2. FNRad index byte-identical. The brief's three phases are all shipped. Merged by Claude.
+
+## 2026-12-01 - Homepage banner links to its story (feature)
+- type: feature
+- pr: #329
+- branch: claude/home-hero-link
+- ids: none
+- scope: home-banner-story-link
+- migration: none
+- status: merged
+- tsc: clean
+
+The homepage banner is the photo from the story "1986 World Championships Group Shot"; clicking it opens that story. Keyed on the exact banner URL, so a new banner is unlinked until added to BANNER_LINKS in src/app/page.tsx. Merged by Claude.
