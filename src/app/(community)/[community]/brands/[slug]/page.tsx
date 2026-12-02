@@ -376,7 +376,7 @@ const EVENT_TYPE_COLOR: Record<string, string> = {
   video: ENTITY_RAIL_CLASS.event,
 }
 
-type FeedTab = "all" | "people" | "boards" | "events" | "places" | "stories"
+type FeedTab = "all" | "people" | "boards" | "events" | "places" | "stories" | "podcast"
 
 export default function BrandPage(props: { params: Promise<{ community: string; slug: string }> }) {
   // Gate on catalogLoaded so a fresh load renders a loader (HTTP 200) instead of
@@ -413,6 +413,8 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
   // Stories are the richest, most human content on a brand page, so the feed
   // opens on Stories; the unified "All" decade feed is one tab away.
   const [tab, setTab] = useState<FeedTab>("stories")
+  // Published podcast mentions, reported by EntityMentions for the tab count.
+  const [mentionCount, setMentionCount] = useState(0)
   // Stories is the last pill in a horizontally scrollable row, so on narrow
   // viewports the default-selected tab starts scrolled off-screen (BUG-124).
   // Nudge the active tab into view once on mount by scrolling the strip itself
@@ -611,6 +613,7 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
     { key: "events", label: "Events", count: totalEvents },
     { key: "places", label: "Places", count: locatedAtClaims.length },
     { key: "stories", label: "Stories", count: orgStories.length + orgEpisodes.length },
+    ...(mentionCount > 0 ? [{ key: "podcast" as const, label: "Podcast", count: mentionCount }] : []),
   ]
 
   // ── Curated / partner layer (Phase 2, gated by curation_tier) ──────────────
@@ -1402,10 +1405,17 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
               </div>
             )}
 
+            {/* ── Podcast tab ── Always mounted (hidden when another tab is
+                active) so its one read also feeds the tab count; it renders
+                nothing when the entity was never talked about. Kept out of the
+                Stories tab so mentions no longer bury the stories. */}
+            <div hidden={tab !== "podcast"}>
+              <EntityMentions subjectType="org" subjectId={org.id} onCount={setMentionCount} />
+            </div>
+
             {/* ── Stories tab ── */}
             {tab === "stories" && (
               <div className="space-y-3">
-                <EntityMentions subjectType="org" subjectId={org.id} className="mb-6" />
                 <div className="flex items-center justify-between">
                   <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Stories</h2>
                   {isAuth && (
