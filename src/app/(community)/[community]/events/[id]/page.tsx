@@ -227,6 +227,27 @@ function AttendeeList({
   )
 }
 
+/** Count card that scrolls to a section further down the event page. Styled
+ *  to match the StatCard row on the community landing. */
+function JumpCard({ label, value, target, disabled = false }: {
+  label: string
+  value: number | string
+  target: string
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled || value === 0}
+      onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      className="text-left bg-surface border border-border-default rounded-xl p-4 transition-colors enabled:hover:border-foreground/30 disabled:opacity-60 disabled:cursor-default"
+    >
+      <div className="text-2xl font-bold text-foreground tabular-nums">{value}</div>
+      <div className="text-xs text-muted mt-1">{label}</div>
+    </button>
+  )
+}
+
 function InstanceRow({ event }: { event: Event }) {
   const { catalog } = useLineageStore()
   const place = event.place_id ? catalog.places.find((p) => p.id === event.place_id) : null
@@ -803,6 +824,9 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
   const [addingRider, setAddingRider] = useState(false)
   const [riderQuery, setRiderQuery] = useState("")
   const [riderRole, setRiderRole] = useState<"competed_at" | "spectated_at" | "organized_at">("competed_at")
+  // Published podcast mentions of this edition, reported by EntityMentions so
+  // the jump cards can show a count. null until the read lands.
+  const [mentionCount, setMentionCount] = useState<number | null>(null)
   const { addClaim } = useLineageStore()
 
   // Fetch stories for event instances (not series)
@@ -985,12 +1009,6 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
                   🔗 Website
                 </a>
               )}
-              <div className="mt-4 flex gap-6">
-                <div>
-                  <div className="font-bold text-foreground text-xl">{totalAttendees}</div>
-                  <div className="text-muted text-xs">documented participants</div>
-                </div>
-              </div>
             </EventInstanceHeader>
           </div>
 
@@ -1012,8 +1030,52 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
           {/* Podium results (imported catalog editions) */}
           <ResultsSection results={results} />
 
+          {/* Jump cards: stories lead the page, so the long rider roster and
+              the podcast mention list sit below them, reachable from here. */}
+          <div className="grid grid-cols-3 gap-2 mb-8">
+            <JumpCard label={eventStories.length === 1 ? "story" : "stories"} value={eventStories.length} target="event-stories" />
+            <JumpCard label={totalAttendees === 1 ? "rider" : "riders"} value={totalAttendees} target="event-riders" />
+            <JumpCard
+              label={mentionCount === 1 ? "podcast mention" : "podcast mentions"}
+              value={mentionCount ?? "…"}
+              target="event-mentions"
+              disabled={mentionCount === 0}
+            />
+          </div>
+
+          {/* Stories */}
+          {(eventStories.length > 0 || isAuth) && (
+            <section id="event-stories" className="mb-8 scroll-mt-4">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Stories</h2>
+                {isAuth && (
+                  <button onClick={() => setAddingStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors">
+                    ✍ Add a story
+                  </button>
+                )}
+              </div>
+              {eventStories.length === 0 ? (
+                <div className="py-8 text-center border border-dashed border-border-default rounded-xl">
+                  <div className="text-xs text-muted">No stories yet.</div>
+                  <button onClick={() => setAddingStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors mt-1">Share the first one →</button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {eventStories.map((s) => (
+                    <StoryCard
+                      key={s.id}
+                      story={s}
+                      isOwn={s.author_id === activePersonId}
+                      onDelete={(sid) => setEventStories((prev) => prev.filter((x) => x.id !== sid))}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Participants */}
-          <section className="mb-8">
+          <section id="event-riders" className="mb-8 scroll-mt-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Participants</h2>
               {isAuth && (
@@ -1044,38 +1106,13 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
             </div>
           </section>
 
-          <EntityMentions subjectType="event" subjectId={instance.id} className="mb-8" />
-
-          {/* Stories */}
-          {(eventStories.length > 0 || isAuth) && (
-            <section className="mb-8">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-xs font-semibold text-muted uppercase tracking-widest">Stories</h2>
-                {isAuth && (
-                  <button onClick={() => setAddingStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors">
-                    ✍ Add a story
-                  </button>
-                )}
-              </div>
-              {eventStories.length === 0 ? (
-                <div className="py-8 text-center border border-dashed border-border-default rounded-xl">
-                  <div className="text-xs text-muted">No stories yet.</div>
-                  <button onClick={() => setAddingStory(true)} className="text-xs text-violet-400 hover:text-violet-300 transition-colors mt-1">Share the first one →</button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {eventStories.map((s) => (
-                    <StoryCard
-                      key={s.id}
-                      story={s}
-                      isOwn={s.author_id === activePersonId}
-                      onDelete={(sid) => setEventStories((prev) => prev.filter((x) => x.id !== sid))}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
+          <EntityMentions
+            id="event-mentions"
+            subjectType="event"
+            subjectId={instance.id}
+            onCount={setMentionCount}
+            className="mb-8"
+          />
 
           {/* Other years in series */}
           {seriesInstances.length > 1 && (
