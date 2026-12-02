@@ -40,10 +40,16 @@ export function EntityMentions({
   subjectType,
   subjectId,
   className = "",
+  id,
+  onCount,
 }: {
   subjectType: Exclude<MentionSubjectType, "person">
   subjectId: string
   className?: string
+  /** Anchor id for the section, so a page can jump to it. */
+  id?: string
+  /** Total published mentions (loaded rows plus folded year stubs), once known. */
+  onCount?: (count: number) => void
 }) {
   const [mentions, setMentions] = useState<Mention[]>([])
   const [years, setYears] = useState<MentionYearStub[]>([])
@@ -65,8 +71,12 @@ export function EntityMentions({
       })
       setMentions(rows)
       setYears(p.years)
+      onCount?.(rows.length + p.years.reduce((n, y) => n + y.mentionCount, 0))
     })
     return () => { live = false }
+    // onCount is a notification hook; refetching when a parent re-renders it
+    // with a new identity would be wasted work.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectType, subjectId])
 
   const items = useMemo(() => {
@@ -88,7 +98,7 @@ export function EntityMentions({
   const shown = showAll ? items : items.slice(0, INITIAL_ITEMS)
 
   return (
-    <section className={className}>
+    <section id={id} className={`scroll-mt-4 ${className}`}>
       <h2 className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">
         Talked about on the podcast
       </h2>
