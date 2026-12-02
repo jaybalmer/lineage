@@ -10,6 +10,18 @@ import { primaryPresentingPartner, partnerEyebrow } from "@/lib/partners"
 import { orgSlug } from "@/lib/mock-data"
 import { ArchiveCard } from "@/components/fnrad/archive-card"
 
+/** Where the homepage banner goes, keyed on the exact image. The banner is set in
+ *  /admin/community, so a new image is simply not a link until it is added here,
+ *  never a link to the wrong story. */
+const BANNER_LINKS: Record<string, { href: string; label: string }> = {
+  // The same photo as Jay's story "1986 World Championships Group Shot", which
+  // links on to the 1986 Snowboarding World Championships event.
+  "https://auth.linestry.com/storage/v1/object/public/board-images/communities/snowboarding-banner-1781638565381.jpg": {
+    href: "/snowboarding/stories?focus=564359c0-7c47-4e9f-9342-eadf63c6bcd4",
+    label: "1986 Snowboarding World Championships group shot: read the story",
+  },
+}
+
 export default function Home() {
   const { activePersonId } = useLineageStore()
   const communities = useLineageStore((s) => s.communities)
@@ -18,6 +30,7 @@ export default function Home() {
   const isAuth = isAuthUser(activePersonId)
   // Single-community launch: homepage banner reads snowboarding.
   const banner = communities.find((c) => c.slug === "snowboarding")?.landing_banner_url
+  const bannerLink = banner ? BANNER_LINKS[banner] : undefined
   // Presenting partner card (D8/D9): only once the catalog has loaded, so it does
   // not pop in mid-read; null until an org is set to 'founding' in /admin/brand.
   const partner = catalogLoaded ? primaryPresentingPartner(orgs) : null
@@ -31,8 +44,15 @@ export default function Home() {
       {/* Full-width banner band. No text overlaid on the photo, so no scrim. */}
       {banner && (
         <div className="w-full h-44 sm:h-56 overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={banner} alt="" className="w-full h-full object-cover" />
+          {bannerLink ? (
+            <Link href={bannerLink.href} aria-label={bannerLink.label} className="block w-full h-full hover:opacity-90 transition-opacity">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={banner} alt="" className="w-full h-full object-cover" />
+            </Link>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={banner} alt="" className="w-full h-full object-cover" />
+          )}
         </div>
       )}
 
