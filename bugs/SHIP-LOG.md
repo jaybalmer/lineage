@@ -3655,3 +3655,15 @@ Phase 3 of linestry-ops/briefs/collective-constellation-brief-v1.md: a Videos ch
 - tsc: clean
 
 The homepage banner is the photo from the story "1986 World Championships Group Shot"; clicking it opens that story. Keyed on the exact banner URL, so a new banner is unlinked until added to BANNER_LINKS in src/app/page.tsx. Merged by Claude.
+
+## 2026-12-01 - Story-tagged riders as event participants (feature)
+- type: feature
+- pr: #330
+- branch: claude/event-competitors-story-tags-a23cc5
+- ids: none
+- scope: event-story-tagged-participants
+- migration: none
+- status: merged
+- tsc: clean
+
+Riders tagged in an event's stories now show in its Participants list: under Competitors on contests ("Tagged in a story"), a "Tagged in stories" group otherwise. Derived on read from story_riders_public, nothing written; an explicit claim wins. 1986 Worlds: Competitors 7 to 22. Noticed: Damian Sanders and Damien Sanders are both competitors there, likely a duplicate person to merge. Merged by Claude.
