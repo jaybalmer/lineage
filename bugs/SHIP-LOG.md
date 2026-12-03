@@ -3739,3 +3739,15 @@ Staging Nodes tab gains a Sort chip row (Most mentions, Most episodes, Most stor
 - tsc: clean
 
 /fnrad widened to a max-w-5xl landing page: Season 12 title, archive card, Latest episode card (YouTube thumbnail, replaces This week's challenge) beside a new shared pool card, then small Linestry + Episodes cards. Inline episode list removed; /fnrad/episodes is the one list and its back link follows ?from=hub|brand. Brand page mirrors the layout with a compact Season 12 module and smaller Episodes card. Verified anon at 1280 and 375 px; editor view of the brand page not exercised. Merged by Claude.
+
+## 2026-12-02 - Home resort resolves against live catalog (bug)
+- type: bug
+- pr: #337
+- branch: fix/home-resort-catalog-ids
+- ids: none
+- scope: home-resort-catalog-ids
+- migration: manual GATED data fix, approved by Jay: update profiles set home_resort_id = 'p9' where id = Jay's profile and home_resort_id = 'p19'
+- status: merged
+- tsc: clean
+
+Home resort showed Cypress to the owner and Norquay to everyone else. Edit Profile picker and owner RiderCard read mock PLACES, whose ids collide with real catalog ids (mock p19 = Cypress, real p19 = Norquay). Both now use catalog.places. Jay's row repaired to p9. Other colliding rows left as is (John Kamitakahara p19, Bob Kronbauer p18, Per Welinder p31, two test accounts): origin ambiguous since onboarding saves real ids. Signed-in render not exercised. Merged by Claude.
