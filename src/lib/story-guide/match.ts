@@ -9,36 +9,8 @@ export type Candidate = { id: string; type: MatchType; name: string; detail: str
 
 type CatalogSlice = { people: Person[]; places: Place[]; orgs: Org[]; events: Event[]; boards: Board[] }
 
-export const normalise = (s: string) =>
-  s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
-
-function lev(a: string, b: string): number {
-  if (a === b) return 0
-  const m = a.length, n = b.length
-  if (!m) return n
-  if (!n) return m
-  let prev = Array.from({ length: n + 1 }, (_, j) => j)
-  for (let i = 1; i <= m; i++) {
-    const cur = [i]
-    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-    prev = cur
-  }
-  return prev[n]
-}
-
-/** 0..1 similarity of a spoken query to a catalog name. */
-export function similarity(query: string, name: string): number {
-  const q = normalise(query), c = normalise(name)
-  if (!q || !c) return 0
-  if (q === c) return 1
-  if (c.startsWith(q) || q.startsWith(c)) return 0.9
-  const qt = q.split(" "), ct = new Set(c.split(" "))
-  const hit = qt.filter((t) => ct.has(t)).length
-  const tokenScore = hit / Math.max(qt.length, ct.size)
-  if (hit === qt.length) return Math.max(0.8, tokenScore)
-  const editScore = 1 - lev(q, c) / Math.max(q.length, c.length)
-  return Math.max(tokenScore * 0.85, editScore)
-}
+export { normalise, similarity } from "./similarity"
+import { similarity } from "./similarity"
 
 const join = (...parts: (string | number | null | undefined)[]) => parts.filter((p) => p !== null && p !== undefined && p !== "").join(", ")
 
