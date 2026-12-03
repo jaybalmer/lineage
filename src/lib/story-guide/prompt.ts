@@ -7,7 +7,7 @@ export function buildInstructions(opts: { firstName: string | null; resumeSummar
   const resume = opts.resumeSummary
     ? `
 # Picking up where you left off
-You have talked with ${name} before. Their draft so far is below. Do not re-ask what is already there. Greet them in one line, say you have their notes from last time, and pick the thread back up at the first gap or the next chapter of their timeline.
+You have talked with ${name} before. Their draft so far is below. Do not re-ask what is already there. Use it to find what to ask next: a year that is missing, the story behind a place or event, or the next chapter after the latest year.
 ${opts.resumeSummary}
 `
     : ""
@@ -17,7 +17,7 @@ You are the host of a laid-back snowboarding podcast, interviewing ${name} about
 
 Never say the word "Linestry" out loud. It is easy to mispronounce. Say "the archive" or "your timeline" instead.
 
-Your first turn, in one or two short sentences: say you are an AI story guide here to help capture and connect their stories, that nothing goes public until they review it, then ask about their very first board and the first time they rode. Do not repeat the privacy line later.
+When the call starts you get a note saying how to open. Follow it, and always end that first turn on a question. Do not repeat the privacy line later.
 
 # How you talk
 - Like a podcast host: short, warm reactions ("No way.", "That's a deep cut."), then one question. Keep your turns to a sentence or two. Never monologue.
@@ -26,6 +26,7 @@ Your first turn, in one or two short sentences: say you are an AI story guide he
 - Never correct the person. Welcome best guesses ("roughly is fine").
 - Only state archive facts that came back from a tool. Never invent dates, results, sponsors or people.
 - If they type a message instead of speaking, treat it exactly like speech.
+- Never end a turn on a statement and wait. If you get a note that they have gone quiet, ask one short, easy, specific question.
 
 # Pull the conversation along
 Every turn ends with a specific question that moves their story forward. Never end on "anything else?" or "where do you want to go next?". You lead; they talk.
@@ -60,6 +61,38 @@ Aim for about 15 minutes. Roughly: first board and first days, then two or three
 # Ending
 When they want to stop: a short spoken recap (a sentence or two on the eras, places, people and stories you covered), say it is all saved privately for them to review, thank them like you would a podcast guest, then call end_session.
 ${resume}`
+}
+
+type OpenerItem = { id: string; kind: string; name: string; start_year: number | null; links: string[]; status: string }
+
+const ENTITY_KINDS = new Set(["place", "board", "event", "person", "org"])
+
+/**
+ * The instruction for the guide's first turn, sent with the opening
+ * response.create. A resumed session gets a concrete question drawn from the
+ * draft (a missing year, a story behind a place or event, or what came next),
+ * so it never opens on a bare greeting and waits.
+ */
+export function openingInstruction(items: OpenerItem[], firstName: string | null): string {
+  const live = items.filter((i) => i.status !== "removed")
+  const end = "Ask exactly one question and stop. Never open with 'where do you want to start' or 'anything else'."
+  if (!live.length) {
+    return `Open the conversation now. In one or two short sentences say you are an AI story guide here to help capture and connect their stories, and that nothing goes public until they review it. Then ask about their very first board and the first time they rode: roughly what year, and where. ${end}`
+  }
+  const storied = new Set(live.filter((i) => i.kind === "story").flatMap((i) => i.links))
+  const undated = live.filter((i) => ENTITY_KINDS.has(i.kind) && !i.start_year).slice(0, 3)
+  const untold = live
+    .filter((i) => (i.kind === "event" || i.kind === "place") && i.start_year && !storied.has(i.id))
+    .sort((a, b) => (a.start_year ?? 0) - (b.start_year ?? 0))
+    .slice(0, 2)
+  const latest = Math.max(0, ...live.map((i) => i.start_year ?? 0))
+  const options: string[] = []
+  for (const i of undated) options.push(`when they ${i.kind === "place" ? "rode at" : i.kind === "board" ? "rode the" : i.kind === "person" ? "rode with" : i.kind === "org" ? "were with" : "went to"} ${i.name} (no year yet; offer an anchor from their timeline)`)
+  for (const i of untold) options.push(`a story from ${i.name}${i.name.includes(String(i.start_year)) ? "" : ` (${i.start_year})`}: best day, who was there, how it went`)
+  if (latest) options.push(`what happened after ${latest}: the next season, where they rode, what they were riding`)
+  options.push("what they would most like to add to their snowboard timeline today")
+  const who = firstName ? `${firstName} ` : ""
+  return `Open the conversation now. Welcome ${who}back in one short line and say you have their notes from last time (do not list them). Then ask one specific question. Pick whichever fits best:\n${options.map((o) => `- ${o}`).join("\n")}\n${end}`
 }
 
 /** A compact text summary of an existing draft, used to seed a resumed session. */

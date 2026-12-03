@@ -88,6 +88,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     session_id: row.id,
     client_secret: minted.value,
+    first_name: firstName,
     expires_at: minted.expires_at ?? null,
     cap_seconds: capSeconds,
     model: GUIDE_MODEL,
