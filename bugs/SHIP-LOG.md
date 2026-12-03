@@ -3751,3 +3751,15 @@ Staging Nodes tab gains a Sort chip row (Most mentions, Most episodes, Most stor
 - tsc: clean
 
 Home resort showed Cypress to the owner and Norquay to everyone else. Edit Profile picker and owner RiderCard read mock PLACES, whose ids collide with real catalog ids (mock p19 = Cypress, real p19 = Norquay). Both now use catalog.places. Jay's row repaired to p9. Other colliding rows left as is (John Kamitakahara p19, Bob Kronbauer p18, Per Welinder p31, two test accounts): origin ambiguous since onboarding saves real ids. Signed-in render not exercised. Merged by Claude.
+
+## 2026-12-03 - Home resort data repair, follow-up to #337 (chore)
+- type: chore
+- pr: none (data-only)
+- branch: none
+- ids: none
+- scope: home-resort-catalog-ids
+- migration: manual GATED data fix, approved by Jay: profiles.home_resort_id Bob Kronbauer p18 -> p8 (Silver Star), Per Welinder p31 -> p24 (Mammoth)
+- status: merged
+- tsc: n/a
+
+Remapped two early members' mock-list resort ids to the real catalog ids for the resorts they picked. John Kamitakahara (p19, Norquay) left as is per Jay; test accounts untouched.
