@@ -67,7 +67,7 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
       .then((d: { items?: DraftItem[]; existing?: ExistingClaim[]; mentions?: ArchiveMention[]; error?: string }) => {
         if (!alive) return
         if (d.error) setError(d.error)
-        setItems((d.items ?? []).filter((i) => i.status === "draft"))
+        setItems((d.items ?? []).filter((i) => i.status !== "removed"))
         setExisting(d.existing ?? [])
         setMentions(d.mentions ?? [])
         setLoading(false)

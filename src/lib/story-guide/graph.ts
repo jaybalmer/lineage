@@ -56,7 +56,7 @@ export function draftToGraphIndex(items: DraftItem[], me: { id: string; name: st
 
   const nodes: GraphNode[] = [
     [0, me.id, me.name, null, Math.max(4, degree[0]), 0, true],
-    ...live.map((it, k): GraphNode => [KIND_INDEX[it.kind] ?? 5, it.matched_id ?? it.id, it.name, null, degree[k + 1], 0, false]),
+    ...live.map((it, k): GraphNode => [KIND_INDEX[it.kind] ?? 5, it.matched_id ?? it.id, it.status === "saved" ? `✓ ${it.name}` : it.name, null, degree[k + 1], 0, false]),
   ]
 
   const adj: [number, number][][] = nodes.map(() => [])

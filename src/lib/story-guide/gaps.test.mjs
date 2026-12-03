@@ -42,3 +42,15 @@ test("suggests years from links in either direction, through one hop", async () 
   assert.equal(s.get("fort"), undefined) // two undated hops away: no guess
   assert.equal(s.has("lone"), false)
 })
+
+test("saved items are not asked about or given suggested years", async () => {
+  const { findGaps, suggestYears } = await import("./gaps.ts")
+  const items = [
+    { id: "ev", kind: "event", name: "1987 NA", start_year: 1987, end_year: null, links: ["sun"], status: "saved" },
+    { id: "sun", kind: "place", name: "Sunshine", start_year: null, end_year: null, links: [], status: "saved" },
+    { id: "fort", kind: "place", name: "Fortress", start_year: null, end_year: null, links: [], status: "draft" },
+  ]
+  assert.deepEqual(findGaps(items, 2026).undated.map((u) => u.name), ["Fortress"])
+  assert.equal(suggestYears(items).has("sun"), false)
+  assert.equal(findGaps(items, 2026).firstYear, 1987) // saved years still count as covered
+})

@@ -103,7 +103,7 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
       rows: rows.filter((r) => s.kinds.includes(r.kind)).sort((a, b) => a.first - b.first || a.name.localeCompare(b.name)),
     })).filter((s) => s.rows.length)
     const years = live.filter((i) => i.start_year).flatMap((i) => [i.start_year!, Math.min(MAX_YEAR, i.end_year ?? i.start_year!)])
-    const undated = live.filter((i) => !i.start_year).length
+    const undated = live.filter((i) => !i.start_year && i.status !== "saved").length
     // Leave room either side to place an undated item outside the dated range.
     const room = undated ? 3 : 1
     // Snapped to five-year marks so placing a year near the edge does not shift
@@ -117,7 +117,7 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
     }
     const ownStories = new Map<number, number>()
     for (const i of live) if (i.kind === "story" && i.start_year) ownStories.set(i.start_year, (ownStories.get(i.start_year) ?? 0) + 1)
-    return { sections, range: [lo, hi] as const, ownStories, undated, total: live.length, suggested: suggestYears(live) }
+    return { sections, range: [lo, hi] as const, ownStories, undated, total: live.length, saved: live.filter((i) => i.status === "saved").length, suggested: suggestYears(live) }
   }, [items])
 
   if (!model.total) {
@@ -151,6 +151,7 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
       const cy = y0 + rh / 2
       const color = colorOf(r.kind)
       const on = r.items.some((i) => i.id === touched)
+      const rowSaved = r.items.every((i) => i.status === "saved")
       const name = r.name.length > maxName ? `${r.name.slice(0, maxName - 1)}…` : r.name
       labels.push(
         <text
@@ -160,19 +161,20 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
           textAnchor="end"
           dominantBaseline="middle"
           fill="#ffffff"
-          fillOpacity={on ? 1 : r.dated.length ? 0.85 : 0.55}
+          fillOpacity={on ? 1 : rowSaved ? 0.45 : r.dated.length ? 0.85 : 0.55}
           fontWeight={on ? 700 : 300}
           className="cursor-pointer"
           onClick={() => onSelect(r.items[0].id)}
         >
+          {rowSaved && <tspan fill="#4ade80" fillOpacity={0.9}>✓ </tspan>}
           {name}
-          <title>{r.items.map((i) => i.name).join(" · ")}</title>
+          <title>{`${r.items.map((i) => i.name).join(" · ")}${rowSaved ? " (saved to your timeline)" : ""}`}</title>
         </text>,
       )
       const dots = r.dated.filter((i) => !(i.end_year && i.end_year > i.start_year!))
       const spans = r.dated.filter((i) => i.end_year && i.end_year > i.start_year!)
       const pts = dots.map((i) => i.start_year!)
-      const target = onPlaceYear ? r.undated[0] : undefined
+      const target = onPlaceYear ? r.undated.find((i) => i.status !== "saved") : undefined
       const guess = target ? model.suggested.get(target.id) : undefined
       const hv = hover?.row === r.key ? hover.year : null
       body.push(
@@ -227,14 +229,14 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
                 height={12}
                 rx={3}
                 fill={color}
-                fillOpacity={i.id === touched ? 0.5 : 0.28}
+                fillOpacity={i.id === touched ? 0.5 : i.status === "saved" ? 0.12 : 0.28}
                 stroke={i.id === touched ? "#ffffff" : color}
                 strokeOpacity={i.id === touched ? 1 : 0.6}
                 strokeDasharray={i.approximate && i.id !== touched ? "3 3" : undefined}
                 className="cursor-pointer"
                 onClick={() => onSelect(i.id)}
               >
-                <title>{`${i.name}: ${i.approximate ? "about " : ""}${p} to ${q}`}</title>
+                <title>{`${i.name}: ${i.approximate ? "about " : ""}${p} to ${q}${i.status === "saved" ? " (saved)" : ""}`}</title>
               </rect>
             )
           })}
@@ -248,12 +250,13 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
                 cy={cy}
                 r={i.id === touched ? 6.5 : 5}
                 fill={color}
+                fillOpacity={i.status === "saved" && i.id !== touched ? 0.35 : 1}
                 stroke={i.id === touched ? "#ffffff" : "#1C1917"}
                 strokeWidth={2}
                 className="cursor-pointer"
                 onClick={() => onSelect(i.id)}
               >
-                <title>{`${i.name}: ${i.approximate ? "about " : ""}${y}`}</title>
+                <title>{`${i.name}: ${i.approximate ? "about " : ""}${y}${i.status === "saved" ? " (saved)" : ""}`}</title>
               </circle>
             )
           })}
@@ -290,6 +293,7 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
         {model.undated > 0
           ? `${model.undated} of ${model.total} still need a year. ${onPlaceYear ? "Click a row at a year to place it; a dashed dot is the year its links suggest." : "Tap any one to add it."}`
           : `All ${model.total} have a year.`}
+        {model.saved > 0 ? ` ${model.saved} saved to your timeline (checked).` : ""}
       </p>
       <div className="relative">
         <div className="overflow-x-auto pb-2">
@@ -327,7 +331,7 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
         </svg>
       </div>
       <p className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
-        Dots are a year, bars a run of years, dashed when it is a best guess. The top row is your stories per year.
+        Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: saved to your timeline. The top row is your stories per year.
       </p>
     </div>
   )

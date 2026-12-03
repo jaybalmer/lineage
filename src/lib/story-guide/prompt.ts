@@ -4,7 +4,7 @@
 
 import { describeGaps, findGaps, gapQuestions, type GapItem } from "./gaps"
 
-export function buildInstructions(opts: { firstName: string | null; resumeSummary: string | null; gaps?: string | null; today: string }): string {
+export function buildInstructions(opts: { firstName: string | null; resumeSummary: string | null; gaps?: string | null; mentions?: string | null; today: string }): string {
   const name = opts.firstName ?? "there"
   const resume = opts.resumeSummary
     ? `
@@ -15,6 +15,14 @@ ${opts.resumeSummary}
 # Gaps to fill
 Every question you lead with must fill one of these gaps, or add something new. When you run out, call list_gaps for the current list.
 ${opts.gaps ?? "- Ask what they would most like to add to their snowboard timeline next."}
+`
+    : ""
+
+  const archive = opts.mentions
+    ? `
+# What the archive already has on them
+These are moments from podcast episodes in the archive where ${name} is mentioned. They are not in their draft. Use them to prompt stories ("The archive has you on FNRad talking about getting boards allowed at Sunshine. What happened there?"), one at a time, when it fits the thread. Only say what is written here; do not add details. If they say it was not them or it is wrong, accept it, do not record it, and move on: they can fix the archive later.
+${opts.mentions}
 `
     : ""
 
@@ -71,7 +79,16 @@ Aim for about 15 minutes. Roughly: first board and first days, then two or three
 
 # Ending
 When they want to stop, first ask: "Do you have any photos, videos or links that go with any of this?" Tell them they can add them on screen once the call ends. Then a short spoken recap (a sentence or two on the eras, places, people and stories you covered), say it is all saved privately for them to review, thank them like you would a podcast guest, then call end_session.
-${resume}`
+${resume}${archive}`
+}
+
+/** Published podcast mentions as lines for the instructions (at most 12). */
+export function mentionsForInstructions(mentions: { episode: string; excerpt: string | null; story_title: string | null; year: number | null }[]): string | null {
+  if (!mentions.length) return null
+  return mentions
+    .slice(0, 12)
+    .map((m) => `- ${m.episode}${m.year ? ` (${m.year})` : ""}: ${[m.story_title, m.excerpt].filter(Boolean).join(". ").slice(0, 280)}`)
+    .join("\n")
 }
 
 /**
@@ -98,12 +115,12 @@ export function gapsForInstructions(items: GapItem[], thisYear: number): string 
 
 /** A compact text summary of an existing draft, used to seed a resumed session. */
 export function summariseDraft(
-  items: { handle: string; kind: string; name: string; start_year: number | null; end_year: number | null; predicate: string | null; matched: boolean }[]
+  items: { handle: string; kind: string; name: string; start_year: number | null; end_year: number | null; predicate: string | null; matched: boolean; saved?: boolean }[]
 ): string {
   if (!items.length) return ""
   const lines = items.map((i) => {
     const yrs = i.start_year ? (i.end_year && i.end_year !== i.start_year ? `${i.start_year}-${i.end_year}` : `${i.start_year}`) : "no year"
-    return `- ${i.handle}: ${i.kind} "${i.name}"${i.predicate ? ` (${i.predicate})` : ""}, ${yrs}${i.matched ? "" : ", unmatched"}`
+    return `- ${i.handle}: ${i.kind} "${i.name}"${i.predicate ? ` (${i.predicate})` : ""}, ${yrs}${i.matched ? "" : ", unmatched"}${i.saved ? ", saved to their timeline (do not change it)" : ""}`
   })
   const gaps = items.filter((i) => !i.start_year).map((i) => i.handle)
   return `${lines.join("\n")}${gaps.length ? `\nStill needing a year: ${gaps.join(", ")}.` : ""}`

@@ -84,13 +84,15 @@ export async function remainingToday(db: SupabaseClient, userId: string): Promis
   return Math.max(0, DAILY_CAP_SECONDS - used)
 }
 
-/** The caller's draft: every draft item across their sessions, oldest first. */
+/** The caller's draft: every draft and saved item across their sessions, oldest
+ *  first. Saved items stay so the person sees them checked off, and the guide
+ *  knows they are captured. */
 export async function loadDraft(db: SupabaseClient, userId: string): Promise<DraftItem[]> {
   const { data } = await db
     .from("story_guide_items")
     .select(ITEM_COLUMNS)
     .eq("user_id", userId)
-    .eq("status", "draft")
+    .in("status", ["draft", "saved"])
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
   return ((data ?? []) as DraftItem[]).map((i) => ({ ...i, links: Array.isArray(i.links) ? i.links : [], photos: Array.isArray(i.photos) ? i.photos : [] }))
