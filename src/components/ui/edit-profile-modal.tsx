@@ -35,7 +35,14 @@ export function getLinkIcon(url: string): string {
 }
 
 export function EditProfileModal({ person, onClose }: EditProfileModalProps) {
-  const { setProfileOverride, onboarding, activePersonId, membership } = useLineageStore()
+  const { setProfileOverride, onboarding, activePersonId, membership, catalog } = useLineageStore()
+  // Home resort options come from the live catalog. The mock PLACES list shares
+  // ids with real catalog rows (mock p19 is Cypress, real p19 is Norquay), so
+  // picking from it saved the wrong place for everyone else viewing the card.
+  const resortOptions = (catalog.places.length > 0 ? catalog.places : PLACES)
+    .filter((p) => p.place_type === "resort")
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
 
   // Curated Member Profile: the Member page section is a paid-tier benefit.
   const isMember = membership.tier !== "free"
@@ -351,7 +358,7 @@ export function EditProfileModal({ person, onClose }: EditProfileModalProps) {
               className={inputCls}
             >
               <option value="">— none selected —</option>
-              {PLACES.filter((p) => p.place_type === "resort").map((p) => (
+              {resortOptions.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
