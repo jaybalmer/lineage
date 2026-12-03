@@ -59,7 +59,7 @@ export const GUIDE_TOOLS = [
   {
     type: "function",
     name: "list_gaps",
-    description: "List items with no year and items whose match is unconfirmed.",
+    description: "List the gaps in the draft: ask_next (questions that fill gaps, most useful first), quiet stretches of years, kinds with nothing recorded, items with no year, and unconfirmed matches. Use it to choose your next question.",
     parameters: { type: "object", properties: {} },
   },
   {
