@@ -3775,3 +3775,15 @@ Remapped two early members' mock-list resort ids to the real catalog ids for the
 - tsc: clean
 
 Lens row "FNRad Archive" (/fnrad/archive) is now "FNRad" (/fnrad).
+
+## 2026-12-03 - Story Guide prototype Phase 1 (#339)
+- type: feature
+- pr: #339
+- branch: feat/story-guide-phase1
+- ids: none
+- scope: story-guide-phase1
+- migration: SAFE applied 20261203000001_story_guide.sql (story_guide_access, story_guide_sessions, story_guide_items; new tables, RLS on)
+- status: merged
+- tsc: clean
+
+Voice interview at /me/story-guide over OpenAI Realtime gpt-realtime-2.1-mini (WebRTC, server-minted client secret), live constellation and SessionPath, private draft tables only, 30 min session and 60 min daily caps, cost estimate on end, resume. Admin toggle beside Editor. Pre-flight all passed; live boards with image 6 of 3,674. Live voice and signed-in admin toggle not exercised (needs Jay's mic and session). OPENAI_API_KEY must be in Vercel env. Phase 2 waits for Jay's cost-per-minute report. Merged by Claude.
