@@ -176,6 +176,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     const sid = sessionIdRef.current
     const patch = toPatch(args)
     if (!sid || !patch.kind || !patch.name) return null
+    // A match must be the same kind of thing (an event matched to a place is a slip).
+    if (patch.matched_type && (MATCH_TYPES as readonly string[]).includes(patch.kind) && patch.matched_type !== patch.kind) {
+      patch.matched_type = null
+      patch.matched_id = null
+      patch.match_confirmed = false
+    }
     if (!patch.start_year) {
       const y = yearFromName(patch.name)
       if (y) {
@@ -257,6 +263,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         void _drop
         const patch = toPatch(rest)
         const current = s.items.find((i) => i.id === id)
+        const kind = patch.kind ?? current?.kind
+        if (patch.matched_type && kind && (MATCH_TYPES as readonly string[]).includes(kind) && patch.matched_type !== kind) {
+          patch.matched_type = null
+          patch.matched_id = null
+          patch.match_confirmed = false
+        }
         if (patch.name && !("start_year" in rest) && !current?.start_year) {
           const y = yearFromName(patch.name)
           if (y) patch.start_year = y
@@ -555,8 +567,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               baseCount={graph.nodeSet.length}
             />
           </div>
-          <div className="min-h-[360px] rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
-            <SessionPath items={draft.items} touched={highlighted} onSelect={(id) => setSelectedItem(id)} />
+          <div className="min-h-[360px] overflow-y-auto rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
+            <SessionPath items={draft.items} touched={highlighted} me={me.name} onSelect={(id) => setSelectedItem(id)} />
           </div>
         </div>
       )}

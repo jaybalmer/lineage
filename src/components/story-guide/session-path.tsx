@@ -1,14 +1,16 @@
 "use client"
 
-// The session path (brief T6, right side): dated claims as spans or points on a
-// year axis, stories on top, and a "Needs a year" tray for undated items. Uses
-// the same span and point vocabulary as the archive path (CLAIM_SPANS,
-// CLAIM_POINTS) and the shared entity palette.
+// The session path (brief T6, right side), drawn like the archive Path view
+// (src/components/fnrad/archive-path.tsx): the person's own row of stories per
+// year on top, then sections per type (People, Places, Brands and shops,
+// Events, Boards, Stories), one row per thing with its name pinned on the left,
+// dots for a year and bars for a run of years on a shared year axis, and a
+// "no year" column on the right for anything undated. Repeats of the same thing
+// (Westbeach Classic 1990, 1991, ...) share one row. Plain SVG.
 
-import { useMemo } from "react"
-import { cn } from "@/lib/utils"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ENTITY_COLORS, type EntityKind } from "@/lib/entity-colors"
-import { CLAIM_POINTS } from "@/lib/story-graph-shared"
+import { normalise } from "@/lib/story-guide/match"
 import type { DraftItem, ItemKind } from "@/lib/story-guide/types"
 
 export const KIND_COLOR: Record<ItemKind, EntityKind> = {
@@ -16,149 +18,258 @@ export const KIND_COLOR: Record<ItemKind, EntityKind> = {
 }
 export const colorOf = (k: ItemKind) => ENTITY_COLORS[KIND_COLOR[k]].glow
 
-const POINTS = new Set<string>(CLAIM_POINTS)
+const SECTIONS: { label: string; kinds: ItemKind[] }[] = [
+  { label: "People", kinds: ["person"] },
+  { label: "Places", kinds: ["place"] },
+  { label: "Brands and shops", kinds: ["org"] },
+  { label: "Events", kinds: ["event"] },
+  { label: "Boards", kinds: ["board"] },
+  { label: "Stories", kinds: ["story", "now"] },
+]
+const FONT = "var(--font-body), system-ui, sans-serif"
+const MAX_YEAR = new Date().getFullYear()
 
-/** Keep a centred chip inside the axis near either edge. */
-const anchor = (p: number) =>
-  p < 12 ? { left: `${Math.max(0, p - 2)}%` } : p > 88 ? { right: `${Math.max(0, 100 - p - 2)}%` } : { left: `${p}%`, transform: "translateX(-50%)" }
+type Row = { key: string; name: string; kind: ItemKind; items: DraftItem[]; dated: DraftItem[]; undated: DraftItem[]; first: number }
 
-type Props = {
-  items: DraftItem[]
-  touched: string | null
-  onSelect: (id: string) => void
+/** The name without years or asides, for grouping repeats onto one row. */
+function bareName(i: DraftItem): string {
+  const bare = normalise(i.name.replace(/\([^)]*\)/g, " ").replace(/\b(19|20)\d\d\b/g, " ").replace(/'\d\d\b/g, " "))
+  return bare || normalise(i.name)
 }
 
-export function SessionPath({ items, touched, onSelect }: Props) {
-  const now = new Date().getFullYear()
-  const { undated, stories, rows, min, max } = useMemo(() => {
-    const live = items.filter((i) => i.status !== "removed")
-    const undated = live.filter((i) => !i.start_year)
-    const dated = live.filter((i) => i.start_year)
-    const stories = dated.filter((i) => i.kind === "story")
-    const rows = dated.filter((i) => i.kind !== "story").sort((a, b) => a.start_year! - b.start_year! || (a.end_year ?? 0) - (b.end_year ?? 0))
-    const years = dated.flatMap((i) => [i.start_year!, i.end_year ?? i.start_year!])
-    const lo = years.length ? Math.min(...years) - 1 : now - 10
-    const hi = years.length ? Math.max(...years) + 1 : now
-    // At least a decade wide so a single point does not fill the axis.
-    const pad = Math.max(0, 10 - (hi - lo))
-    return { undated, stories, rows, min: lo - Math.floor(pad / 2), max: hi + Math.ceil(pad / 2) }
-  }, [items, now])
+/** Group items of one kind that share a catalog match or a bare name. */
+export function groupRows(items: DraftItem[]): DraftItem[][] {
+  const parent = items.map((_, k) => k)
+  const find = (k: number): number => (parent[k] === k ? k : (parent[k] = find(parent[k])))
+  const seen = new Map<string, number>()
+  items.forEach((i, k) => {
+    const keys = [`n:${i.kind}:${bareName(i)}`]
+    if (i.matched_id) keys.push(`m:${i.kind}:${i.matched_id}`)
+    for (const key of keys) {
+      const prev = seen.get(key)
+      if (prev === undefined) seen.set(key, k)
+      else parent[find(k)] = find(prev)
+    }
+  })
+  const out = new Map<number, DraftItem[]>()
+  items.forEach((i, k) => {
+    const r = find(k)
+    out.set(r, [...(out.get(r) ?? []), i])
+  })
+  return [...out.values()]
+}
 
-  const pct = (y: number) => ((y - min) / (max - min)) * 100
-  const step = max - min > 30 ? 10 : 5
-  const ticks: number[] = []
-  for (let y = Math.ceil(min / step) * step; y <= max; y += step) ticks.push(y)
+/** The row label: the shortest name in the group, asides trimmed. */
+function rowName(items: DraftItem[]): string {
+  const clean = items.map((i) => i.name.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim() || i.name)
+  return clean.sort((a, b) => a.length - b.length)[0]
+}
+
+export function SessionPath({ items, touched, me, onSelect }: { items: DraftItem[]; touched: string | null; me: string; onSelect: (id: string) => void }) {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(560)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    if (el.clientWidth) setWidth(Math.max(300, Math.round(el.clientWidth)))
+    const ro = new ResizeObserver(([e]) => setWidth(Math.max(300, Math.round(e.contentRect.width))))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const model = useMemo(() => {
+    const live = items.filter((i) => i.status !== "removed")
+    const rows: Row[] = groupRows(live).map((its) => {
+      const dated = its.filter((i) => i.start_year)
+      return { key: its[0].id, name: rowName(its), kind: its[0].kind, items: its, dated, undated: its.filter((i) => !i.start_year), first: dated.length ? Math.min(...dated.map((i) => i.start_year!)) : 9999 }
+    })
+    const sections = SECTIONS.map((s) => ({
+      ...s,
+      // In order of first year; undated rows last, then by name.
+      rows: rows.filter((r) => s.kinds.includes(r.kind)).sort((a, b) => a.first - b.first || a.name.localeCompare(b.name)),
+    })).filter((s) => s.rows.length)
+    const years = live.filter((i) => i.start_year).flatMap((i) => [i.start_year!, Math.min(MAX_YEAR, i.end_year ?? i.start_year!)])
+    let lo = years.length ? Math.min(...years) - 1 : MAX_YEAR - 10
+    let hi = years.length ? Math.max(...years) + 1 : MAX_YEAR
+    if (hi - lo < 10) {
+      const pad = 10 - (hi - lo)
+      lo -= Math.floor(pad / 2)
+      hi += Math.ceil(pad / 2)
+    }
+    const ownStories = new Map<number, number>()
+    for (const i of live) if (i.kind === "story" && i.start_year) ownStories.set(i.start_year, (ownStories.get(i.start_year) ?? 0) + 1)
+    const undated = live.filter((i) => !i.start_year).length
+    return { sections, range: [lo, hi] as const, ownStories, undated, total: live.length }
+  }, [items])
+
+  if (!model.total) {
+    return <p className="px-4 py-16 text-center text-sm text-white/40">Your path builds here as you talk.</p>
+  }
+
+  const L = width < 520 ? 120 : 170
+  const maxName = width < 520 ? 16 : 24
+  const [a, b] = model.range
+  const RIGHT = 64
+  const cw = Math.max(9, Math.min(22, Math.floor((width - L - RIGHT - 24) / (b - a + 1))))
+  const X = (y: number) => L + (y - a + 0.5) * cw
+  const W = L + (b - a + 1) * cw + RIGHT
+  const rh = 20
+  const yearStep = b - a > 40 ? 10 : 5
+  const mx = Math.max(1, ...model.ownStories.values())
+
+  let y0 = 64
+  const body: React.ReactNode[] = []
+  const labels: React.ReactNode[] = []
+  const guides = new Map<number, number>()
+
+  for (const s of model.sections) {
+    labels.push(
+      <text key={`h${s.label}`} x={0} y={y0 + 13} fill="#ffffff" fillOpacity={0.45} fontWeight={700}>
+        {s.label}
+      </text>,
+    )
+    y0 += 20
+    for (const r of s.rows) {
+      const cy = y0 + rh / 2
+      const color = colorOf(r.kind)
+      const on = r.items.some((i) => i.id === touched)
+      const name = r.name.length > maxName ? `${r.name.slice(0, maxName - 1)}…` : r.name
+      labels.push(
+        <text
+          key={`l${r.key}`}
+          x={L - 10}
+          y={cy + 1}
+          textAnchor="end"
+          dominantBaseline="middle"
+          fill="#ffffff"
+          fillOpacity={on ? 1 : r.dated.length ? 0.85 : 0.55}
+          fontWeight={on ? 700 : 300}
+          className="cursor-pointer"
+          onClick={() => onSelect(r.items[0].id)}
+        >
+          {name}
+          <title>{r.items.map((i) => i.name).join(" · ")}</title>
+        </text>,
+      )
+      const dots = r.dated.filter((i) => !(i.end_year && i.end_year > i.start_year!))
+      const spans = r.dated.filter((i) => i.end_year && i.end_year > i.start_year!)
+      const pts = dots.map((i) => i.start_year!)
+      body.push(
+        <g key={`r${r.key}`}>
+          {pts.length > 1 && <line x1={X(Math.min(...pts))} x2={X(Math.max(...pts))} y1={cy} y2={cy} stroke={color} strokeWidth={2} opacity={0.4} />}
+          {spans.map((i) => {
+            const p = i.start_year!
+            const q = Math.min(MAX_YEAR, i.end_year!)
+            guides.set(p, Math.max(guides.get(p) ?? 0, cy))
+            return (
+              <rect
+                key={i.id}
+                x={X(p) - cw / 2}
+                y={cy - 6}
+                width={(q - p + 1) * cw}
+                height={12}
+                rx={3}
+                fill={color}
+                fillOpacity={i.id === touched ? 0.5 : 0.28}
+                stroke={i.id === touched ? "#ffffff" : color}
+                strokeOpacity={i.id === touched ? 1 : 0.6}
+                strokeDasharray={i.approximate && i.id !== touched ? "3 3" : undefined}
+                className="cursor-pointer"
+                onClick={() => onSelect(i.id)}
+              >
+                <title>{`${i.name}: ${i.approximate ? "about " : ""}${p} to ${q}`}</title>
+              </rect>
+            )
+          })}
+          {dots.map((i) => {
+            const y = i.start_year!
+            guides.set(y, Math.max(guides.get(y) ?? 0, cy))
+            return (
+              <circle
+                key={i.id}
+                cx={X(y)}
+                cy={cy}
+                r={i.id === touched ? 6.5 : 5}
+                fill={color}
+                stroke={i.id === touched ? "#ffffff" : "#1C1917"}
+                strokeWidth={2}
+                className="cursor-pointer"
+                onClick={() => onSelect(i.id)}
+              >
+                <title>{`${i.name}: ${i.approximate ? "about " : ""}${y}`}</title>
+              </circle>
+            )
+          })}
+          {r.undated.length > 0 && (
+            <text
+              x={W - RIGHT + 8}
+              y={cy + 1}
+              dominantBaseline="middle"
+              fill="#ffffff"
+              fillOpacity={r.undated.some((i) => i.id === touched) ? 0.95 : 0.4}
+              fontWeight={r.undated.some((i) => i.id === touched) ? 700 : 300}
+              className="cursor-pointer"
+              onClick={() => onSelect(r.undated[0].id)}
+            >
+              {r.undated.length > 1 ? `${r.undated.length} no year` : "no year"}
+              <title>{`Needs a year: ${r.undated.map((i) => i.name).join(" · ")}`}</title>
+            </text>
+          )}
+        </g>,
+      )
+      y0 += rh
+    }
+    y0 += 8
+  }
+
+  const years: number[] = []
+  for (let y = a; y <= b; y++) years.push(y)
+  const H = y0 + 10
+  const meName = me.length > maxName ? `${me.slice(0, maxName - 1)}…` : me
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      {/* Needs a year */}
-      <div className="rounded-xl border border-dashed border-white/25 p-3">
-        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-white/70">
-          Needs a year
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80">{undated.length}</span>
-        </div>
-        {undated.length ? (
-          <div className="flex flex-wrap gap-1.5">
-            {undated.map((i) => (
-              <button
-                key={i.id}
-                onClick={() => onSelect(i.id)}
-                className={cn(
-                  "rounded-full border border-dashed px-2.5 py-1 text-xs text-white/90 transition",
-                  touched === i.id ? "ring-2 ring-white" : "hover:bg-white/10"
-                )}
-                style={{ borderColor: colorOf(i.kind) }}
-              >
-                {i.name}
-              </button>
+    <div ref={wrapRef} className="w-full">
+      <p className="px-1 pb-2 text-xs text-white/50">
+        {model.undated > 0 ? `${model.undated} of ${model.total} still need a year. Tap any one to add it.` : `All ${model.total} have a year.`}
+      </p>
+      <div className="relative">
+        <div className="overflow-x-auto pb-2">
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Your path: ${model.total} items`} style={{ fontFamily: FONT, fontSize: 11 }} className="block select-none">
+            {years
+              .filter((y) => y % yearStep === 0)
+              .map((y) => (
+                <text key={`yl${y}`} x={X(y)} y={12} textAnchor="middle" fill="#ffffff" fillOpacity={0.45}>
+                  {y}
+                </text>
+              ))}
+            <line x1={X(a)} x2={X(b)} y1={44} y2={44} stroke={ENTITY_COLORS.rider.glow} strokeWidth={2} />
+            {years.map((y) => {
+              const v = model.ownStories.get(y) ?? 0
+              if (!v) return null
+              const bh = 4 + (v / mx) * 20
+              return <rect key={`b${y}`} x={X(y) - cw / 2 + 1.5} y={44 - bh} width={cw - 3} height={bh} rx={3} fill={ENTITY_COLORS.rider.glow}><title>{`${y}: ${v} ${v > 1 ? "stories" : "story"}`}</title></rect>
+            })}
+            <text x={W - RIGHT + 8} y={40} fill="#ffffff" fillOpacity={0.4}>
+              no year
+            </text>
+            {[...guides].map(([y, cy]) => (
+              <line key={`g${y}`} x1={X(y)} x2={X(y)} y1={46} y2={cy} stroke="#ffffff" strokeOpacity={0.07} />
             ))}
-          </div>
-        ) : (
-          <p className="text-xs text-white/40">Anything without a year lands here.</p>
-        )}
+            {body}
+          </svg>
+        </div>
+        {/* Pinned names, same coordinates as the chart, over its left margin. */}
+        <svg width={L + 8} height={H} viewBox={`-8 0 ${L + 8} ${H}`} aria-hidden="true" style={{ fontFamily: FONT, fontSize: 11 }} className="pointer-events-none absolute left-0 top-0 select-none">
+          <rect x={-8} y={0} width={L + 2} height={H} fill="#161413" opacity={0.95} />
+          <text x={L - 10} y={42} textAnchor="end" fill="#ffffff" fontWeight={700} fontSize={13}>
+            {meName}
+          </text>
+          <g className="pointer-events-auto">{labels}</g>
+        </svg>
       </div>
-
-      {/* The axis */}
-      <div className="relative flex-1 overflow-y-auto overflow-x-hidden rounded-xl bg-white/[0.03] p-3">
-        {rows.length === 0 && stories.length === 0 ? (
-          <p className="py-10 text-center text-sm text-white/40">Your path builds here as you talk.</p>
-        ) : (
-          <div className="relative pb-6">
-            {/* Stories lane */}
-            <div className="relative mb-3 h-8">
-              {stories.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => onSelect(s.id)}
-                  title={s.name}
-                  className={cn(
-                    "absolute top-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-white whitespace-nowrap max-w-[9rem] truncate transition",
-                    touched === s.id && "ring-2 ring-white"
-                  )}
-                  style={{ ...anchor(pct(s.start_year! + 0.5)), background: ENTITY_COLORS.story.frame }}
-                >
-                  {s.name}
-                </button>
-              ))}
-            </div>
-            {/* Claim rows */}
-            <div className="space-y-1.5">
-              {rows.map((r) => {
-                const start = r.start_year!
-                const end = r.end_year && r.end_year > start ? r.end_year : null
-                const point = POINTS.has(r.predicate ?? "") || r.kind === "event" || r.kind === "board" || !end
-                const color = colorOf(r.kind)
-                const startPct = pct(point ? start + 0.5 : start)
-                const endPct = point ? startPct : pct(end! + 1)
-                // Label to the right of the mark, else to the left of it, else inside the bar.
-                const inside = endPct > 62 && endPct - startPct >= 26
-                const labelPos =
-                  endPct <= 62 ? { left: `calc(${endPct}% + 10px)` }
-                    : inside ? { left: `calc(${startPct}% + 8px)` }
-                      : { right: `calc(${100 - startPct}% + 10px)` }
-                return (
-                  <button
-                    key={r.id}
-                    onClick={() => onSelect(r.id)}
-                    className={cn("relative block h-6 w-full rounded text-left transition", touched === r.id ? "bg-white/10" : "hover:bg-white/5")}
-                  >
-                    {point ? (
-                      <span
-                        className={cn("absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full", touched === r.id && "ring-2 ring-white")}
-                        style={{ left: `${pct(start + 0.5)}%`, background: color }}
-                      />
-                    ) : (
-                      <span
-                        className={cn("absolute top-1/2 -translate-y-1/2 rounded-full", inside ? "h-4" : "h-2.5", r.approximate && "opacity-80", touched === r.id && "ring-2 ring-white")}
-                        style={{ left: `${pct(start)}%`, width: `${Math.max(1.5, pct(end! + 1) - pct(start))}%`, background: color }}
-                      />
-                    )}
-                    <span
-                      className={cn("absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[11px]", inside ? "font-semibold text-[#161413]" : "text-white/85")}
-                      style={labelPos}
-                    >
-                      {r.name}
-                      <span className={cn("ml-1", inside ? "text-[#161413]/60" : "text-white/45")}>
-                        {r.approximate ? "c. " : ""}
-                        {start}
-                        {end ? `-${end}` : ""}
-                      </span>
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-            {/* Ticks */}
-            <div className="absolute inset-x-0 bottom-0 h-5 border-t border-white/15">
-              {ticks.map((t) => (
-                <span key={t} className="absolute top-1 -translate-x-1/2 text-[10px] text-white/45" style={{ left: `${pct(t)}%` }}>
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      <p className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
+        Dots are a year, bars a run of years, dashed when it is a best guess. The top row is your stories per year.
+      </p>
     </div>
   )
 }
