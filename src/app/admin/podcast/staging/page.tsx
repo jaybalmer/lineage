@@ -86,6 +86,14 @@ export default async function PodcastStagingPage({ searchParams }: { searchParam
 
 // ── nodes ───────────────────────────────────────────────────────────────────
 
+/** Quick sorts shown as chips above the list (biggest first, names A to Z). */
+const SORT_CHIPS: { key: NodeSortKey; label: string }[] = [
+  { key: "mention_count", label: "Most mentions" },
+  { key: "episode_count", label: "Most episodes" },
+  { key: "story_count", label: "Most stories" },
+  { key: "name", label: "Name A to Z" },
+]
+
 function nodesHref(f: NodeFilters, patch: Partial<NodeFilters>): string {
   const next = { ...f, page: 1, ...patch }
   const p = new URLSearchParams()
@@ -183,6 +191,20 @@ async function NodesTab({ db, filters }: { db: ReturnType<typeof getServiceClien
           </FilterChip>
         ))}
       </div>
+      {/* Sort row: the same sorts as the column headers, but always visible, since
+          the Mentions and Eps columns are hidden on narrow screens. */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-3">
+        <span className="text-[11px] uppercase tracking-wide text-muted shrink-0">Sort</span>
+        {SORT_CHIPS.map((c) => (
+          <FilterChip
+            key={c.key}
+            href={nodesHref(filters, { sort: c.key, dir: null })}
+            active={effectiveNodeSort(filters).sort === c.key}
+          >
+            {c.label}
+          </FilterChip>
+        ))}
+      </div>
 
       <NodesToolbar type={filters.type ?? null} />
 
@@ -199,7 +221,7 @@ async function NodesTab({ db, filters }: { db: ReturnType<typeof getServiceClien
                 <SortTh f={filters} col="episode_count" label="Eps" title="Every episode this node is mentioned in" className="hidden sm:table-cell" />
                 <SortTh f={filters} col="kept_episode_count" label="Kept eps" title="Episodes with at least one story that is not trimmed" className="hidden sm:table-cell" />
                 <SortTh f={filters} col="story_count" label="Stories" title="Stories" />
-                <SortTh f={filters} col="mention_count" label="Mentions" title="Every mention of this node across all stories" className="hidden sm:table-cell" />
+                <SortTh f={filters} col="mention_count" label="Mentions" title="Every mention of this node across all stories" />
                 {STATUS_COLS.map((c) => (
                   <SortTh key={c.key} f={filters} col={c.key} label={c.label} title={c.title} className={cn(!c.mobile && "hidden sm:table-cell")} />
                 ))}
@@ -229,7 +251,7 @@ async function NodesTab({ db, filters }: { db: ReturnType<typeof getServiceClien
                       <div className="text-[10px]" title="Mentions whose name was inferred">{n.inferred_count} inferred</div>
                     )}
                   </td>
-                  <td className="px-2 py-2 text-right tabular-nums text-muted hidden sm:table-cell">{n.mention_count}</td>
+                  <td className="px-2 py-2 text-right tabular-nums text-muted">{n.mention_count}</td>
                   {STATUS_COLS.map((c) => {
                     const v = n[c.key]
                     return (
