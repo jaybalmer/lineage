@@ -3847,3 +3847,15 @@ Needs-a-year tray replaced by an archive-style path: sections per type, pinned n
 - tsc: clean
 
 Candidates must share a distinctive word with the query (generic words and years ignored, near spellings and stems allowed). Fixes Westbeach Classic -> Sprout Mountain, Baker Banked Slalom -> Mount McKay, Norquay -> Mount Rainier. similarity.test.mjs added. Draft data fix pending Jay's approval (GATED). Merged by Claude.
+
+## 2026-12-03 - Story Guide draft match correction (data only)
+- type: chore
+- pr: none
+- branch: main
+- ids: none
+- scope: story-guide-phase1
+- migration: GATED data fix applied with Jay's approval (UPDATE of 6 story_guide_items rows in Jay's own draft; no live tables)
+- status: merged
+- tsc: n/a
+
+Westbeach Classic 1989 and Baker Banked Slalom 1989 repointed to their catalog events. Per Jay: the 1987 North Americans were at Sunshine (draft item matched to event_1781460997348_uznyr, linked to Sunshine Village) and the Norquay contest was 1988 (item renamed, year 1988, matched to event_1777135229030_2d1nu, linked to Mount Norquay). Enchanted Kingdom and Grouse Mountain Snowboard Program lose their place matches and link to the Grouse Mountain draft item instead.
