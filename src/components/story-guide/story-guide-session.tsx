@@ -15,6 +15,7 @@ import { draftToGraphIndex } from "@/lib/story-guide/graph"
 import { findCandidates, matchedName, similarity } from "@/lib/story-guide/match"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
+import { openingInstruction } from "@/lib/story-guide/prompt"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
   emptyUsage, estimateCostUsd,
@@ -86,6 +87,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const extendedRef = useRef(false)
   const heardMsRef = useRef(0)
   const endFallbackRef = useRef<number | null>(null)
+  // Silence nudges: when nobody has spoken for a while, prompt the guide to ask
+  // an easy, specific question (at most twice per stretch of quiet).
+  const lastActivityRef = useRef(0)
+  const nudgesRef = useRef(0)
+  const speakingRef = useRef<"user" | "guide" | null>(null)
+  const pausedRef = useRef(false)
 
   // ── initial load: existing draft and time left today ──────────────────────
   useEffect(() => {
@@ -376,6 +383,17 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         wrapSentRef.current = true
         voiceRef.current?.note("Time is nearly up for this session. Wrap up now: give your short spoken recap, then call end_session.")
       }
+      // Quiet room: nobody talking for a while after the guide's last turn.
+      const quietFor = Date.now() - lastActivityRef.current
+      if (!pausedRef.current && speakingRef.current === null && nudgesRef.current < 2 && quietFor > (nudgesRef.current ? 30_000 : 20_000)) {
+        nudgesRef.current += 1
+        lastActivityRef.current = Date.now()
+        voiceRef.current?.note(
+          nudgesRef.current === 1
+            ? "They have gone quiet. Ask one short, easy, specific question to get them going: a year for something on their timeline that has none, a story about a place or event they mentioned, or what they want to add to their snowboard timeline next."
+            : "Still quiet. Ask one very easy question, and mention they can type a reply in the box below if that is easier."
+        )
+      }
       if (s >= capRef.current) void finish()
     }, 1000)
     return () => window.clearInterval(t)
@@ -403,7 +421,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         const cur = usageRef.current
         for (const [k, v] of Object.entries(d)) cur[k as keyof GuideUsage] += v ?? 0
       },
-      onSpeaking: (who) => setSpeaking(who),
+      onSpeaking: (who) => {
+        speakingRef.current = who
+        lastActivityRef.current = Date.now()
+        if (who === "user") nudgesRef.current = 0
+        setSpeaking(who)
+      },
       onAudioIdle: () => {
         if (endingRef.current) window.setTimeout(() => finishRef.current(), 600)
       },
@@ -450,7 +473,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ resume }),
     })
-    const d = (await res.json().catch(() => ({}))) as { session_id?: string; client_secret?: string; cap_seconds?: number; error?: string }
+    const d = (await res.json().catch(() => ({}))) as { session_id?: string; client_secret?: string; cap_seconds?: number; first_name?: string | null; error?: string }
     if (!res.ok || !d.session_id || !d.client_secret) {
       v.close()
       voiceRef.current = null
@@ -481,15 +504,19 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       return
     }
     startedAtRef.current = Date.now()
+    lastActivityRef.current = Date.now()
+    nudgesRef.current = 0
     setElapsed(0)
     setPhase("live")
     trackEvent("content", "story_guide_started", { session_id: d.session_id, resume, items: draftRef.current.items.length })
-    v.respond()
+    v.note(openingInstruction(draftRef.current.items, d.first_name ?? null))
   }, [dispatch, draftRef])
 
   const togglePause = useCallback(() => {
     setPaused((p) => {
       voiceRef.current?.setMuted(!p)
+      pausedRef.current = !p
+      lastActivityRef.current = Date.now()
       return !p
     })
   }, [])
@@ -612,6 +639,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               const text = typed.trim()
               if (!text || phase !== "live") return
               voiceRef.current?.sendText(text)
+              lastActivityRef.current = Date.now()
+              nudgesRef.current = 0
               transcriptRef.current.push({ role: "user", text, at: new Date().toISOString() })
               setCaption(text)
               setTyped("")
@@ -619,7 +648,10 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           >
             <input
               value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+              onChange={(e) => {
+                setTyped(e.target.value)
+                lastActivityRef.current = Date.now()
+              }}
               disabled={phase !== "live"}
               placeholder="Or type a reply: a name, a spelling, a correction…"
               aria-label="Type a reply to the guide"
@@ -735,7 +767,7 @@ function EndPanel({ summary, remaining, onKeepGoing }: { summary: EndSummary; re
 function MicDot({ level, state }: { level: number; state: "on" | "paused" | "guide" }) {
   const color = state === "paused" ? "#78716c" : state === "guide" ? "#a78bfa" : "#4ade80"
   return (
-    <span className="relative inline-flex h-4 w-4 items-center justify-center" title={state === "paused" ? "Paused" : state === "guide" ? "Linestry is speaking" : "Mic on"}>
+    <span className="relative inline-flex h-4 w-4 items-center justify-center" title={state === "paused" ? "Paused" : state === "guide" ? "The guide is speaking" : "Mic on"}>
       <span className="absolute inset-0 rounded-full opacity-40" style={{ background: color, transform: `scale(${1 + level * 1.4})` }} />
       <span className="relative h-2.5 w-2.5 rounded-full" style={{ background: color }} />
     </span>
