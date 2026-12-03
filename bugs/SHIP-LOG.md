@@ -3787,3 +3787,15 @@ Lens row "FNRad Archive" (/fnrad/archive) is now "FNRad" (/fnrad).
 - tsc: clean
 
 Voice interview at /me/story-guide over OpenAI Realtime gpt-realtime-2.1-mini (WebRTC, server-minted client secret), live constellation and SessionPath, private draft tables only, 30 min session and 60 min daily caps, cost estimate on end, resume. Admin toggle beside Editor. Pre-flight all passed; live boards with image 6 of 3,674. Live voice and signed-in admin toggle not exercised (needs Jay's mic and session). OPENAI_API_KEY must be in Vercel env. Phase 2 waits for Jay's cost-per-minute report. Merged by Claude.
+
+## 2026-12-03 - Story Guide mic blocked by Permissions-Policy (#340)
+- type: feature
+- pr: #340
+- branch: fix/story-guide-mic-permission
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #339. next.config.ts sent microphone=() site-wide, so Chrome refused getUserMedia with no prompt. Now microphone=(self) site-wide (route-scoped allow fails after client-side navigation). Merged by Claude.
