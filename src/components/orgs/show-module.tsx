@@ -143,7 +143,7 @@ export function ShowModule(props: ShowModuleProps) {
   if (isEmpty && !isEditor) return null
 
   return (
-    <section className={`${card ? "" : "mb-8 "}rounded-2xl border border-border-default bg-surface p-5 sm:p-6`}>
+    <section className={`${card ? "h-full " : "mb-8 "}rounded-2xl border border-border-default bg-surface p-5 sm:p-6`}>
       {curating && (
         <StackCurateModal
           title="Curate the canon"
@@ -167,9 +167,12 @@ export function ShowModule(props: ShowModuleProps) {
       {/* Show header + editor controls */}
       <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
         {card ? (
-          <h2 className="text-xl text-foreground" style={{ fontFamily: "var(--font-wordmark)" }}>
-            Every episode, mapped
-          </h2>
+          <div>
+            <div className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-1">Episodes</div>
+            <h2 className="text-lg text-foreground" style={{ fontFamily: "var(--font-wordmark)" }}>
+              Every episode, mapped
+            </h2>
+          </div>
         ) : (
           <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
             <span aria-hidden>🎙</span> The show
@@ -207,8 +210,8 @@ export function ShowModule(props: ShowModuleProps) {
       {card && (
         <div className="mb-6 last:mb-0">
           <p className="text-sm text-muted font-light leading-relaxed max-w-xl">
-            We have mapped the stories told in each of the {loading ? "" : `${liveCount.toLocaleString("en-US")} `}
-            {card.showLabel} episodes. Find an episode by guest, season or year.
+            {loading ? "" : `${liveCount.toLocaleString("en-US")} `}{card.showLabel} episodes, each one mapped to the
+            stories told in it. Find one by guest, season or year.
           </p>
           <Link
             href={card.episodesHref}
@@ -245,8 +248,12 @@ export function ShowModule(props: ShowModuleProps) {
       </div>
       )}
 
-      {/* Canon (curated highlights) — only when present or curatable */}
-      {(loading || (payload && payload.entries.length > 0) || isEditor) && (
+      {/* Canon (curated highlights). The full list variant shows it when present
+          or curatable; the compact card only when it has entries (editors still
+          reach "Curate canon" from the header controls). */}
+      {(card
+        ? !loading && !!payload && payload.entries.length > 0
+        : loading || (payload && payload.entries.length > 0) || isEditor) && (
         <div>
           <div className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2">Canon</div>
           {loading ? (
