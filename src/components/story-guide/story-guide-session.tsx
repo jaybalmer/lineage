@@ -314,6 +314,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       case "update_item": {
         const id = resolveId(s, args.id)
         if (!id) return { error: `No item ${String(args.id)}` }
+        if (s.items.find((i) => i.id === id)?.status === "saved") return { error: "That item is already saved to their timeline. Changes to it are made on their timeline, not here. Add a new item if this is something different." }
         const { id: _drop, ...rest } = args
         void _drop
         const patch = toPatch(rest)
@@ -334,6 +335,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       case "remove_item": {
         const id = resolveId(s, args.id)
         if (!id) return { error: `No item ${String(args.id)}` }
+        if (s.items.find((i) => i.id === id)?.status === "saved") return { error: "That item is already saved to their timeline. Changes to it are made on their timeline, not here. Add a new item if this is something different." }
         updateItem(id, { status: "removed" })
         return { ok: true }
       }
@@ -910,9 +912,10 @@ function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
                 <p className="text-sm text-white">
                   {st.name}
                   {st.start_year ? <span className="text-white/45"> · {st.start_year}</span> : null}
-                  {!hasMedia(st) && <span className="ml-2 rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50">add a photo</span>}
+                  {st.status === "saved" && <span className="ml-2 text-[11px] text-[#4ade80]">✓ saved</span>}
+                  {!hasMedia(st) && st.status !== "saved" && <span className="ml-2 rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50">add a photo</span>}
                 </p>
-                <StoryMedia item={st} meId={meId} onPatch={(p) => onPatch(st.id, p)} />
+                <StoryMedia item={st} meId={meId} onPatch={(p) => onPatch(st.id, p)} disabled={st.status === "saved"} />
               </li>
             ))}
           </ul>
@@ -951,6 +954,28 @@ function ItemCard({ item, matched, onClose, onSave, onRemove }: {
   const yr = (v: string) => {
     const n = Number(v)
     return v.trim() && Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null
+  }
+  if (item.status === "saved") {
+    return (
+      <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
+        <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#26221F] p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-wide text-white/50">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorOf(item.kind) }} />
+            {item.kind}
+          </div>
+          <p className="text-base font-semibold"><span className="text-[#4ade80]">✓</span> {item.name}</p>
+          <p className="mt-1 text-xs text-white/55">
+            Saved to your timeline{item.start_year ? `, ${item.start_year}${item.end_year && item.end_year !== item.start_year ? ` to ${item.end_year}` : ""}` : ""}.
+            {matched ? ` Linked to ${matched}.` : ""} Change it on your timeline.
+          </p>
+          {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-black/20 p-2 text-xs text-white/70">{item.body}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <Link href="/me/timeline" className="rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/10">Open my timeline</Link>
+            <button onClick={onClose} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/15">Close</button>
+          </div>
+        </div>
+      </div>
+    )
   }
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>

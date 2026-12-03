@@ -82,7 +82,8 @@ function undatedByPriority(live: GapItem[], suggested: Map<string, number>): Gap
   const seen = new Set<string>()
   const dated = new Set(live.filter((i) => i.start_year).map((i) => `${i.kind}:${nameKey(i.name)}`))
   return live
-    .filter((i) => ENTITY_KINDS.has(i.kind) && !i.start_year)
+    // Saved items are on the timeline already; their years are fixed there.
+    .filter((i) => ENTITY_KINDS.has(i.kind) && !i.start_year && i.status !== "saved")
     .filter((i) => {
       const k = `${i.kind}:${nameKey(i.name)}`
       if (seen.has(k) || dated.has(k)) return false
@@ -118,7 +119,7 @@ export function suggestYears(items: GapItem[]): Map<string, number> {
   for (let pass = 0; pass < 2; pass++) {
     const found: [string, number][] = []
     for (const i of live) {
-      if (year.has(i.id)) continue
+      if (year.has(i.id) || i.status === "saved") continue
       const ys = [...(near.get(i.id) ?? [])].map((n) => year.get(n)).filter((y): y is number => typeof y === "number")
       if (ys.length) found.push([i.id, Math.min(...ys)])
     }

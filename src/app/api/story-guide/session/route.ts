@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getServiceClient } from "@/lib/auth"
 import { requireStoryGuide } from "@/lib/story-guide-access"
-import { buildInstructions, gapsForInstructions, summariseDraft } from "@/lib/story-guide/prompt"
+import { buildInstructions, gapsForInstructions, mentionsForInstructions, summariseDraft } from "@/lib/story-guide/prompt"
 import { GUIDE_TOOLS } from "@/lib/story-guide/tools"
 import { countedSeconds, loadDraft, loadMentions, remainingToday } from "@/lib/story-guide/server"
 import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL } from "@/lib/story-guide/types"
@@ -61,9 +61,9 @@ export async function POST(req: NextRequest) {
   const { data: profile } = await db.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
   const firstName = typeof profile?.display_name === "string" ? profile.display_name.trim().split(/\s+/)[0] || null : null
 
-  const draft = body.resume === true ? await loadDraft(db, user.id) : []
+  const [draft, mentions] = await Promise.all([body.resume === true ? loadDraft(db, user.id) : Promise.resolve([]), loadMentions(db, user.id)])
   const resumeSummary = draft.length
-    ? summariseDraft(draft.map((i, k) => ({ handle: `i${k + 1}`, kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, predicate: i.predicate, matched: Boolean(i.matched_id) })))
+    ? summariseDraft(draft.map((i, k) => ({ handle: `i${k + 1}`, kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, predicate: i.predicate, matched: Boolean(i.matched_id), saved: i.status === "saved" })))
     : null
 
   const mint = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       session: {
         type: "realtime",
         model: GUIDE_MODEL,
-        instructions: buildInstructions({ firstName, resumeSummary, gaps: draft.length ? gapsForInstructions(draft, new Date().getFullYear()) : null, today: new Date().toISOString().slice(0, 10) }),
+        instructions: buildInstructions({ firstName, resumeSummary, mentions: mentionsForInstructions(mentions), gaps: draft.length ? gapsForInstructions(draft, new Date().getFullYear()) : null, today: new Date().toISOString().slice(0, 10) }),
         audio: {
           output: { voice: GUIDE_VOICE },
           input: {
