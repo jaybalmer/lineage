@@ -34,6 +34,7 @@ export class RealtimeVoice {
   /** Tool outputs were sent during the current response: ask for one reply when it finishes. */
   private replyOwed = false
   private ending = false
+  private guideSpeaking = false
 
   constructor(private h: RealtimeHandlers) {}
 
@@ -110,6 +111,17 @@ export class RealtimeVoice {
   /** Ask the guide to speak now (first greeting), optionally with a nudge. */
   respond(instructions?: string) {
     this.send(instructions ? { type: "response.create", response: { instructions } } : { type: "response.create" })
+  }
+
+  /** A typed reply from the person: interrupts the guide if it is talking,
+   *  then goes in as a user message and asks for a reply. */
+  sendText(text: string) {
+    if (this.guideSpeaking) {
+      this.send({ type: "response.cancel" })
+      this.send({ type: "output_audio_buffer.clear" })
+    }
+    this.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } })
+    this.respond()
   }
 
   /** Tell the guide something as a system note, then let it reply. */
@@ -193,8 +205,12 @@ export class RealtimeVoice {
         this.replyOwed = false
         break
       }
+      case "output_audio_buffer.started":
+        this.guideSpeaking = true
+        break
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
+        this.guideSpeaking = false
         this.h.onAudioIdle()
         break
       case "error": {

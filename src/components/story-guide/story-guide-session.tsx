@@ -12,11 +12,12 @@ import { useLineageStore } from "@/store/lineage-store"
 import { trackEvent } from "@/lib/analytics"
 import { cn } from "@/lib/utils"
 import { draftToGraphIndex } from "@/lib/story-guide/graph"
-import { findCandidates, matchedName } from "@/lib/story-guide/match"
+import { findCandidates, matchedName, similarity } from "@/lib/story-guide/match"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
 import {
-  ITEM_KINDS, MATCH_TYPES, WRAP_UP_AT_SECONDS, emptyUsage, estimateCostUsd,
+  CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
+  emptyUsage, estimateCostUsd,
   type DraftItem, type GuideUsage, type ItemKind, type ItemPatch, type MatchType, type TranscriptLine,
 } from "@/lib/story-guide/types"
 import { SessionPath, colorOf } from "./session-path"
@@ -25,6 +26,13 @@ type Phase = "loading" | "ready" | "miccheck" | "connecting" | "live" | "ending"
 type EndSummary = { seconds: number; counts: Record<string, number>; total: number; undated: number; cost: number }
 
 const PULSE_MS = 2600
+
+/** A four-digit year spoken into a name ("Westbeach Classic (1990)"). The
+ *  guide is told to use start_year, but this catches the slip. */
+const yearFromName = (name: string | undefined): number | null => {
+  const m = name?.match(/\b(19[6-9]\d|20[0-4]\d)\b/)
+  return m ? Number(m[1]) : null
+}
 
 function useDraft() {
   const ref = useRef<DraftState>(initialDraft)
@@ -61,6 +69,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const [mobile, setMobile] = useState(false)
   const [pulseClock, setPulseClock] = useState(0)
   const [capSeconds, setCapSeconds] = useState(0)
+  const [extended, setExtended] = useState(false)
+  const [typed, setTyped] = useState("")
 
   const voiceRef = useRef<RealtimeVoice | null>(null)
   const sessionIdRef = useRef<string | null>(null)
@@ -72,6 +82,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const endingRef = useRef(false)
   const finishedRef = useRef(false)
   const wrapSentRef = useRef(false)
+  const checkInSentRef = useRef(false)
+  const extendedRef = useRef(false)
   const heardMsRef = useRef(0)
   const endFallbackRef = useRef<number | null>(null)
 
@@ -164,6 +176,13 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     const sid = sessionIdRef.current
     const patch = toPatch(args)
     if (!sid || !patch.kind || !patch.name) return null
+    if (!patch.start_year) {
+      const y = yearFromName(patch.name)
+      if (y) {
+        patch.start_year = y
+        patch.approximate = patch.approximate ?? true
+      }
+    }
     const item: DraftItem = {
       id: crypto.randomUUID(),
       session_id: sid,
@@ -208,7 +227,13 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         if (!type || typeof args.name !== "string") return { error: "type and name required" }
         const c = findCandidates(catalogRef.current, type, args.name)
         const strong = c.filter((x) => x.score >= 0.85)
+        const query = args.name
+        const inDraft = s.items
+          .filter((i) => i.status !== "removed" && (i.kind === type || i.matched_type === type))
+          .filter((i) => similarity(query, i.name) >= 0.8 || (i.matched_id && c.some((x) => x.id === i.matched_id && x.score >= 0.85)))
+          .map((i) => ({ handle: s.handleOf[i.id], name: i.name, start_year: i.start_year }))
         return {
+          in_draft: inDraft,
           candidates: c.map(({ id, name, detail }) => ({ id, name, detail })),
           advice: !c.length
             ? "No catalog match. Add it unmatched."
@@ -217,6 +242,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               : c[0].score >= 0.85
                 ? "One clear match."
                 : "Weak match. Confirm with the person before using it.",
+          ...(inDraft.length ? { note: "Already in the draft: update or link to that handle instead of adding a duplicate, unless this is a different year of the same event." } : {}),
         }
       }
       case "add_item": {
@@ -229,7 +255,13 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         if (!id) return { error: `No item ${String(args.id)}` }
         const { id: _drop, ...rest } = args
         void _drop
-        updateItem(id, toPatch(rest))
+        const patch = toPatch(rest)
+        const current = s.items.find((i) => i.id === id)
+        if (patch.name && !("start_year" in rest) && !current?.start_year) {
+          const y = yearFromName(patch.name)
+          if (y) patch.start_year = y
+        }
+        updateItem(id, patch)
         return { ok: true, handle: s.handleOf[id] }
       }
       case "remove_item": {
@@ -245,6 +277,21 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           unconfirmed: live.filter((i) => i.matched_id && !i.match_confirmed).map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
           unmatched: live.filter((i) => !i.matched_id && i.kind !== "story" && i.kind !== "now").map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
         }
+      }
+      case "list_items": {
+        return {
+          items: s.items
+            .filter((i) => i.status !== "removed")
+            .map((i) => ({ handle: s.handleOf[i.id], kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, matched: Boolean(i.matched_id) })),
+        }
+      }
+      case "extend_session": {
+        if (capRef.current <= SESSION_TARGET_SECONDS + 60) {
+          return { ok: false, note: "There is no time left today to extend. Wrap up with the recap." }
+        }
+        extendedRef.current = true
+        setExtended(true)
+        return { ok: true, minutes_left: Math.floor((capRef.current - (Date.now() - startedAtRef.current) / 1000) / 60) }
       }
       case "end_session": {
         endingRef.current = true
@@ -301,10 +348,21 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     const t = window.setInterval(() => {
       const s = Math.round((Date.now() - startedAtRef.current) / 1000)
       setElapsed(s)
-      const wrapAt = Math.min(WRAP_UP_AT_SECONDS, capRef.current - 120)
+      if (endingRef.current) {
+        if (s >= capRef.current) void finish()
+        return
+      }
+      const cap = capRef.current
+      const canExtend = cap > SESSION_TARGET_SECONDS + 60
+      // 15-minute check-in: offer to keep going (only if today's time allows it).
+      if (!extendedRef.current && !checkInSentRef.current && canExtend && s >= CHECK_IN_AT_SECONDS) {
+        checkInSentRef.current = true
+        voiceRef.current?.note("You are about 13 minutes in. Finish the thread you are on, then ask whether they would like to keep going for up to another 15 minutes. If yes, call extend_session. If no, give the recap and call end_session.")
+      }
+      const wrapAt = !extendedRef.current && canExtend ? UNEXTENDED_WRAP_AT_SECONDS : Math.min(WRAP_UP_AT_SECONDS, cap - 120)
       if (!wrapSentRef.current && s >= wrapAt) {
         wrapSentRef.current = true
-        voiceRef.current?.note("About two minutes are left in this session. Wrap up now: give your short spoken recap, then call end_session.")
+        voiceRef.current?.note("Time is nearly up for this session. Wrap up now: give your short spoken recap, then call end_session.")
       }
       if (s >= capRef.current) void finish()
     }, 1000)
@@ -396,6 +454,9 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     endingRef.current = false
     finishedRef.current = false
     wrapSentRef.current = false
+    checkInSentRef.current = false
+    extendedRef.current = false
+    setExtended(false)
     try {
       await v.connect(d.client_secret)
     } catch (e) {
@@ -452,7 +513,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   }
 
   const isLive = phase === "live" || phase === "ending"
-  const timeLeft = Math.max(0, capSeconds - elapsed)
+  const sessionLength = extended ? capSeconds : Math.min(SESSION_TARGET_SECONDS, capSeconds)
+  const timeLeft = Math.max(0, sessionLength - elapsed)
 
   return (
     <div className="space-y-4">
@@ -499,19 +561,29 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         </div>
       )}
 
+      {/* What this is, on screen for the whole session */}
+      {isLive && (
+        <div className="rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-4 py-2.5 text-sm text-white/85">
+          <span className="font-semibold text-white">Linestry AI story guide.</span>{" "}
+          An AI interviewer that helps you capture and connect your stories. It can mishear: fix anything by saying so, typing below, or tapping an item.
+        </div>
+      )}
+
       {/* Conversation strip */}
       {isLive && (
         <div className="sticky bottom-3 z-10 rounded-2xl border border-white/10 bg-[#26221F]/95 p-4 shadow-xl backdrop-blur">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-[15px] font-semibold text-white">
-                {phase === "ending" ? "Wrapping up…" : guideLine || "Linestry is about to say hello…"}
+                {phase === "ending" ? "Wrapping up…" : guideLine || "Your guide is about to say hello…"}
               </p>
               <p className="min-h-[1.25rem] truncate text-sm text-white/55">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : "on"} />
-              <span className="text-xs tabular-nums text-white/50" title="Time left in this session">{fmtClock(timeLeft)}</span>
+              <span className="text-xs tabular-nums text-white/50" title={extended ? "Time left (extended to 30 minutes)" : "Time left in this 15-minute session"}>
+                {fmtClock(timeLeft)} left{extended ? " · extended" : ""}
+              </span>
               <button onClick={togglePause} disabled={phase === "ending"} className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40">
                 {paused ? "Resume" : "Pause"}
               </button>
@@ -520,6 +592,31 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               </button>
             </div>
           </div>
+          {/* Typed replies: a spelling, a name, or a quiet room */}
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const text = typed.trim()
+              if (!text || phase !== "live") return
+              voiceRef.current?.sendText(text)
+              transcriptRef.current.push({ role: "user", text, at: new Date().toISOString() })
+              setCaption(text)
+              setTyped("")
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              disabled={phase !== "live"}
+              placeholder="Or type a reply: a name, a spelling, a correction…"
+              aria-label="Type a reply to the guide"
+              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#3B82F6] disabled:opacity-40"
+            />
+            <button type="submit" disabled={!typed.trim() || phase !== "live"} className="rounded-lg bg-[#3B82F6] px-3 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
+              Send
+            </button>
+          </form>
         </div>
       )}
 
@@ -558,7 +655,7 @@ function StartPanel(props: {
           <p className="max-w-xl text-sm text-white/70">
             {hasDraft
               ? "Your draft from last time is below. Keep going and Linestry picks up from the gaps."
-              : "Talk through your history and Linestry interviews you, one short question at a time. Your constellation and path build on screen as you speak."}
+              : "Talk through your history and an AI story guide interviews you, podcast style, one question at a time. Your constellation and path build on screen as you speak. A session runs about 15 minutes, and you can keep going to 30."}
           </p>
           <p className="text-xs text-white/45">
             Linestry is an AI. Everything lands in a private draft; nothing goes on the site until you review it. Your words are kept as text, never audio.
