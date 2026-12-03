@@ -3727,3 +3727,15 @@ Follow-up to #331/#332. Board page order is now Stories, Rider stories, Riders w
 - tsc: clean
 
 Staging Nodes tab gains a Sort chip row (Most mentions, Most episodes, Most stories, Name A to Z) that works at every width, and the Mentions column now shows on mobile. Pair with the "Close match, check it" filter to review near matches highest-mention first. Signed-in render not exercised (no admin session in preview); sort query verified in SQL. Merged by Claude.
+
+## 2026-12-02 - FNRad landing page refresh (feature)
+- type: feature
+- pr: #336
+- branch: feat/fnrad-landing-refresh
+- ids: none
+- scope: fnrad-landing-refresh
+- migration: none
+- status: merged
+- tsc: clean
+
+/fnrad widened to a max-w-5xl landing page: Season 12 title, archive card, Latest episode card (YouTube thumbnail, replaces This week's challenge) beside a new shared pool card, then small Linestry + Episodes cards. Inline episode list removed; /fnrad/episodes is the one list and its back link follows ?from=hub|brand. Brand page mirrors the layout with a compact Season 12 module and smaller Episodes card. Verified anon at 1280 and 375 px; editor view of the brand page not exercised. Merged by Claude.
