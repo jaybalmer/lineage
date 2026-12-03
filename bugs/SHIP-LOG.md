@@ -3763,3 +3763,15 @@ Home resort showed Cypress to the owner and Norquay to everyone else. Edit Profi
 - tsc: n/a
 
 Remapped two early members' mock-list resort ids to the real catalog ids for the resorts they picked. John Kamitakahara (p19, Norquay) left as is per Jay; test accounts untouched.
+
+## 2026-12-03 - FNRad menu slot goes to the landing page (#338)
+- type: feature
+- pr: #338
+- branch: feat/nav-fnrad-hub
+- ids: none
+- scope: nav-fnrad-hub-link
+- migration: none
+- status: merged
+- tsc: clean
+
+Lens row "FNRad Archive" (/fnrad/archive) is now "FNRad" (/fnrad).
