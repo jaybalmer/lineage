@@ -62,9 +62,15 @@ export const emptyUsage = (): GuideUsage => ({
 // ── caps and model (D2, D11) ────────────────────────────────────────────────
 
 export const GUIDE_MODEL = "gpt-realtime-2.1-mini"
-export const GUIDE_VOICE = "marin"
+/** A male voice, per Jay after the first session (podcast-interviewer feel). */
+export const GUIDE_VOICE = "cedar"
 export const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe"
 
+/** The guided arc runs about 15 minutes, then offers to extend to the 30-minute cap. */
+export const SESSION_TARGET_SECONDS = 15 * 60
+export const CHECK_IN_AT_SECONDS = 13 * 60
+/** No answer to the check-in by now: wrap up. */
+export const UNEXTENDED_WRAP_AT_SECONDS = 17 * 60
 export const SESSION_CAP_SECONDS = 30 * 60
 export const WRAP_UP_AT_SECONDS = 28 * 60
 export const DAILY_CAP_SECONDS = 60 * 60

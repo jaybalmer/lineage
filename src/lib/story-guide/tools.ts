@@ -8,7 +8,7 @@ const YEAR = { type: "integer", minimum: 1960, maximum: 2100 }
 
 const ITEM_FIELDS = {
   kind: KIND,
-  name: { type: "string", description: "As spoken, cleaned up. For a story, a short title." },
+  name: { type: "string", description: "As spoken, cleaned up. A year may stay in the name when that is how it is known (1986 World Snowboarding Championships), but always set start_year too. For a story, a short title." },
   matched_type: { ...MATCH, description: "Catalog type, only when using a find_entity candidate." },
   matched_id: { type: "string", description: "Catalog id from find_entity, only when the match is clear or confirmed." },
   match_confirmed: { type: "boolean", description: "True when the person confirmed the match, or only one candidate clearly fit." },
@@ -27,7 +27,7 @@ export const GUIDE_TOOLS = [
   {
     type: "function",
     name: "find_entity",
-    description: "Search the Linestry catalog for a person, place, brand or shop (org), event or board. Returns up to 5 candidates with id, name and a detail to tell them apart.",
+    description: "Search the archive catalog for a person, place, brand or shop (org), event or board. Returns up to 5 catalog candidates (id, name, a detail to tell them apart) and in_draft: items already in this person's draft that match, by handle.",
     parameters: {
       type: "object",
       properties: { type: MATCH, name: { type: "string" } },
@@ -60,6 +60,18 @@ export const GUIDE_TOOLS = [
     type: "function",
     name: "list_gaps",
     description: "List items with no year and items whose match is unconfirmed.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    type: "function",
+    name: "list_items",
+    description: "List every item in the draft with its handle, kind, name and years. Use when you need to find the right item to fix.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    type: "function",
+    name: "extend_session",
+    description: "Call when the person says yes to keeping going past 15 minutes. Extends the session to 30 minutes.",
     parameters: { type: "object", properties: {} },
   },
   {
