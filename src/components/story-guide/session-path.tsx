@@ -7,10 +7,15 @@
 // dots for a year and bars for a run of years on a shared year axis, and a
 // "no year" column on the right for anything undated. Repeats of the same thing
 // (Westbeach Classic 1990, 1991, ...) share one row. Plain SVG.
+//
+// A row with an undated item is a click target: hover shows the year under the
+// pointer, a click places the item there (approximate). A hollow dashed dot is
+// the year its links suggest; clicking it accepts the guess.
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ENTITY_COLORS, type EntityKind } from "@/lib/entity-colors"
 import { normalise } from "@/lib/story-guide/match"
+import { suggestYears } from "@/lib/story-guide/gaps"
 import type { DraftItem, ItemKind } from "@/lib/story-guide/types"
 
 export const KIND_COLOR: Record<ItemKind, EntityKind> = {
@@ -65,8 +70,17 @@ function rowName(items: DraftItem[]): string {
   return clean.sort((a, b) => a.length - b.length)[0]
 }
 
-export function SessionPath({ items, touched, me, onSelect }: { items: DraftItem[]; touched: string | null; me: string; onSelect: (id: string) => void }) {
+export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
+  items: DraftItem[]
+  touched: string | null
+  me: string
+  onSelect: (id: string) => void
+  /** Set an undated item's year from a click on its row. */
+  onPlaceYear?: (id: string, year: number) => void
+}) {
   const wrapRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [hover, setHover] = useState<{ row: string; year: number } | null>(null)
   const [width, setWidth] = useState(560)
   useEffect(() => {
     const el = wrapRef.current
@@ -89,8 +103,13 @@ export function SessionPath({ items, touched, me, onSelect }: { items: DraftItem
       rows: rows.filter((r) => s.kinds.includes(r.kind)).sort((a, b) => a.first - b.first || a.name.localeCompare(b.name)),
     })).filter((s) => s.rows.length)
     const years = live.filter((i) => i.start_year).flatMap((i) => [i.start_year!, Math.min(MAX_YEAR, i.end_year ?? i.start_year!)])
-    let lo = years.length ? Math.min(...years) - 1 : MAX_YEAR - 10
-    let hi = years.length ? Math.max(...years) + 1 : MAX_YEAR
+    const undated = live.filter((i) => !i.start_year).length
+    // Leave room either side to place an undated item outside the dated range.
+    const room = undated ? 3 : 1
+    // Snapped to five-year marks so placing a year near the edge does not shift
+    // the axis under the pointer between clicks.
+    let lo = years.length ? Math.floor((Math.min(...years) - room) / 5) * 5 : MAX_YEAR - 10
+    let hi = years.length ? Math.min(MAX_YEAR, Math.ceil((Math.max(...years) + room) / 5) * 5) : MAX_YEAR
     if (hi - lo < 10) {
       const pad = 10 - (hi - lo)
       lo -= Math.floor(pad / 2)
@@ -98,8 +117,7 @@ export function SessionPath({ items, touched, me, onSelect }: { items: DraftItem
     }
     const ownStories = new Map<number, number>()
     for (const i of live) if (i.kind === "story" && i.start_year) ownStories.set(i.start_year, (ownStories.get(i.start_year) ?? 0) + 1)
-    const undated = live.filter((i) => !i.start_year).length
-    return { sections, range: [lo, hi] as const, ownStories, undated, total: live.length }
+    return { sections, range: [lo, hi] as const, ownStories, undated, total: live.length, suggested: suggestYears(live) }
   }, [items])
 
   if (!model.total) {
@@ -154,8 +172,47 @@ export function SessionPath({ items, touched, me, onSelect }: { items: DraftItem
       const dots = r.dated.filter((i) => !(i.end_year && i.end_year > i.start_year!))
       const spans = r.dated.filter((i) => i.end_year && i.end_year > i.start_year!)
       const pts = dots.map((i) => i.start_year!)
+      const target = onPlaceYear ? r.undated[0] : undefined
+      const guess = target ? model.suggested.get(target.id) : undefined
+      const hv = hover?.row === r.key ? hover.year : null
       body.push(
         <g key={`r${r.key}`}>
+          {target && (
+            <rect
+              x={X(a) - cw / 2}
+              y={y0}
+              width={(b - a + 1) * cw}
+              height={rh}
+              fill="#ffffff"
+              fillOpacity={hv !== null ? 0.04 : 0}
+              className="cursor-crosshair"
+              onMouseMove={(e) => {
+                const box = svgRef.current?.getBoundingClientRect()
+                if (!box) return
+                const yr = Math.max(a, Math.min(b, a + Math.floor((e.clientX - box.left - L) / cw)))
+                if (hover?.row !== r.key || hover.year !== yr) setHover({ row: r.key, year: yr })
+              }}
+              onMouseLeave={() => setHover(null)}
+              onClick={(e) => {
+                const box = svgRef.current?.getBoundingClientRect()
+                if (!box) return
+                const yr = Math.max(a, Math.min(b, a + Math.floor((e.clientX - box.left - L) / cw)))
+                setHover(null)
+                onPlaceYear?.(target.id, yr)
+              }}
+            >
+              <title>{`Click a year to place ${target.name}`}</title>
+            </rect>
+          )}
+          {guess !== undefined && guess >= a && guess <= b && hv === null && (
+            <circle cx={X(guess)} cy={cy} r={5} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="2 2" className="pointer-events-none" />
+          )}
+          {hv !== null && (
+            <g className="pointer-events-none">
+              <circle cx={X(hv)} cy={cy} r={5} fill={color} fillOpacity={0.6} stroke="#ffffff" strokeWidth={1.5} />
+              <text x={X(hv)} y={cy - 9} textAnchor="middle" fill="#ffffff" fontWeight={700} fontSize={10}>{hv}</text>
+            </g>
+          )}
           {pts.length > 1 && <line x1={X(Math.min(...pts))} x2={X(Math.max(...pts))} y1={cy} y2={cy} stroke={color} strokeWidth={2} opacity={0.4} />}
           {spans.map((i) => {
             const p = i.start_year!
@@ -230,13 +287,15 @@ export function SessionPath({ items, touched, me, onSelect }: { items: DraftItem
   return (
     <div ref={wrapRef} className="w-full">
       <p className="px-1 pb-2 text-xs text-white/50">
-        {model.undated > 0 ? `${model.undated} of ${model.total} still need a year. Tap any one to add it.` : `All ${model.total} have a year.`}
+        {model.undated > 0
+          ? `${model.undated} of ${model.total} still need a year. ${onPlaceYear ? "Click a row at a year to place it; a dashed dot is the year its links suggest." : "Tap any one to add it."}`
+          : `All ${model.total} have a year.`}
       </p>
       <div className="relative">
         <div className="overflow-x-auto pb-2">
-          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Your path: ${model.total} items`} style={{ fontFamily: FONT, fontSize: 11 }} className="block select-none">
+          <svg ref={svgRef} width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Your path: ${model.total} items`} style={{ fontFamily: FONT, fontSize: 11 }} className="block select-none">
             {years
-              .filter((y) => y % yearStep === 0)
+              .filter((y) => y % yearStep === 0 && X(y) - L >= 14)
               .map((y) => (
                 <text key={`yl${y}`} x={X(y)} y={12} textAnchor="middle" fill="#ffffff" fillOpacity={0.45}>
                   {y}

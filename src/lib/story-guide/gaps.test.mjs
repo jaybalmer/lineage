@@ -26,3 +26,19 @@ test("never asks about first board; asks gaps only", () => {
 test("empty draft has no gaps to ask", () => {
   assert.deepEqual(gapQuestions(findGaps([], 2026)), [])
 })
+
+test("suggests years from links in either direction, through one hop", async () => {
+  const { suggestYears } = await import("./gaps.ts")
+  const items = [
+    { id: "ev", kind: "event", name: "1987 NA", start_year: 1987, end_year: null, links: ["sun"], status: "draft" },
+    { id: "sun", kind: "place", name: "Sunshine", start_year: null, end_year: null, links: [], status: "draft" },
+    { id: "st", kind: "story", name: "Passes", start_year: null, end_year: null, links: ["sun", "fort"], status: "draft" },
+    { id: "fort", kind: "place", name: "Fortress", start_year: null, end_year: null, links: [], status: "draft" },
+    { id: "lone", kind: "board", name: "Elite", start_year: null, end_year: null, links: [], status: "draft" },
+  ]
+  const s = suggestYears(items)
+  assert.equal(s.get("sun"), 1987)
+  assert.equal(s.get("st"), 1987)
+  assert.equal(s.get("fort"), undefined) // two undated hops away: no guess
+  assert.equal(s.has("lone"), false)
+})
