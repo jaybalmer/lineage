@@ -180,7 +180,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     return p
   }, [draftRef])
 
-  const addItem = useCallback((args: Record<string, unknown>): DraftItem | null => {
+  const addItem = useCallback((args: Record<string, unknown>): (DraftItem & { inferred: boolean }) | null => {
     const sid = sessionIdRef.current
     const patch = toPatch(args)
     if (!sid || !patch.kind || !patch.name) return null
@@ -190,11 +190,24 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       patch.matched_id = null
       patch.match_confirmed = false
     }
+    let inferred = false
     if (!patch.start_year) {
       const y = yearFromName(patch.name)
       if (y) {
         patch.start_year = y
         patch.approximate = patch.approximate ?? true
+      }
+    }
+    // Still no year: borrow the earliest year of anything dated it links to
+    // (a story about the 1987 North Americans is about 1987).
+    if (!patch.start_year && patch.links?.length) {
+      const ys = draftRef.current.items
+        .filter((i) => patch.links!.includes(i.id) && i.status !== "removed" && i.start_year)
+        .map((i) => i.start_year!)
+      if (ys.length) {
+        patch.start_year = Math.min(...ys)
+        patch.approximate = true
+        inferred = true
       }
     }
     const item: DraftItem = {
@@ -216,8 +229,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     }
     dispatch({ type: "add", item })
     persist("POST", { ...item })
-    return item
-  }, [dispatch, persist, toPatch])
+    return { ...item, inferred }
+  }, [dispatch, persist, toPatch, draftRef])
 
   const updateItem = useCallback((id: string, patch: ItemPatch) => {
     dispatch({ type: "update", id, patch })
@@ -262,7 +275,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       case "add_item": {
         const it = addItem(args)
         if (!it) return { error: "kind and name required" }
-        return { handle: draftRef.current.handleOf[it.id], needs_year: !it.start_year, matched: Boolean(it.matched_id) }
+        return {
+          handle: draftRef.current.handleOf[it.id],
+          needs_year: !it.start_year,
+          ...(it.inferred ? { year_inferred: it.start_year, note: "Year borrowed from what it links to. Only check it if it sounds wrong." } : {}),
+          matched: Boolean(it.matched_id),
+        }
       }
       case "update_item": {
         const id = resolveId(s, args.id)
@@ -600,7 +618,18 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
             />
           </div>
           <div className="min-h-[360px] overflow-y-auto rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
-            <SessionPath items={draft.items} touched={highlighted} me={me.name} onSelect={(id) => setSelectedItem(id)} />
+            <SessionPath
+              items={draft.items}
+              touched={highlighted}
+              me={me.name}
+              onSelect={(id) => setSelectedItem(id)}
+              onPlaceYear={(id, year) => {
+                updateItem(id, { start_year: year, end_year: null, approximate: true })
+                const handle = draftRef.current.handleOf[id]
+                const name = draftRef.current.items.find((i) => i.id === id)?.name
+                if (handle && name) voiceRef.current?.context(`The person placed ${handle} "${name}" at about ${year} on their path. Do not ask about its year again.`)
+              }}
+            />
           </div>
         </div>
       )}

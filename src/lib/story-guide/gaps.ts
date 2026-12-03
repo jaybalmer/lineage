@@ -16,7 +16,7 @@ export type GapItem = {
 
 export type Gaps = {
   /** Places, boards, people, brands and events with no year. */
-  undated: { id: string; kind: string; name: string }[]
+  undated: { id: string; kind: string; name: string; suggested: number | null }[]
   /** Runs of two or more years between the first and latest year with nothing recorded. */
   quietYears: { from: number; to: number }[]
   /** Nothing recorded after this year (when it is more than a year ago). */
@@ -64,7 +64,7 @@ export function findGaps(items: GapItem[], thisYear: number): Gaps {
   }
   const kinds = new Set(live.map((i) => i.kind))
   return {
-    undated: undatedByPriority(live),
+    undated: undatedByPriority(live, suggestYears(live)),
     quietYears,
     after: latestYear && latestYear < thisYear - 1 ? latestYear : null,
     missingKinds: live.length ? ["place", "board", "person", "event", "org"].filter((k) => !kinds.has(k)) : [],
@@ -78,7 +78,7 @@ const PRIORITY: Record<string, number> = { place: 0, board: 1, event: 2, org: 3,
 const nameKey = (n: string) => n.toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, " ").trim()
 
 /** Undated items, one per name, places and boards first (they anchor the timeline). */
-function undatedByPriority(live: GapItem[]): Gaps["undated"] {
+function undatedByPriority(live: GapItem[], suggested: Map<string, number>): Gaps["undated"] {
   const seen = new Set<string>()
   const dated = new Set(live.filter((i) => i.start_year).map((i) => `${i.kind}:${nameKey(i.name)}`))
   return live
@@ -90,7 +90,44 @@ function undatedByPriority(live: GapItem[]): Gaps["undated"] {
       return true
     })
     .sort((a, b) => (PRIORITY[a.kind] ?? 9) - (PRIORITY[b.kind] ?? 9))
-    .map((i) => ({ id: i.id, kind: i.kind, name: i.name }))
+    .map((i) => ({ id: i.id, kind: i.kind, name: i.name, suggested: suggested.get(i.id) ?? null }))
+}
+
+/**
+ * A best-guess year for each undated item, from the dated items it is linked
+ * to in either direction (a story about the 1987 North Americans that links
+ * Sunshine suggests Sunshine around 1987). The earliest linked year wins,
+ * since a link usually marks when something first came into the story. Two
+ * passes, so a guess can carry through one undated hop (story to place).
+ */
+export function suggestYears(items: GapItem[]): Map<string, number> {
+  const live = items.filter((i) => i.status !== "removed")
+  const byId = new Map(live.map((i) => [i.id, i]))
+  const near = new Map<string, Set<string>>()
+  const join = (a: string, b: string) => {
+    if (a === b || !byId.has(a) || !byId.has(b)) return
+    if (!near.has(a)) near.set(a, new Set())
+    if (!near.has(b)) near.set(b, new Set())
+    near.get(a)!.add(b)
+    near.get(b)!.add(a)
+  }
+  for (const i of live) for (const l of i.links) join(i.id, l)
+  const year = new Map<string, number>()
+  for (const i of live) if (i.start_year) year.set(i.id, i.start_year)
+  const out = new Map<string, number>()
+  for (let pass = 0; pass < 2; pass++) {
+    const found: [string, number][] = []
+    for (const i of live) {
+      if (year.has(i.id)) continue
+      const ys = [...(near.get(i.id) ?? [])].map((n) => year.get(n)).filter((y): y is number => typeof y === "number")
+      if (ys.length) found.push([i.id, Math.min(...ys)])
+    }
+    for (const [id, y] of found) {
+      year.set(id, y)
+      out.set(id, y)
+    }
+  }
+  return out
 }
 
 const span = (g: { from: number; to: number }) => (g.from === g.to ? `${g.from}` : `${g.from} to ${g.to}`)
@@ -99,7 +136,13 @@ const span = (g: { from: number; to: number }) => (g.from === g.to ? `${g.from}`
 export function gapQuestions(g: Gaps, max = 6): string[] {
   const out: string[] = []
   const verb: Record<string, string> = { place: "rode at", board: "rode the", person: "rode with", org: "were with", event: "went to" }
-  for (const i of g.undated.slice(0, 3)) out.push(`roughly when they ${verb[i.kind] ?? "had"} ${i.name} (it has no year yet)`)
+  for (const i of g.undated.slice(0, 3)) {
+    out.push(
+      i.suggested
+        ? `confirm when they ${verb[i.kind] ?? "had"} ${i.name}: its links suggest around ${i.suggested} ("Was that around '${String(i.suggested).slice(2)}?")`
+        : `roughly when they ${verb[i.kind] ?? "had"} ${i.name} (it has no year yet; offer an anchor from their timeline)`
+    )
+  }
   for (const q of [...g.quietYears].sort((a, b) => b.to - b.from - (a.to - a.from)).slice(0, 2)) {
     out.push(`what they were doing ${span(q)}, a stretch with nothing on their timeline`)
   }

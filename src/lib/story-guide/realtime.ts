@@ -124,6 +124,11 @@ export class RealtimeVoice {
     this.respond()
   }
 
+  /** Tell the guide something without asking it to reply (the person edited the draft). */
+  context(text: string) {
+    this.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } })
+  }
+
   /** Tell the guide something as a system note, then let it reply. */
   note(text: string) {
     this.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } })
