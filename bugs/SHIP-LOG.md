@@ -3881,3 +3881,15 @@ Westbeach Classic 1989 and Baker Banked Slalom 1989 repointed to their catalog e
 - tsc: clean
 
 Resumed sessions opened on a greeting and waited. The first turn now gets a draft-built note (missing year, untold story, what came next, what to add) and must end on one question; quiet rooms get up to two nudges. Merged by Claude.
+
+## 2026-12-03 - Story Guide gap-led questions (#345)
+- type: feature
+- pr: #345
+- branch: fix/story-guide-gap-questions
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+New gaps.ts (undated items deduped and prioritised, quiet year stretches, nothing since latest year, missing kinds, no stories). Opener, resume instructions and list_gaps draw from it; captured items are never re-asked. Merged by Claude.
