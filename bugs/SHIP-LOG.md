@@ -3823,3 +3823,15 @@ From Jay's first session (28.4 min, 43 items, about $0.015/min). Prompt rework (
 - tsc: n/a
 
 Draft-only table; no live table touched. "Westbeach organizer (1992, 1993)" got 1992 only; end year left for Jay.
+
+## 2026-12-03 - Story Guide path view like the archive Path (#342)
+- type: feature
+- pr: #342
+- branch: feat/story-guide-archive-path
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+Needs-a-year tray replaced by an archive-style path: sections per type, pinned names, dots and bars on a year axis, "no year" column on the right. Repeats grouped by kind plus match or bare name. Cross-kind catalog matches rejected. Verified on a scratch page with Jay's draft. Merged by Claude.
