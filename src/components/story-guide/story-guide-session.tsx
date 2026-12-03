@@ -1,0 +1,683 @@
+"use client"
+
+// Story Guide session (brief T5 to T8): mic check, the live voice session, the
+// split screen (constellation left, path right, conversation strip below), the
+// cap and cost line, and resume. Draft state is component-local (draftReducer
+// mirrored in a ref), never the persisted store. Nothing here writes to a live
+// table: items go to /api/story-guide/items only (D4).
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import ArchiveConstellation from "@/components/fnrad/archive-constellation"
+import { useLineageStore } from "@/store/lineage-store"
+import { trackEvent } from "@/lib/analytics"
+import { cn } from "@/lib/utils"
+import { draftToGraphIndex } from "@/lib/story-guide/graph"
+import { findCandidates, matchedName } from "@/lib/story-guide/match"
+import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
+import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
+import {
+  ITEM_KINDS, MATCH_TYPES, WRAP_UP_AT_SECONDS, emptyUsage, estimateCostUsd,
+  type DraftItem, type GuideUsage, type ItemKind, type ItemPatch, type MatchType, type TranscriptLine,
+} from "@/lib/story-guide/types"
+import { SessionPath, colorOf } from "./session-path"
+
+type Phase = "loading" | "ready" | "miccheck" | "connecting" | "live" | "ending" | "ended" | "error"
+type EndSummary = { seconds: number; counts: Record<string, number>; total: number; undated: number; cost: number }
+
+const PULSE_MS = 2600
+
+function useDraft() {
+  const ref = useRef<DraftState>(initialDraft)
+  const [state, setState] = useState<DraftState>(initialDraft)
+  const dispatch = useCallback((a: DraftAction) => {
+    ref.current = draftReducer(ref.current, a)
+    setState(ref.current)
+  }, [])
+  return { state, ref, dispatch }
+}
+
+const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s % 60)).padStart(2, "0")}`
+
+export function StoryGuideSession({ me }: { me: { id: string; name: string } }) {
+  const { catalog, catalogLoaded } = useLineageStore()
+  const catalogRef = useRef(catalog)
+  useEffect(() => {
+    catalogRef.current = catalog
+  }, [catalog])
+
+  const { state: draft, ref: draftRef, dispatch } = useDraft()
+  const [phase, setPhase] = useState<Phase>("loading")
+  const [error, setError] = useState<string | null>(null)
+  const [remaining, setRemaining] = useState<number>(0)
+  const [level, setLevel] = useState(0)
+  const [heard, setHeard] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [speaking, setSpeaking] = useState<"user" | "guide" | null>(null)
+  const [guideLine, setGuideLine] = useState("")
+  const [caption, setCaption] = useState("")
+  const [elapsed, setElapsed] = useState(0)
+  const [selectedItem, setSelectedItem] = useState<string | null>(null)
+  const [summary, setSummary] = useState<EndSummary | null>(null)
+  const [mobile, setMobile] = useState(false)
+  const [pulseClock, setPulseClock] = useState(0)
+  const [capSeconds, setCapSeconds] = useState(0)
+
+  const voiceRef = useRef<RealtimeVoice | null>(null)
+  const sessionIdRef = useRef<string | null>(null)
+  const startedAtRef = useRef(0)
+  const capRef = useRef(0)
+  const usageRef = useRef<GuideUsage>(emptyUsage())
+  const transcriptRef = useRef<TranscriptLine[]>([])
+  const persistRef = useRef<Promise<unknown>>(Promise.resolve())
+  const endingRef = useRef(false)
+  const finishedRef = useRef(false)
+  const wrapSentRef = useRef(false)
+  const heardMsRef = useRef(0)
+  const endFallbackRef = useRef<number | null>(null)
+
+  // ── initial load: existing draft and time left today ──────────────────────
+  useEffect(() => {
+    let alive = true
+    fetch("/api/story-guide/session")
+      .then((r) => r.json())
+      .then((d: { items?: DraftItem[]; remaining_seconds?: number; error?: string }) => {
+        if (!alive) return
+        if (d.error) {
+          setError(d.error)
+          setPhase("error")
+          return
+        }
+        dispatch({ type: "load", items: d.items ?? [] })
+        setRemaining(d.remaining_seconds ?? 0)
+        setPhase("ready")
+      })
+      .catch(() => {
+        if (alive) {
+          setError("Could not load your Story Guide draft.")
+          setPhase("error")
+        }
+      })
+    return () => {
+      alive = false
+    }
+  }, [dispatch])
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)")
+    const set = () => setMobile(mq.matches)
+    set()
+    mq.addEventListener("change", set)
+    return () => mq.removeEventListener("change", set)
+  }, [])
+
+  // Pulse: a newly touched item stays lit for a moment, then the view returns to the whole sky.
+  // pulseClock only moves forward when a pulse expires, so a fresh touch
+  // (touchedAt later than the clock) reads as lit until its timer fires.
+  useEffect(() => {
+    if (!draft.touched) return
+    const t = window.setTimeout(() => setPulseClock(Date.now()), PULSE_MS)
+    return () => window.clearTimeout(t)
+  }, [draft.touched, draft.touchedAt])
+  const pulseOn = Boolean(draft.touched) && pulseClock < draft.touchedAt + PULSE_MS
+
+  // ── persistence (serialised, so a PATCH never beats its POST) ─────────────
+  const persist = useCallback((method: "POST" | "PATCH", body: Record<string, unknown>) => {
+    persistRef.current = persistRef.current.then(() =>
+      fetch("/api/story-guide/items", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        .then(async (r) => {
+          if (!r.ok) console.warn("[story-guide] item save failed", r.status, await r.text().catch(() => ""))
+        })
+        .catch((e) => console.warn("[story-guide] item save failed", e))
+    )
+  }, [])
+
+  // ── shared item edits: used by the guide's tools and by the cards ─────────
+  const toPatch = useCallback((args: Record<string, unknown>): ItemPatch => {
+    const p: ItemPatch = {}
+    const s = draftRef.current
+    if (typeof args.kind === "string" && (ITEM_KINDS as readonly string[]).includes(args.kind)) p.kind = args.kind as ItemKind
+    if (typeof args.name === "string" && args.name.trim()) p.name = args.name.trim()
+    if ("start_year" in args) p.start_year = typeof args.start_year === "number" ? Math.round(args.start_year) : null
+    if ("end_year" in args) p.end_year = typeof args.end_year === "number" ? Math.round(args.end_year) : null
+    if (typeof args.approximate === "boolean") p.approximate = args.approximate
+    if (typeof args.predicate === "string") p.predicate = args.predicate
+    if (typeof args.body === "string") p.body = args.body
+    if (typeof args.match_confirmed === "boolean") p.match_confirmed = args.match_confirmed
+    if (Array.isArray(args.links)) p.links = args.links.map((l) => resolveId(s, l)).filter((x): x is string => Boolean(x))
+    if ("matched_id" in args) {
+      const type = (MATCH_TYPES as readonly string[]).includes(args.matched_type as string) ? (args.matched_type as MatchType) : null
+      const id = typeof args.matched_id === "string" ? args.matched_id : null
+      // Only accept a match that really is in the catalog (D12: never invent one).
+      if (type && id && matchedName(catalogRef.current, type, id)) {
+        p.matched_type = type
+        p.matched_id = id
+      } else {
+        p.matched_type = null
+        p.matched_id = null
+        p.match_confirmed = false
+      }
+    }
+    return p
+  }, [draftRef])
+
+  const addItem = useCallback((args: Record<string, unknown>): DraftItem | null => {
+    const sid = sessionIdRef.current
+    const patch = toPatch(args)
+    if (!sid || !patch.kind || !patch.name) return null
+    const item: DraftItem = {
+      id: crypto.randomUUID(),
+      session_id: sid,
+      kind: patch.kind,
+      name: patch.name,
+      matched_type: patch.matched_type ?? null,
+      matched_id: patch.matched_id ?? null,
+      match_confirmed: Boolean(patch.matched_id && patch.match_confirmed),
+      predicate: patch.predicate ?? null,
+      start_year: patch.start_year ?? null,
+      end_year: patch.end_year ?? null,
+      approximate: patch.approximate ?? true,
+      body: patch.body ?? null,
+      links: patch.links ?? [],
+      status: "draft",
+      created_at: new Date().toISOString(),
+    }
+    dispatch({ type: "add", item })
+    persist("POST", { ...item })
+    return item
+  }, [dispatch, persist, toPatch])
+
+  const updateItem = useCallback((id: string, patch: ItemPatch) => {
+    dispatch({ type: "update", id, patch })
+    persist("PATCH", { id, ...patch })
+  }, [dispatch, persist])
+
+  // ── the guide's tools (T4) ────────────────────────────────────────────────
+  const finishRef = useRef<() => void>(() => {})
+
+  const onToolCall = useCallback((call: ToolCall): unknown => {
+    let args: Record<string, unknown> = {}
+    try {
+      args = JSON.parse(call.arguments || "{}")
+    } catch {
+      return { error: "Arguments were not valid JSON" }
+    }
+    const s = draftRef.current
+    switch (call.name) {
+      case "find_entity": {
+        const type = (MATCH_TYPES as readonly string[]).includes(args.type as string) ? (args.type as MatchType) : null
+        if (!type || typeof args.name !== "string") return { error: "type and name required" }
+        const c = findCandidates(catalogRef.current, type, args.name)
+        const strong = c.filter((x) => x.score >= 0.85)
+        return {
+          candidates: c.map(({ id, name, detail }) => ({ id, name, detail })),
+          advice: !c.length
+            ? "No catalog match. Add it unmatched."
+            : strong.length > 1 || (c.length > 1 && c[0].score - c[1].score < 0.1)
+              ? "More than one could fit. Ask which one before matching."
+              : c[0].score >= 0.85
+                ? "One clear match."
+                : "Weak match. Confirm with the person before using it.",
+        }
+      }
+      case "add_item": {
+        const it = addItem(args)
+        if (!it) return { error: "kind and name required" }
+        return { handle: draftRef.current.handleOf[it.id], needs_year: !it.start_year, matched: Boolean(it.matched_id) }
+      }
+      case "update_item": {
+        const id = resolveId(s, args.id)
+        if (!id) return { error: `No item ${String(args.id)}` }
+        const { id: _drop, ...rest } = args
+        void _drop
+        updateItem(id, toPatch(rest))
+        return { ok: true, handle: s.handleOf[id] }
+      }
+      case "remove_item": {
+        const id = resolveId(s, args.id)
+        if (!id) return { error: `No item ${String(args.id)}` }
+        updateItem(id, { status: "removed" })
+        return { ok: true }
+      }
+      case "list_gaps": {
+        const live = s.items.filter((i) => i.status !== "removed")
+        return {
+          undated: live.filter((i) => !i.start_year).map((i) => ({ handle: s.handleOf[i.id], name: i.name, kind: i.kind })),
+          unconfirmed: live.filter((i) => i.matched_id && !i.match_confirmed).map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
+          unmatched: live.filter((i) => !i.matched_id && i.kind !== "story" && i.kind !== "now").map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
+        }
+      }
+      case "end_session": {
+        endingRef.current = true
+        setPhase("ending")
+        // Finish once the recap has played out; the fallback covers a missed event.
+        if (endFallbackRef.current) window.clearTimeout(endFallbackRef.current)
+        endFallbackRef.current = window.setTimeout(() => finishRef.current(), 20000)
+        return { ok: true }
+      }
+    }
+    return { error: `Unknown tool ${call.name}` }
+  }, [addItem, draftRef, toPatch, updateItem])
+
+  // ── finish: close the call, write usage and transcript, show the cost ─────
+  const finish = useCallback(async () => {
+    if (finishedRef.current) return
+    finishedRef.current = true
+    if (endFallbackRef.current) window.clearTimeout(endFallbackRef.current)
+    voiceRef.current?.close()
+    voiceRef.current = null
+    setSpeaking(null)
+    const sid = sessionIdRef.current
+    await persistRef.current
+    let seconds = Math.round((Date.now() - startedAtRef.current) / 1000)
+    if (sid) {
+      const r = await fetch(`/api/story-guide/session/${sid}/end`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ usage: usageRef.current, transcript: transcriptRef.current }),
+      }).then((x) => x.json()).catch(() => null)
+      if (typeof r?.seconds === "number") seconds = r.seconds
+    }
+    const live = draftRef.current.items.filter((i) => i.status !== "removed")
+    const counts: Record<string, number> = {}
+    for (const i of live) counts[i.kind] = (counts[i.kind] ?? 0) + 1
+    const cost = estimateCostUsd(usageRef.current)
+    setSummary({ seconds, counts, total: live.length, undated: live.filter((i) => !i.start_year).length, cost })
+    setRemaining((r) => Math.max(0, r - seconds))
+    trackEvent("content", "story_guide_ended", { session_id: sid, seconds, items: live.length, cost_usd: Math.round(cost * 1000) / 1000 })
+    setPhase("ended")
+  }, [draftRef])
+
+  useEffect(() => {
+    finishRef.current = () => void finish()
+  }, [finish])
+
+  // Close the call if the page goes away mid-session. The server counts an
+  // unclosed session's wall-clock time against the daily cap.
+  useEffect(() => () => voiceRef.current?.close(), [])
+
+  // ── timer, wrap-up and cap (T7) ───────────────────────────────────────────
+  useEffect(() => {
+    if (phase !== "live" && phase !== "ending") return
+    const t = window.setInterval(() => {
+      const s = Math.round((Date.now() - startedAtRef.current) / 1000)
+      setElapsed(s)
+      const wrapAt = Math.min(WRAP_UP_AT_SECONDS, capRef.current - 120)
+      if (!wrapSentRef.current && s >= wrapAt) {
+        wrapSentRef.current = true
+        voiceRef.current?.note("About two minutes are left in this session. Wrap up now: give your short spoken recap, then call end_session.")
+      }
+      if (s >= capRef.current) void finish()
+    }, 1000)
+    return () => window.clearInterval(t)
+  }, [phase, finish])
+
+  // ── start: mic check, then the voice session ──────────────────────────────
+  const makeVoice = useCallback(() => {
+    return new RealtimeVoice({
+      onToolCall,
+      onUserTranscript: (text, final) => {
+        if (final) {
+          setCaption(text)
+          if (text.trim()) transcriptRef.current.push({ role: "user", text: text.trim(), at: new Date().toISOString() })
+        } else setCaption((c) => (c.length > 240 ? text : c + text))
+      },
+      onGuideTranscript: (text, final) => {
+        setGuideLine(text)
+        if (final && text.trim()) {
+          transcriptRef.current.push({ role: "guide", text: text.trim(), at: new Date().toISOString() })
+          setCaption("")
+        }
+      },
+      onUsage: (kind, u) => {
+        const d = usageDelta(kind, u)
+        const cur = usageRef.current
+        for (const [k, v] of Object.entries(d)) cur[k as keyof GuideUsage] += v ?? 0
+      },
+      onSpeaking: (who) => setSpeaking(who),
+      onAudioIdle: () => {
+        if (endingRef.current) window.setTimeout(() => finishRef.current(), 600)
+      },
+      onLevel: (l) => {
+        setLevel(l)
+        if (l > 0.12) {
+          heardMsRef.current += 80
+          if (heardMsRef.current > 500) setHeard(true)
+        }
+      },
+      onError: (m) => console.warn("[story-guide] realtime:", m),
+      onClosed: () => {
+        if (!finishedRef.current) void finish()
+      },
+    })
+  }, [finish, onToolCall])
+
+  const beginMicCheck = useCallback(async () => {
+    setError(null)
+    heardMsRef.current = 0
+    setHeard(false)
+    const v = makeVoice()
+    voiceRef.current = v
+    try {
+      await v.openMic()
+      setPhase("miccheck")
+    } catch {
+      v.close()
+      voiceRef.current = null
+      setError("Linestry needs your microphone. Allow it in your browser and try again.")
+    }
+  }, [makeVoice])
+
+  const connect = useCallback(async () => {
+    const v = voiceRef.current
+    if (!v) return
+    setPhase("connecting")
+    const resume = draftRef.current.items.some((i) => i.status !== "removed")
+    // Re-number handles over live items only, in draft order, so they match the
+    // server's resume summary (which leaves removed items out).
+    dispatch({ type: "load", items: draftRef.current.items.filter((i) => i.status !== "removed") })
+    const res = await fetch("/api/story-guide/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resume }),
+    })
+    const d = (await res.json().catch(() => ({}))) as { session_id?: string; client_secret?: string; cap_seconds?: number; error?: string }
+    if (!res.ok || !d.session_id || !d.client_secret) {
+      v.close()
+      voiceRef.current = null
+      setError(d.error ?? "Could not start the session.")
+      setPhase("ready")
+      return
+    }
+    sessionIdRef.current = d.session_id
+    capRef.current = d.cap_seconds ?? 1800
+    setCapSeconds(capRef.current)
+    usageRef.current = emptyUsage()
+    transcriptRef.current = []
+    endingRef.current = false
+    finishedRef.current = false
+    wrapSentRef.current = false
+    try {
+      await v.connect(d.client_secret)
+    } catch (e) {
+      v.close()
+      voiceRef.current = null
+      setError(e instanceof Error ? e.message : "Could not connect.")
+      // Close the row so the attempt does not hold time against the cap.
+      void fetch(`/api/story-guide/session/${d.session_id}/end`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      setPhase("ready")
+      return
+    }
+    startedAtRef.current = Date.now()
+    setElapsed(0)
+    setPhase("live")
+    trackEvent("content", "story_guide_started", { session_id: d.session_id, resume, items: draftRef.current.items.length })
+    v.respond()
+  }, [dispatch, draftRef])
+
+  const togglePause = useCallback(() => {
+    setPaused((p) => {
+      voiceRef.current?.setMuted(!p)
+      return !p
+    })
+  }, [])
+
+  const pressEnd = useCallback(() => {
+    if (endingRef.current) {
+      void finish()
+      return
+    }
+    endingRef.current = true
+    setPhase("ending")
+    if (paused) {
+      voiceRef.current?.setMuted(false)
+      setPaused(false)
+    }
+    voiceRef.current?.note("The person pressed End. Give your short spoken recap now, then call end_session.")
+    endFallbackRef.current = window.setTimeout(() => finishRef.current(), 30000)
+  }, [finish, paused])
+
+  // ── views ─────────────────────────────────────────────────────────────────
+  const graph = useMemo(() => draftToGraphIndex(draft.items, me), [draft.items, me])
+  const highlighted = selectedItem ?? (pulseOn ? draft.touched : null)
+  const selectedNode = highlighted ? (graph.nodeOf.get(highlighted) ?? 0) : 0
+  const liveCount = draft.items.filter((i) => i.status !== "removed").length
+  const hasDraft = liveCount > 0
+  const card = selectedItem ? draft.items.find((i) => i.id === selectedItem && i.status !== "removed") ?? null : null
+
+  if (phase === "loading" || !catalogLoaded) {
+    return <div className="py-24 text-center text-sm text-white/50">Getting the archive ready…</div>
+  }
+  if (phase === "error") {
+    return <div className="py-24 text-center text-sm text-red-300">{error}</div>
+  }
+
+  const isLive = phase === "live" || phase === "ending"
+  const timeLeft = Math.max(0, capSeconds - elapsed)
+
+  return (
+    <div className="space-y-4">
+      {/* Start, mic check, end screen */}
+      {(phase === "ready" || phase === "miccheck" || phase === "connecting") && (
+        <StartPanel
+          phase={phase}
+          hasDraft={hasDraft}
+          remaining={remaining}
+          level={level}
+          heard={heard}
+          error={error}
+          onStart={beginMicCheck}
+          onContinue={connect}
+        />
+      )}
+      {phase === "ended" && summary && (
+        <EndPanel summary={summary} remaining={remaining} onKeepGoing={() => { setSummary(null); setPhase("ready") }} />
+      )}
+
+      {/* Split screen */}
+      {(hasDraft || isLive) && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#161413]">
+            <ArchiveConstellation
+              alt={`Your Story Guide constellation: ${liveCount} items`}
+              index={graph.index}
+              nodeSet={graph.nodeSet}
+              neighbours={graph.neighbours}
+              selected={selectedNode}
+              onSelect={(i) => {
+                const id = graph.itemAt[i]
+                setSelectedItem(id ?? null)
+              }}
+              onBackground={() => setSelectedItem(null)}
+              mobile={mobile}
+              resetKey={liveCount}
+              baseCount={graph.nodeSet.length}
+            />
+          </div>
+          <div className="min-h-[360px] rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
+            <SessionPath items={draft.items} touched={highlighted} onSelect={(id) => setSelectedItem(id)} />
+          </div>
+        </div>
+      )}
+
+      {/* Conversation strip */}
+      {isLive && (
+        <div className="sticky bottom-3 z-10 rounded-2xl border border-white/10 bg-[#26221F]/95 p-4 shadow-xl backdrop-blur">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[15px] font-semibold text-white">
+                {phase === "ending" ? "Wrapping up…" : guideLine || "Linestry is about to say hello…"}
+              </p>
+              <p className="min-h-[1.25rem] truncate text-sm text-white/55">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : "on"} />
+              <span className="text-xs tabular-nums text-white/50" title="Time left in this session">{fmtClock(timeLeft)}</span>
+              <button onClick={togglePause} disabled={phase === "ending"} className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40">
+                {paused ? "Resume" : "Pause"}
+              </button>
+              <button onClick={pressEnd} className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-[#161413] hover:bg-white/90">
+                {phase === "ending" ? "End now" : "End"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {card && (
+        <ItemCard
+          key={card.id}
+          item={card}
+          matched={matchedName(catalog, card.matched_type, card.matched_id)}
+          onClose={() => setSelectedItem(null)}
+          onSave={(patch) => {
+            updateItem(card.id, patch)
+            setSelectedItem(null)
+          }}
+          onRemove={() => {
+            updateItem(card.id, { status: "removed" })
+            setSelectedItem(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+// ── pieces ──────────────────────────────────────────────────────────────────
+
+function StartPanel(props: {
+  phase: Phase; hasDraft: boolean; remaining: number; level: number; heard: boolean; error: string | null
+  onStart: () => void; onContinue: () => void
+}) {
+  const { phase, hasDraft, remaining, level, heard, error } = props
+  const out = remaining < 60
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
+      {phase === "ready" && (
+        <div className="space-y-3">
+          <p className="max-w-xl text-sm text-white/70">
+            {hasDraft
+              ? "Your draft from last time is below. Keep going and Linestry picks up from the gaps."
+              : "Talk through your history and Linestry interviews you, one short question at a time. Your constellation and path build on screen as you speak."}
+          </p>
+          <p className="text-xs text-white/45">
+            Linestry is an AI. Everything lands in a private draft; nothing goes on the site until you review it. Your words are kept as text, never audio.
+          </p>
+          <div className="flex items-center gap-3 pt-1">
+            <button onClick={props.onStart} disabled={out} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
+              {hasDraft ? "Keep going" : "Start"}
+            </button>
+            <span className="text-xs text-white/45">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
+          </div>
+          {error && <p className="text-sm text-red-300">{error}</p>}
+        </div>
+      )}
+      {(phase === "miccheck" || phase === "connecting") && (
+        <div className="space-y-4">
+          <p className="text-sm text-white/80">{heard ? "Sounds good." : "Say hello so we can check your mic."}</p>
+          <div className="h-2 w-64 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-[#4ade80] transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+          </div>
+          <button
+            onClick={props.onContinue}
+            disabled={phase === "connecting"}
+            className={cn("rounded-lg px-4 py-2 text-sm font-semibold", heard ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]" : "border border-white/20 text-white/80 hover:bg-white/10", "disabled:opacity-50")}
+          >
+            {phase === "connecting" ? "Connecting…" : heard ? "Start talking with Linestry" : "My mic is fine, start"}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const KIND_LABEL: Record<string, string> = { place: "places", person: "people", org: "brands and shops", event: "events", board: "boards", story: "stories", now: "now" }
+
+function EndPanel({ summary, remaining, onKeepGoing }: { summary: EndSummary; remaining: number; onKeepGoing: () => void }) {
+  const mins = summary.seconds / 60
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
+      <h2 className="text-lg font-bold">Session ended</h2>
+      <p className="mt-1 text-sm text-white/60">Everything is in your private draft. Nothing has been added to the site.</p>
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div><dt className="text-white/45">Minutes</dt><dd className="text-xl font-semibold tabular-nums">{mins.toFixed(1)}</dd></div>
+        <div><dt className="text-white/45">Items</dt><dd className="text-xl font-semibold tabular-nums">{summary.total}</dd></div>
+        <div><dt className="text-white/45">Needs a year</dt><dd className="text-xl font-semibold tabular-nums">{summary.undated}</dd></div>
+        <div>
+          <dt className="text-white/45">Estimated cost</dt>
+          <dd className="text-xl font-semibold tabular-nums">${summary.cost.toFixed(3)}</dd>
+          <dd className="text-[11px] text-white/40">{mins > 0 ? `about $${(summary.cost / mins).toFixed(3)} per minute, an estimate` : "an estimate"}</dd>
+        </div>
+      </dl>
+      {summary.total > 0 && (
+        <p className="mt-3 text-xs text-white/55">
+          {Object.entries(summary.counts).map(([k, n]) => `${n} ${KIND_LABEL[k] ?? k}`).join(" · ")}
+        </p>
+      )}
+      {remaining >= 60 && (
+        <button onClick={onKeepGoing} className="mt-4 rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
+          Keep going
+        </button>
+      )}
+    </div>
+  )
+}
+
+function MicDot({ level, state }: { level: number; state: "on" | "paused" | "guide" }) {
+  const color = state === "paused" ? "#78716c" : state === "guide" ? "#a78bfa" : "#4ade80"
+  return (
+    <span className="relative inline-flex h-4 w-4 items-center justify-center" title={state === "paused" ? "Paused" : state === "guide" ? "Linestry is speaking" : "Mic on"}>
+      <span className="absolute inset-0 rounded-full opacity-40" style={{ background: color, transform: `scale(${1 + level * 1.4})` }} />
+      <span className="relative h-2.5 w-2.5 rounded-full" style={{ background: color }} />
+    </span>
+  )
+}
+
+function ItemCard({ item, matched, onClose, onSave, onRemove }: {
+  item: DraftItem; matched: string | null; onClose: () => void; onSave: (p: ItemPatch) => void; onRemove: () => void
+}) {
+  const [name, setName] = useState(item.name)
+  const [start, setStart] = useState(item.start_year ? String(item.start_year) : "")
+  const [end, setEnd] = useState(item.end_year ? String(item.end_year) : "")
+  const yr = (v: string) => {
+    const n = Number(v)
+    return v.trim() && Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null
+  }
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#26221F] p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center gap-2 text-xs uppercase tracking-wide text-white/50">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorOf(item.kind) }} />
+          {item.kind}
+          {item.predicate ? ` · ${item.predicate.replace(/_/g, " ")}` : ""}
+        </div>
+        <label className="block text-xs text-white/50">Name</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
+        <p className="mt-1 text-[11px] text-white/45">{matched ? `Matched to ${matched}${item.match_confirmed ? "" : " (not confirmed yet)"}` : "Not matched to the archive yet"}</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-xs text-white/50">From year</label>
+            <input inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="e.g. 1989" className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
+          </div>
+          <div>
+            <label className="block text-xs text-white/50">To year</label>
+            <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="optional" className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
+          </div>
+        </div>
+        {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-black/20 p-2 text-xs text-white/70">{item.body}</p>}
+        <div className="mt-4 flex items-center justify-between">
+          <button onClick={onRemove} className="text-sm text-red-300 hover:text-red-200">Remove</button>
+          <div className="flex gap-2">
+            <button onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/10">Cancel</button>
+            <button
+              onClick={() => onSave({ name: name.trim() || item.name, start_year: yr(start), end_year: yr(end) })}
+              className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

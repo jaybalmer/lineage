@@ -133,13 +133,14 @@ reads or writes `profiles`.
 | `board_image_votes`, `place_image_votes`, `event_image_votes` | Image voting per entity type |
 | `analytics_events` | Diagnostics Phase 1 event log, surfaced at `/admin/activity` |
 | `email_suppressions` | Unsubscribe list. Notification sends must check `isEmailSuppressed` |
+| `story_guide_access`, `story_guide_sessions`, `story_guide_items` | Story Guide prototype (voice interview at `/me/story-guide`). Access is a per-user switch toggled from the `/admin` members table (not a `profiles` column). Sessions hold seconds, provider usage and the text transcript (never audio); items are the private draft, never written to live tables until Phase 2 review. RLS on with no policies: server routes only. Added 2026-12-03 |
 | `bug_reports` | In-app bug reports (note, expected, url, viewport, user_agent, posthog_session_url, reporter_id/email). Written by `POST /api/bug-report`; see migration-010-bug-reports.sql |
 
 `_backfill_visibility_20260617` is a leftover backfill scratch table, not part of the model.
 
 That list is the whole `public` schema as of 2026-08-04 (59 base tables including the
 backfill leftover, plus the two `_public` views), plus the two `fnrad_retelling*` tables
-added 2026-11-18. The `podcast_staging_*` tables (admin podcast pipeline) are not listed. If a table is not on it, it does not
+added 2026-11-18 and the three `story_guide_*` tables added 2026-12-03. The `podcast_staging_*` tables (admin podcast pipeline) are not listed. If a table is not on it, it does not
 exist.
 
 ### Adding a column
