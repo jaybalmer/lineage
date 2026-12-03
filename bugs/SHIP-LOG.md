@@ -3905,3 +3905,13 @@ New gaps.ts (undated items deduped and prioritised, quiet year stretches, nothin
 - tsc: clean
 
 Undated path rows are click targets (hover shows year, click places it, live guide told quietly). suggestYears() shows a dashed guess from links; new items borrow linked years; prompt infers years from context. Merged by Claude.
+
+## 2026-12-03 - Story Guide draft: fill suggested years (data only)
+- type: chore
+- pr: none
+- branch: main
+- ids: none
+- scope: story-guide-phase1
+- migration: GATED data fix applied at Jay's request (UPDATE start_year + approximate on 9 of Jay's own undated story_guide_items, using the suggestYears rule from #346; no live tables)
+- status: merged
+- tsc: n/a
