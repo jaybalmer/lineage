@@ -26,7 +26,12 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // microphone=(self): the Story Guide (/me/story-guide) needs the mic.
+          // Site-wide, not per-route, because Chrome keeps the policy of the
+          // first document loaded and in-app navigation never reloads it, so a
+          // route-scoped allow fails silently after a client-side link.
+          // Third-party frames stay blocked and Chrome still asks before use.
+          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
         ],
       },
     ];
