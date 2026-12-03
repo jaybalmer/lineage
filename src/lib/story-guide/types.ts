@@ -29,13 +29,28 @@ export type DraftItem = {
   links: string[]
   status: ItemStatus
   created_at: string
+  // Phase 2: review and save, wrap-up media
+  visibility: Visibility
+  on_timeline: boolean
+  photos: string[]
+  youtube_url: string | null
+  link_url: string | null
+  saved_ref: string | null
 }
+
+export type Visibility = "public" | "shared" | "private"
+
+/** Defaults for the Phase 2 fields, for items built in the browser. */
+export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref"> => ({
+  visibility: "public", on_timeline: true, photos: [], youtube_url: null, link_url: null, saved_ref: null,
+})
 
 /** Fields the guide (or a tap on a card) may set on an item. */
 export type ItemPatch = Partial<
   Pick<
     DraftItem,
     "kind" | "name" | "matched_type" | "matched_id" | "match_confirmed" | "predicate" | "start_year" | "end_year" | "approximate" | "body" | "links" | "status"
+    | "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref"
   >
 >
 

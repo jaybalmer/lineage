@@ -3,7 +3,7 @@ import { getServiceClient } from "@/lib/auth"
 import { requireStoryGuide } from "@/lib/story-guide-access"
 import { buildInstructions, gapsForInstructions, summariseDraft } from "@/lib/story-guide/prompt"
 import { GUIDE_TOOLS } from "@/lib/story-guide/tools"
-import { countedSeconds, loadDraft, remainingToday } from "@/lib/story-guide/server"
+import { countedSeconds, loadDraft, loadMentions, remainingToday } from "@/lib/story-guide/server"
 import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL } from "@/lib/story-guide/types"
 
 // Story Guide session routes (brief T3). The OpenAI key stays on the server:
@@ -14,8 +14,20 @@ export async function GET() {
   const { user, response } = await requireStoryGuide()
   if (response) return response
   const db = getServiceClient()
-  const [items, remaining] = await Promise.all([loadDraft(db, user.id), remainingToday(db, user.id)])
-  return NextResponse.json({ items, remaining_seconds: remaining, session_cap_seconds: SESSION_CAP_SECONDS })
+  const [items, remaining, existing, mentions] = await Promise.all([
+    loadDraft(db, user.id),
+    remainingToday(db, user.id),
+    // The owner's own claims, so review can flag what is already on their timeline.
+    db.from("claims").select("object_id, predicate").eq("subject_id", user.id).limit(2000),
+    loadMentions(db, user.id),
+  ])
+  return NextResponse.json({
+    items,
+    remaining_seconds: remaining,
+    session_cap_seconds: SESSION_CAP_SECONDS,
+    existing: existing.data ?? [],
+    mentions,
+  })
 }
 
 // POST /api/story-guide/session { resume?: boolean }: enforce the caps, create

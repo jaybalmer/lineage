@@ -10,7 +10,11 @@ export type Candidate = { id: string; type: MatchType; name: string; detail: str
 type CatalogSlice = { people: Person[]; places: Place[]; orgs: Org[]; events: Event[]; boards: Board[] }
 
 export { normalise, similarity } from "./similarity"
-import { similarity } from "./similarity"
+import { normalise as norm, similarity } from "./similarity"
+import { makeBoardSearch } from "./boards"
+
+/** Catalog boards for the board tray, nearest model year first. */
+export const searchBoards = makeBoardSearch({ normalise: norm, similarity })
 
 const join = (...parts: (string | number | null | undefined)[]) => parts.filter((p) => p !== null && p !== undefined && p !== "").join(", ")
 
