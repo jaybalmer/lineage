@@ -1,0 +1,95 @@
+import { NextRequest, NextResponse } from "next/server"
+import { getServiceClient } from "@/lib/auth"
+import { requireStoryGuide } from "@/lib/story-guide-access"
+import { buildInstructions, summariseDraft } from "@/lib/story-guide/prompt"
+import { GUIDE_TOOLS } from "@/lib/story-guide/tools"
+import { countedSeconds, loadDraft, remainingToday } from "@/lib/story-guide/server"
+import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL } from "@/lib/story-guide/types"
+
+// Story Guide session routes (brief T3). The OpenAI key stays on the server:
+// the browser only ever receives the short-lived client secret.
+
+// GET /api/story-guide/session: the caller's existing draft and time left today.
+export async function GET() {
+  const { user, response } = await requireStoryGuide()
+  if (response) return response
+  const db = getServiceClient()
+  const [items, remaining] = await Promise.all([loadDraft(db, user.id), remainingToday(db, user.id)])
+  return NextResponse.json({ items, remaining_seconds: remaining, session_cap_seconds: SESSION_CAP_SECONDS })
+}
+
+// POST /api/story-guide/session { resume?: boolean }: enforce the caps, create
+// the session row, mint the client secret with the prompt and tools attached.
+export async function POST(req: NextRequest) {
+  const { user, response } = await requireStoryGuide()
+  if (response) return response
+
+  const key = process.env.OPENAI_API_KEY
+  if (!key) return NextResponse.json({ error: "The voice service is not configured" }, { status: 503 })
+
+  const body = (await req.json().catch(() => ({}))) as { resume?: unknown }
+  const db = getServiceClient()
+
+  // Close any session left open (a closed tab), counting its wall-clock time,
+  // so one person never holds two live sessions and the daily cap holds.
+  const { data: open } = await db.from("story_guide_sessions").select("id, status, seconds, started_at").eq("user_id", user.id).eq("status", "active")
+  for (const row of open ?? []) {
+    await db
+      .from("story_guide_sessions")
+      .update({ status: "abandoned", ended_at: new Date().toISOString(), seconds: countedSeconds(row as { status: string; seconds: number; started_at: string }) })
+      .eq("id", row.id)
+  }
+
+  const remaining = await remainingToday(db, user.id)
+  if (remaining < 60) {
+    return NextResponse.json({ error: "You have used today's hour with the Story Guide. Come back tomorrow." }, { status: 429 })
+  }
+  const capSeconds = Math.min(SESSION_CAP_SECONDS, remaining)
+
+  const { data: profile } = await db.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+  const firstName = typeof profile?.display_name === "string" ? profile.display_name.trim().split(/\s+/)[0] || null : null
+
+  const draft = body.resume === true ? await loadDraft(db, user.id) : []
+  const resumeSummary = draft.length
+    ? summariseDraft(draft.map((i, k) => ({ handle: `i${k + 1}`, kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, predicate: i.predicate, matched: Boolean(i.matched_id) })))
+    : null
+
+  const mint = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      expires_after: { anchor: "created_at", seconds: 120 },
+      session: {
+        type: "realtime",
+        model: GUIDE_MODEL,
+        instructions: buildInstructions({ firstName, resumeSummary, today: new Date().toISOString().slice(0, 10) }),
+        audio: {
+          output: { voice: GUIDE_VOICE },
+          input: {
+            transcription: { model: TRANSCRIBE_MODEL, language: "en" },
+            turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true },
+          },
+        },
+        tools: GUIDE_TOOLS,
+        tool_choice: "auto",
+        max_output_tokens: 1024,
+      },
+    }),
+  })
+  const minted = (await mint.json().catch(() => null)) as { value?: string; expires_at?: number; error?: { message?: string } } | null
+  if (!mint.ok || !minted?.value) {
+    console.error("[story-guide] client secret mint failed:", mint.status, minted?.error?.message)
+    return NextResponse.json({ error: "Could not start the voice session" }, { status: 502 })
+  }
+
+  const { data: row, error } = await db.from("story_guide_sessions").insert({ user_id: user.id, model: GUIDE_MODEL }).select("id").single()
+  if (error || !row) return NextResponse.json({ error: error?.message ?? "Could not create the session" }, { status: 500 })
+
+  return NextResponse.json({
+    session_id: row.id,
+    client_secret: minted.value,
+    expires_at: minted.expires_at ?? null,
+    cap_seconds: capSeconds,
+    model: GUIDE_MODEL,
+  })
+}

@@ -1409,6 +1409,8 @@ function MembersTable() {
   }>({ tier: "free", tokenFounder: "0", tokenMember: "0", memberNumber: "", status: "active" })
 
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Story Guide access switch (its own table, not a profiles column).
+  const [storyGuideIds, setStoryGuideIds] = useState<Set<string>>(new Set())
 
   // The loader only fetches (no setState); callers apply the result from a .then
   // callback so the mount effect performs no synchronous setState
@@ -1441,6 +1443,32 @@ function MembersTable() {
     fetchMembers().then((data) => { if (!cancelled) applyMembers(data) })
     return () => { cancelled = true }
   }, [fetchMembers, applyMembers])
+
+  const loadStoryGuide = useCallback(() => {
+    return fetch("/api/admin/story-guide-access")
+      .then((r) => r.json())
+      .then((d: { user_ids?: string[] }) => setStoryGuideIds(new Set(d.user_ids ?? [])))
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    void loadStoryGuide()
+  }, [loadStoryGuide])
+
+  async function toggleStoryGuide(m: MemberRow) {
+    const on = storyGuideIds.has(m.id)
+    setSaving(true)
+    const res = await fetch("/api/admin/story-guide-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: m.id, enabled: !on }),
+    })
+    const data = await res.json()
+    setSaving(false)
+    setMsg({ id: m.id, text: data.ok ? (on ? "✓ Story Guide off" : "✓ Story Guide on") : (data.error ?? "Error"), ok: !!data.ok })
+    setTimeout(() => setMsg(null), 3000)
+    if (data.ok) void loadStoryGuide()
+  }
 
   function startEdit(m: MemberRow) {
     setEditId(m.id)
@@ -1583,7 +1611,7 @@ function MembersTable() {
               <th className={thCls}>#</th>
               <th className={thCls}>Tokens</th>
               <th className={thCls}>Status</th>
-              <th className={thCls}>Editor</th>
+              <th className={thCls}>Access</th>
               <th className={thCls}>Actions</th>
             </tr>
           </thead>
@@ -1734,6 +1762,19 @@ function MembersTable() {
                           )}
                         >
                           {m.is_editor ? "✓ Editor" : "+ Editor"}
+                        </button>
+                        <button
+                          onClick={() => toggleStoryGuide(m)}
+                          disabled={saving}
+                          title={storyGuideIds.has(m.id) ? "Switch the Story Guide off" : "Switch the Story Guide on"}
+                          className={cn(
+                            "ml-1 px-2 py-0.5 rounded border text-[10px] transition-colors disabled:opacity-40",
+                            storyGuideIds.has(m.id)
+                              ? "border-violet-700/50 text-violet-400 hover:bg-red-900/20 hover:text-red-400 hover:border-red-700/50"
+                              : "border-border-default text-muted hover:border-violet-700/50 hover:text-violet-400"
+                          )}
+                        >
+                          {storyGuideIds.has(m.id) ? "✓ Story Guide" : "+ Story Guide"}
                         </button>
                       </td>
                       <td className={cn(cellCls, "text-right")}>
