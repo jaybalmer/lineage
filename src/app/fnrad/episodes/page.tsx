@@ -2,12 +2,14 @@
 //
 // Chromeless and force-dark like /fnrad/archive, reading the same cached index.
 // Rows link to the public /t/{slug} episode page; no "Public" labels anywhere.
+// This is THE episode list: the hub and the brand page link here rather than
+// keeping lists of their own.
 
 import type { Metadata } from "next"
 import Link from "next/link"
 import { BrandMark } from "@/components/ui/brand-mark"
 import { EpisodeBrowser } from "@/components/fnrad/episode-browser"
-import { FNRAD_ARCHIVE_HREF, FNRAD_ARCHIVE_MARK, FNRAD_BRAND_HREF, FNRAD_HUB_HREF } from "@/lib/fnrad"
+import { FNRAD_ARCHIVE_HREF, FNRAD_ARCHIVE_MARK, FNRAD_BRAND_HREF, FNRAD_EPISODES_BACK, FNRAD_HUB_HREF, type FnradEpisodesFrom } from "@/lib/fnrad"
 import { REPORT_HREF, readArchiveIndex } from "@/lib/fnrad-archive"
 
 const displayFont = { fontFamily: "var(--font-display)" }
@@ -22,7 +24,9 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 }
 
-export default async function FnradEpisodesPage() {
+export default async function FnradEpisodesPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+  const { from } = await searchParams
+  const back = FNRAD_EPISODES_BACK[(from && from in FNRAD_EPISODES_BACK ? from : "archive") as FnradEpisodesFrom]
   const index = await readArchiveIndex()
   const n = index.episodes.length
 
@@ -41,8 +45,9 @@ export default async function FnradEpisodesPage() {
               Linestry
             </span>
           </Link>
-          <Link href={FNRAD_ARCHIVE_HREF} className="text-sm font-medium text-white/65 hover:text-white transition-colors">
-            <span aria-hidden="true">&larr;</span> The archive
+          {/* Back to the page that opened this one (?from=), else the archive. */}
+          <Link href={back.href} className="text-sm font-medium text-white/65 hover:text-white transition-colors">
+            <span aria-hidden="true">&larr;</span> {back.label}
           </Link>
         </header>
 

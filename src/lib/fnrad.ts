@@ -45,6 +45,22 @@ export const FNRAD_HOST_NAMES = ["erik traulsen"]
  *  it links to the brand page through this constant rather than deriving it. */
 export const FNRAD_BRAND_HREF = "/snowboarding/brands/FNRad_Podcast"
 
+/** Where the episodes page's back link can return to. A linking page adds
+ *  `?from=<key>` (fnradEpisodesHref) so the back link names it; no key, or an
+ *  unknown one, goes back to the archive. A query param rather than
+ *  document.referrer, which client-side navigation never updates. */
+export const FNRAD_EPISODES_BACK = {
+  hub: { href: FNRAD_HUB_HREF, label: "FNRad Season 12" },
+  brand: { href: FNRAD_BRAND_HREF, label: "FNRad Podcast" },
+  archive: { href: FNRAD_ARCHIVE_HREF, label: "The archive" },
+} as const
+export type FnradEpisodesFrom = keyof typeof FNRAD_EPISODES_BACK
+
+/** The episodes page href, tagged with where it was opened from. */
+export function fnradEpisodesHref(from?: FnradEpisodesFrom): string {
+  return from && from !== "archive" ? `${FNRAD_EPISODES_HREF}?from=${from}` : FNRAD_EPISODES_HREF
+}
+
 /** Where "Listen to the podcast" goes: the FNRad YouTube channel. Explicit, not
  *  read from orgs.website, so the destination does not depend on an editor field. */
 export const FNRAD_LISTEN_HREF = "https://www.youtube.com/@fnradsnowboarding"

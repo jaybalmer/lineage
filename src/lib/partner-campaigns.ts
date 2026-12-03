@@ -11,7 +11,7 @@
 // months before the season closes is not worth a migration.
 
 import {
-  FNRAD_ARCHIVE_HREF, FNRAD_EPISODES_HREF,
+  FNRAD_ARCHIVE_HREF, fnradEpisodesHref,
   FNRAD_HUB_HREF,
   FNRAD_LISTEN_HREF,
   FNRAD_CHALLENGE,
@@ -42,7 +42,15 @@ export interface PartnerCampaign {
   listenLabel: string
   /** This week's challenge, or null when no guest is configured (no row, no
    *  empty state). Resolved from FNRAD_CHALLENGE at module load. */
-  challenge: { guestName: string; href: string; episodeLabel: string | null } | null
+  challenge: {
+    guestId: string
+    guestName: string
+    href: string
+    episodeLabel: string | null
+    /** The episode's public_slug; the brand page matches it against the show's
+     *  live episode cards to draw the Latest episode card. */
+    episodeSlug: string | null
+  } | null
 }
 
 /** Keyed by orgs.public_slug. Hand-edited; FNRad is the first row. */
@@ -55,15 +63,17 @@ export const PARTNER_CAMPAIGNS: Record<string, PartnerCampaign> = {
     hubLabel: "Season 12 on Linestry",
     archiveHref: FNRAD_ARCHIVE_HREF,
     archiveLabel: "Explore the archive",
-    episodesHref: FNRAD_EPISODES_HREF,
+    episodesHref: fnradEpisodesHref("brand"),
     showLabel: "FNRad",
     listenHref: FNRAD_LISTEN_HREF,
     listenLabel: "Listen to the podcast",
     challenge: hasChallengeGuest(FNRAD_CHALLENGE.guestId)
       ? {
+          guestId: FNRAD_CHALLENGE.guestId,
           guestName: FNRAD_CHALLENGE.guestName,
           href: addStoryAboutHref(FNRAD_CHALLENGE.guestId),
           episodeLabel: FNRAD_CHALLENGE.episodeLabel,
+          episodeSlug: FNRAD_CHALLENGE.episodeSlug,
         }
       : null,
   },

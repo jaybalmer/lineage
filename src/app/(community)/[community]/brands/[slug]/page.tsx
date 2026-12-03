@@ -22,6 +22,8 @@ import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { ShowModule } from "@/components/orgs/show-module"
 import { ArchiveCard, useArchiveCardData } from "@/components/fnrad/archive-card"
 import { PartnerCampaignModule } from "@/components/orgs/partner-campaign-module"
+import { LatestEpisodeCard } from "@/components/fnrad/latest-episode-card"
+import { SharedPoolCard } from "@/components/fnrad/shared-pool-card"
 import { campaignForOrg } from "@/lib/partner-campaigns"
 import type { Org, ConfidenceLevel, Predicate, Event, Place, Story, Person } from "@/types"
 
@@ -624,6 +626,14 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
   // founding partners and curated-tier orgs keep the contribute module.
   const campaign = isFounding && org.org_type === "media" ? campaignForOrg(org) : null
   const archiveCardData = useArchiveCardData(Boolean(campaign?.archiveHref))
+  // The campaign's Latest episode card: the challenge episode's live card from
+  // the episodes already fetched for the timeline, and its guest row (falls back
+  // to the configured name while the episode is not live).
+  const latestEpisode = (campaign?.challenge?.episodeSlug && orgEpisodes.find((e) => e.slug === campaign.challenge!.episodeSlug)) || null
+  const latestGuest = campaign?.challenge
+    ? latestEpisode?.guests.find((g) => g.id === campaign.challenge!.guestId) ??
+      { id: campaign.challenge.guestId, display_name: campaign.challenge.guestName, avatar_url: null }
+    : null
   // Validate the editor-authored jsonb defensively; render in stored (editor) order.
   const milestones = Array.isArray(org.brand_milestones)
     ? org.brand_milestones.filter((m) => !!m && typeof m.label === "string" && m.label.trim().length > 0)
@@ -995,17 +1005,31 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
               </section>
             )}
 
-            {/* Contribute module, or the Season 12 campaign module on FNRad */}
-            {/* FNRad order (B4): Archive card, Season 12 card, Episodes card. */}
+            {/* Contribute module, or the Season 12 campaign block on FNRad.
+                FNRad order (2026-12-02, mirrors /fnrad): Archive card; Latest
+                episode beside the shared pool; the small Season 12 card beside
+                the Episodes card. */}
             {campaign ? (
               <>
                 {campaign.archiveHref && <ArchiveCard placement="brand" data={archiveCardData} />}
-                <PartnerCampaignModule campaign={campaign} brandColor={brandColor} ctaColor={ctaColor} onContribute={handleContribute} />
-                {campaign.episodesHref ? (
-                  <ShowModule org={org} variant="card" episodesHref={campaign.episodesHref} showLabel={campaign.showLabel ?? org.name} />
-                ) : (
-                  <ShowModule org={org} />
-                )}
+                <div className="grid gap-6 lg:grid-cols-5">
+                  <LatestEpisodeCard
+                    className="lg:col-span-3"
+                    guest={latestGuest}
+                    episode={latestEpisode}
+                    episodeLabel={campaign.challenge?.episodeLabel ?? null}
+                    episodeSlug={campaign.challenge?.episodeSlug ?? null}
+                  />
+                  <SharedPoolCard className="lg:col-span-2" onAction={handleContribute} actionLabel="Add a story" />
+                </div>
+                <div className="grid gap-6 md:grid-cols-2">
+                  <PartnerCampaignModule campaign={campaign} brandColor={brandColor} onContribute={handleContribute} />
+                  {campaign.episodesHref ? (
+                    <ShowModule org={org} variant="card" episodesHref={campaign.episodesHref} showLabel={campaign.showLabel ?? org.name} />
+                  ) : (
+                    <ShowModule org={org} />
+                  )}
+                </div>
               </>
             ) : (
             <section className="rounded-2xl p-5 sm:p-6 bg-surface border" style={{ borderColor: `${brandColor}40` }}>
