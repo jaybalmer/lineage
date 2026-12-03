@@ -3925,3 +3925,15 @@ Undated path rows are click targets (hover shows year, click places it, live gui
 - migration: GATED data fix applied at Jay's request (9 duplicate story_guide_items folded into 6 keepers in Jay's own draft: years, confirmation, longest body and links combined; links repointed; duplicates set status='removed', not deleted; no live tables)
 - status: merged
 - tsc: n/a
+
+## 2026-12-03 - Story Guide Phase 2: review and save, board tray, wrap-up media (#347)
+- type: feature
+- pr: #347
+- branch: feat/story-guide-phase2
+- ids: none
+- scope: story-guide-phase2
+- migration: 20261204000001_story_guide_phase2.sql (SAFE, additive columns on story_guide_items; applied and verified before merge)
+- status: merged
+- tsc: clean
+
+Review screen at /me/story-guide/review saves via POST /api/claims and /api/stories (already-on-timeline flagged, undated stories held, unmatched resolved by catalog search or left as gap). show_boards/pick_board tray. Wrap-up media on the end screen. Mentions read-only. Merged by Claude.
