@@ -3869,3 +3869,15 @@ Westbeach Classic 1989 and Baker Banked Slalom 1989 repointed to their catalog e
 - migration: GATED data fix applied with Jay's approval (event snoboard-shop-north-american-championships--1987 folded into event_1781460997348_uznyr: fields filled where empty, start_date taken from the sourced May record, 2 mentions + 1 podcast_staging_node repointed, duplicate deleted, external_ref carried so the importer maps to the survivor; snapshot in merge_log)
 - status: merged
 - tsc: n/a
+
+## 2026-12-03 - Story Guide opener question + silence nudge (#344)
+- type: feature
+- pr: #344
+- branch: fix/story-guide-opener-nudge
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+Resumed sessions opened on a greeting and waited. The first turn now gets a draft-built note (missing year, untold story, what came next, what to add) and must end on one question; quiet rooms get up to two nudges. Merged by Claude.
