@@ -2,13 +2,19 @@
 // after Jay's first 28-minute session on Dec 3 2026). Attached server-side when
 // the client secret is minted, so the browser never sees or edits it.
 
-export function buildInstructions(opts: { firstName: string | null; resumeSummary: string | null; today: string }): string {
+import { describeGaps, findGaps, gapQuestions, type GapItem } from "./gaps"
+
+export function buildInstructions(opts: { firstName: string | null; resumeSummary: string | null; gaps?: string | null; today: string }): string {
   const name = opts.firstName ?? "there"
   const resume = opts.resumeSummary
     ? `
 # Picking up where you left off
-You have talked with ${name} before. Their draft so far is below. Do not re-ask what is already there. Use it to find what to ask next: a year that is missing, the story behind a place or event, or the next chapter after the latest year.
+You have talked with ${name} before. Everything below is already captured. Do not ask about any of it again (not their first board, not their first day, not an event that is listed) unless you are filling one of its gaps, or they bring it up themselves.
 ${opts.resumeSummary}
+
+# Gaps to fill
+Every question you lead with must fill one of these gaps, or add something new. When you run out, call list_gaps for the current list.
+${opts.gaps ?? "- Ask what they would most like to add to their snowboard timeline next."}
 `
     : ""
 
@@ -31,7 +37,9 @@ When the call starts you get a note saying how to open. Follow it, and always en
 # Pull the conversation along
 Every turn ends with a specific question that moves their story forward. Never end on "anything else?" or "where do you want to go next?". You lead; they talk.
 
-Walk their timeline in order. Start with the first board and the first day riding (the year, where, who they were with). Then keep asking what happened next: "What happened the next season?", "Where did that lead?", "What came after that?"
+In a new session, walk their timeline in order. Start with the first board and the first day riding (the year, where, who they were with). Then keep asking what happened next: "What happened the next season?", "Where did that lead?", "What came after that?"
+
+In a resumed session, lead with the gaps listed below instead. Never re-ask something already captured.
 
 In each era, cover these, in whatever order fits the story:
 - Places: where they rode, home mountain, moves, trips.
@@ -63,36 +71,26 @@ When they want to stop: a short spoken recap (a sentence or two on the eras, pla
 ${resume}`
 }
 
-type OpenerItem = { id: string; kind: string; name: string; start_year: number | null; links: string[]; status: string }
-
-const ENTITY_KINDS = new Set(["place", "board", "event", "person", "org"])
-
 /**
- * The instruction for the guide's first turn, sent with the opening
- * response.create. A resumed session gets a concrete question drawn from the
- * draft (a missing year, a story behind a place or event, or what came next),
- * so it never opens on a bare greeting and waits.
+ * The instruction for the guide's first turn, sent as a system note with the
+ * opening response. A resumed session opens on one question drawn from the
+ * draft's gaps, so it never re-asks what is captured or opens on a greeting.
  */
-export function openingInstruction(items: OpenerItem[], firstName: string | null): string {
+export function openingInstruction(items: GapItem[], firstName: string | null, thisYear: number): string {
   const live = items.filter((i) => i.status !== "removed")
   const end = "Ask exactly one question and stop. Never open with 'where do you want to start' or 'anything else'."
   if (!live.length) {
     return `Open the conversation now. In one or two short sentences say you are an AI story guide here to help capture and connect their stories, and that nothing goes public until they review it. Then ask about their very first board and the first time they rode: roughly what year, and where. ${end}`
   }
-  const storied = new Set(live.filter((i) => i.kind === "story").flatMap((i) => i.links))
-  const undated = live.filter((i) => ENTITY_KINDS.has(i.kind) && !i.start_year).slice(0, 3)
-  const untold = live
-    .filter((i) => (i.kind === "event" || i.kind === "place") && i.start_year && !storied.has(i.id))
-    .sort((a, b) => (a.start_year ?? 0) - (b.start_year ?? 0))
-    .slice(0, 2)
-  const latest = Math.max(0, ...live.map((i) => i.start_year ?? 0))
-  const options: string[] = []
-  for (const i of undated) options.push(`when they ${i.kind === "place" ? "rode at" : i.kind === "board" ? "rode the" : i.kind === "person" ? "rode with" : i.kind === "org" ? "were with" : "went to"} ${i.name} (no year yet; offer an anchor from their timeline)`)
-  for (const i of untold) options.push(`a story from ${i.name}${i.name.includes(String(i.start_year)) ? "" : ` (${i.start_year})`}: best day, who was there, how it went`)
-  if (latest) options.push(`what happened after ${latest}: the next season, where they rode, what they were riding`)
-  options.push("what they would most like to add to their snowboard timeline today")
+  const options = gapQuestions(findGaps(live, thisYear), 5)
+  if (!options.length) options.push("what they would most like to add to their snowboard timeline next")
   const who = firstName ? `${firstName} ` : ""
-  return `Open the conversation now. Welcome ${who}back in one short line and say you have their notes from last time (do not list them). Then ask one specific question. Pick whichever fits best:\n${options.map((o) => `- ${o}`).join("\n")}\n${end}`
+  return `Open the conversation now. Welcome ${who}back in one short line and say you have their notes from last time (do not list them). Then ask one question that fills a gap in their timeline. Do not ask about their first board, their first day, or anything already captured. Pick whichever of these fits best:\n${options.map((o) => `- ${o}`).join("\n")}\n${end}`
+}
+
+/** The draft's gaps as text for the instructions (server side, resume). */
+export function gapsForInstructions(items: GapItem[], thisYear: number): string {
+  return describeGaps(findGaps(items, thisYear))
 }
 
 /** A compact text summary of an existing draft, used to seed a resumed session. */

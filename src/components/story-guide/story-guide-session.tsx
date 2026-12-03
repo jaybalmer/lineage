@@ -16,6 +16,7 @@ import { findCandidates, matchedName, similarity } from "@/lib/story-guide/match
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
 import { openingInstruction } from "@/lib/story-guide/prompt"
+import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
   emptyUsage, estimateCostUsd,
@@ -291,7 +292,11 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }
       case "list_gaps": {
         const live = s.items.filter((i) => i.status !== "removed")
+        const gaps = findGaps(live, new Date().getFullYear())
         return {
+          ask_next: gapQuestions(gaps, 8),
+          quiet_years: gaps.quietYears,
+          missing_kinds: gaps.missingKinds,
           undated: live.filter((i) => !i.start_year).map((i) => ({ handle: s.handleOf[i.id], name: i.name, kind: i.kind })),
           unconfirmed: live.filter((i) => i.matched_id && !i.match_confirmed).map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
           unmatched: live.filter((i) => !i.matched_id && i.kind !== "story" && i.kind !== "now").map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
@@ -509,7 +514,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     setElapsed(0)
     setPhase("live")
     trackEvent("content", "story_guide_started", { session_id: d.session_id, resume, items: draftRef.current.items.length })
-    v.note(openingInstruction(draftRef.current.items, d.first_name ?? null))
+    v.note(openingInstruction(draftRef.current.items, d.first_name ?? null, new Date().getFullYear()))
   }, [dispatch, draftRef])
 
   const togglePause = useCallback(() => {
