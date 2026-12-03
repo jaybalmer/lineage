@@ -3799,3 +3799,15 @@ Voice interview at /me/story-guide over OpenAI Realtime gpt-realtime-2.1-mini (W
 - tsc: clean
 
 Follow-up to #339. next.config.ts sent microphone=() site-wide, so Chrome refused getUserMedia with no prompt. Now microphone=(self) site-wide (route-scoped allow fails after client-side navigation). Merged by Claude.
+
+## 2026-12-03 - Story Guide v2: podcast-host interviewer, 15-minute arc (#341)
+- type: feature
+- pr: #341
+- branch: feat/story-guide-v2-interviewer
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+From Jay's first session (28.4 min, 43 items, about $0.015/min). Prompt rework (podcast host, never says Linestry aloud, no tool narration, forward questions through the timeline, links prompt stories), 13-min check-in with extend_session to 30, year-in-name fallback, in_draft dedupe in find_entity + list_items, cedar voice, typed replies, AI banner. Live voice not exercised by Claude. Merged by Claude.
