@@ -6,7 +6,7 @@ import { Nav } from "@/components/ui/nav"
 import { FeedView, type FilterType } from "@/components/feed/feed-view"
 import { StoryCard } from "@/components/feed/story-card"
 import { useLineageStore, getAllClaims, isAuthUser } from "@/store/lineage-store"
-import { getPersonById, PLACES } from "@/lib/mock-data"
+import { getPersonById } from "@/lib/mock-data"
 import { EditProfileModal } from "@/components/ui/edit-profile-modal"
 import { RiderCard } from "@/components/ui/rider-card"
 import { MemberCuratedSections } from "@/components/profile/member-curated-sections"
@@ -690,7 +690,7 @@ export function OwnerTimelinePanel() {
   }, [authoredStoryCount, storiesLoaded, contributionsLoaded, activePersonId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const homeResort = person?.home_resort_id
-    ? PLACES.find((p) => p.id === (person as { home_resort_id?: string }).home_resort_id)
+    ? catalog.places.find((p) => p.id === (person as { home_resort_id?: string }).home_resort_id)
     : null
 
   // Equity share estimate (A3). estimateShares returns null when myWeighted is
