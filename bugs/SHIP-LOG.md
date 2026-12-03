@@ -3835,3 +3835,15 @@ Draft-only table; no live table touched. "Westbeach organizer (1992, 1993)" got 
 - tsc: clean
 
 Needs-a-year tray replaced by an archive-style path: sections per type, pinned names, dots and bars on a year axis, "no year" column on the right. Repeats grouped by kind plus match or bare name. Cross-kind catalog matches rejected. Verified on a scratch page with Jay's draft. Merged by Claude.
+
+## 2026-12-03 - Story Guide catalog matching precision (#343)
+- type: feature
+- pr: #343
+- branch: fix/story-guide-match-precision
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+Candidates must share a distinctive word with the query (generic words and years ignored, near spellings and stems allowed). Fixes Westbeach Classic -> Sprout Mountain, Baker Banked Slalom -> Mount McKay, Norquay -> Mount Rainier. similarity.test.mjs added. Draft data fix pending Jay's approval (GATED). Merged by Claude.
