@@ -3893,3 +3893,15 @@ Resumed sessions opened on a greeting and waited. The first turn now gets a draf
 - tsc: clean
 
 New gaps.ts (undated items deduped and prioritised, quiet year stretches, nothing since latest year, missing kinds, no stories). Opener, resume instructions and list_gaps draw from it; captured items are never re-asked. Merged by Claude.
+
+## 2026-12-03 - Story Guide click-to-place years + year inference (#346)
+- type: feature
+- pr: #346
+- branch: feat/story-guide-place-years
+- ids: none
+- scope: story-guide-phase1
+- migration: none
+- status: merged
+- tsc: clean
+
+Undated path rows are click targets (hover shows year, click places it, live guide told quietly). suggestYears() shows a dashed guess from links; new items borrow linked years; prompt infers years from context. Merged by Claude.
