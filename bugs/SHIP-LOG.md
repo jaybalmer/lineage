@@ -3937,3 +3937,15 @@ Undated path rows are click targets (hover shows year, click places it, live gui
 - tsc: clean
 
 Review screen at /me/story-guide/review saves via POST /api/claims and /api/stories (already-on-timeline flagged, undated stories held, unmatched resolved by catalog search or left as gap). show_boards/pick_board tray. Wrap-up media on the end screen. Mentions read-only. Merged by Claude.
+
+## 2026-12-03 - Story Guide: archive mentions in the guide, saved items stay visible (#348)
+- type: feature
+- pr: #348
+- branch: feat/story-guide-saved-visible-mentions
+- ids: none
+- scope: story-guide-phase2
+- migration: none
+- status: merged
+- tsc: clean
+
+Session instructions now carry up to 12 archive mentions. Saved draft items stay on the path, graph, cards and review (checked and faded) and are read-only to the guide; gap questions skip them. Merged by Claude.
