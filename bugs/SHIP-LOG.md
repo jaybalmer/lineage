@@ -3811,3 +3811,15 @@ Follow-up to #339. next.config.ts sent microphone=() site-wide, so Chrome refuse
 - tsc: clean
 
 From Jay's first session (28.4 min, 43 items, about $0.015/min). Prompt rework (podcast host, never says Linestry aloud, no tool narration, forward questions through the timeline, links prompt stories), 13-min check-in with extend_session to 30, year-in-name fallback, in_draft dedupe in find_entity + list_items, cedar voice, typed replies, AI banner. Live voice not exercised by Claude. Merged by Claude.
+
+## 2026-12-03 - Story Guide draft year backfill, follow-up to #341 (chore)
+- type: chore
+- pr: none (data-only)
+- branch: none
+- ids: none
+- scope: story-guide-phase1
+- migration: manual GATED data fix, approved by Jay: story_guide_items.start_year filled from a year in the name where start_year was null (9 draft rows, Jay's own session)
+- status: merged
+- tsc: n/a
+
+Draft-only table; no live table touched. "Westbeach organizer (1992, 1993)" got 1992 only; end year left for Jay.
