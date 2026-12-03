@@ -3715,4 +3715,15 @@ Follow-up to #331/#332. Board page order is now Stories, Rider stories, Riders w
 - tsc: clean
 
 /admin/podcast/staging/episodes/[id] now lists every node the episode names with catalog match, decision, and waiting/ready/published counts, with Approve/Hold per node and "Approve N exact matches" (skips all-inferred). Cast chips get a dot when their node is not approved. Signed-in render not exercised (no admin session in preview); data verified via getEpisode on S12E10 and S12E9. Same session (data only, no PR): S12E10 Garret Louie loaded through staging as batch-16-s12e10 and published (18 mentions + intro); 18 late exact-match nodes approved and 158 stuck mentions published across 66 episodes. Merged by Claude.
-- date: 2026-12-02 | type: feature | pr: #335 | branch: claude/near-match-sort | ids: none | scope: staging-nodes-sort-by-mentions | migration: none | status: merged | tsc: clean
+
+## 2026-12-02 - Sort staging nodes by mentions (feature)
+- type: feature
+- pr: #335
+- branch: claude/near-match-sort
+- ids: none
+- scope: staging-nodes-sort-by-mentions
+- migration: none
+- status: merged
+- tsc: clean
+
+Staging Nodes tab gains a Sort chip row (Most mentions, Most episodes, Most stories, Name A to Z) that works at every width, and the Mentions column now shows on mobile. Pair with the "Close match, check it" filter to review near matches highest-mention first. Signed-in render not exercised (no admin session in preview); sort query verified in SQL. Merged by Claude.
