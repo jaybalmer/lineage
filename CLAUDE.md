@@ -133,7 +133,7 @@ reads or writes `profiles`.
 | `board_image_votes`, `place_image_votes`, `event_image_votes` | Image voting per entity type |
 | `analytics_events` | Diagnostics Phase 1 event log, surfaced at `/admin/activity` |
 | `email_suppressions` | Unsubscribe list. Notification sends must check `isEmailSuppressed` |
-| `story_guide_access`, `story_guide_sessions`, `story_guide_items` | Story Guide prototype (voice interview at `/me/story-guide`). Access is a per-user switch toggled from the `/admin` members table (not a `profiles` column). Sessions hold seconds, provider usage and the text transcript (never audio); items are the private draft, never written to live tables until Phase 2 review. RLS on with no policies: server routes only. Added 2026-12-03 |
+| `story_guide_access`, `story_guide_sessions`, `story_guide_items` | Story Guide prototype (voice interview at `/me/story-guide`). Access is a per-user switch toggled from the `/admin` members table (not a `profiles` column). Sessions hold seconds, provider usage and the text transcript (never audio); items are the private draft, written to live tables only from the review screen at `/me/story-guide/review`, which saves through `POST /api/claims` and `POST /api/stories` and marks items `saved` with `saved_ref` (Phase 2, migration 20261204000001 adds the save and media columns). RLS on with no policies: server routes only. Added 2026-12-03 |
 | `bug_reports` | In-app bug reports (note, expected, url, viewport, user_agent, posthog_session_url, reporter_id/email). Written by `POST /api/bug-report`; see migration-010-bug-reports.sql |
 
 `_backfill_visibility_20260617` is a leftover backfill scratch table, not part of the model.

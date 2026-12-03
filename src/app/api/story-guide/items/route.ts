@@ -47,7 +47,7 @@ export async function PATCH(req: NextRequest) {
   if (!Object.keys(patch).length) return NextResponse.json({ error: "Nothing to change" }, { status: 400 })
   const { data, error } = await db
     .from("story_guide_items")
-    .update({ ...patch, updated_at: new Date().toISOString() })
+    .update({ ...patch, ...(patch.status === "saved" ? { saved_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() })
     .eq("id", body.id)
     .eq("user_id", user.id)
     .select(ITEM_COLUMNS)

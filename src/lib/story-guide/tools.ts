@@ -70,6 +70,27 @@ export const GUIDE_TOOLS = [
   },
   {
     type: "function",
+    name: "show_boards",
+    description: "Open the board tray on screen: catalog boards matching a brand and model, nearest model year first. Use when they name a board, so they can pick the exact one. Returns numbered options (option, label with season). Then ask which one it was; they may say 'the second one' or tap it.",
+    parameters: {
+      type: "object",
+      properties: {
+        item: { type: "string", description: "Handle of the board item this is for, like i4. Add the board item first." },
+        brand: { type: "string" },
+        model: { type: "string" },
+        around_year: { ...YEAR, description: "A year to sort near, if known." },
+      },
+      required: ["item", "brand", "model"],
+    },
+  },
+  {
+    type: "function",
+    name: "pick_board",
+    description: "Choose an option from the open board tray ('the second one' is option 2), or option 0 if none of them is right. Links the board item to that catalog board and closes the tray. The board's model year is NOT applied to anything; you may offer it as an anchor for nearby undated items and ask.",
+    parameters: { type: "object", properties: { option: { type: "integer", minimum: 0, maximum: 12 } }, required: ["option"] },
+  },
+  {
+    type: "function",
     name: "extend_session",
     description: "Call when the person says yes to keeping going past 15 minutes. Extends the session to 30 minutes.",
     parameters: { type: "object", properties: {} },

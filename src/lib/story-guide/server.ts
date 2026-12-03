@@ -12,9 +12,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v)
 
 export const ITEM_COLUMNS =
-  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at"
+  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref"
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null)
+const webUrl = (v: unknown) => {
+  const t = text(v, 500)
+  return t && /^https?:\/\//i.test(t) ? t : null
+}
 const year = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 1900 && v <= 2100 ? v : null)
 
 /** Whitelist the editable fields of an item. Unknown or invalid fields are dropped. */
@@ -35,7 +39,13 @@ export function cleanPatch(body: Record<string, unknown>): ItemPatch {
   if ("approximate" in body) p.approximate = body.approximate !== false
   if ("body" in body) p.body = text(body.body, 8000)
   if ("links" in body) p.links = Array.isArray(body.links) ? body.links.filter(isUuid).slice(0, 40) : []
-  if ("status" in body && (body.status === "draft" || body.status === "removed")) p.status = body.status
+  if ("status" in body && (body.status === "draft" || body.status === "removed" || body.status === "saved")) p.status = body.status
+  if ("saved_ref" in body) p.saved_ref = text(body.saved_ref, 80)
+  if ("visibility" in body && (body.visibility === "public" || body.visibility === "shared" || body.visibility === "private")) p.visibility = body.visibility
+  if ("on_timeline" in body) p.on_timeline = body.on_timeline !== false
+  if ("photos" in body) p.photos = Array.isArray(body.photos) ? body.photos.filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).slice(0, 6) : []
+  if ("youtube_url" in body) p.youtube_url = webUrl(body.youtube_url)
+  if ("link_url" in body) p.link_url = webUrl(body.link_url)
   return p
 }
 
@@ -83,5 +93,35 @@ export async function loadDraft(db: SupabaseClient, userId: string): Promise<Dra
     .eq("status", "draft")
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
-  return ((data ?? []) as DraftItem[]).map((i) => ({ ...i, links: Array.isArray(i.links) ? i.links : [] }))
+  return ((data ?? []) as DraftItem[]).map((i) => ({ ...i, links: Array.isArray(i.links) ? i.links : [], photos: Array.isArray(i.photos) ? i.photos : [] }))
+}
+
+export type ArchiveMention = { id: string; episode: string; excerpt: string | null; story_title: string | null; year: number | null; seconds: number | null }
+
+/**
+ * Published podcast mentions of this person (brief Phase 2 "Existing
+ * mentions"). Read-only: mention self-management has not shipped, so the
+ * person can see them but not confirm, fix or refute them yet.
+ */
+export async function loadMentions(db: SupabaseClient, userId: string): Promise<ArchiveMention[]> {
+  const { data } = await db
+    .from("mentions")
+    .select("id, excerpt, story_title, story_start_year, timestamp_seconds, episode_event_id")
+    .eq("subject_type", "person")
+    .eq("subject_id", userId)
+    .eq("status", "published")
+    .order("story_start_year", { ascending: true, nullsFirst: false })
+    .limit(40)
+  const rows = data ?? []
+  if (!rows.length) return []
+  const { data: eps } = await db.from("events").select("id, name").in("id", [...new Set(rows.map((r) => r.episode_event_id as string))])
+  const epName = new Map((eps ?? []).map((e) => [e.id as string, e.name as string]))
+  return rows.map((r) => ({
+    id: r.id as string,
+    episode: epName.get(r.episode_event_id as string) ?? "Podcast episode",
+    excerpt: (r.excerpt as string | null) ?? null,
+    story_title: (r.story_title as string | null) ?? null,
+    year: (r.story_start_year as number | null) ?? null,
+    seconds: (r.timestamp_seconds as number | null) ?? null,
+  }))
 }

@@ -12,17 +12,22 @@ import { useLineageStore } from "@/store/lineage-store"
 import { trackEvent } from "@/lib/analytics"
 import { cn } from "@/lib/utils"
 import { draftToGraphIndex } from "@/lib/story-guide/graph"
-import { findCandidates, matchedName, similarity } from "@/lib/story-guide/match"
+import { findCandidates, matchedName, searchBoards, similarity } from "@/lib/story-guide/match"
+import { seasonOf, type TrayBoard } from "@/lib/story-guide/boards"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
 import { openingInstruction } from "@/lib/story-guide/prompt"
 import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
-  emptyUsage, estimateCostUsd,
+  emptyUsage, estimateCostUsd, phase2Defaults,
   type DraftItem, type GuideUsage, type ItemKind, type ItemPatch, type MatchType, type TranscriptLine,
 } from "@/lib/story-guide/types"
 import { SessionPath, colorOf } from "./session-path"
+import { StoryMedia, hasMedia } from "./story-media"
+import { ArchiveMentions } from "./archive-mentions"
+import Link from "next/link"
+import type { ArchiveMention } from "@/lib/story-guide/server"
 
 type Phase = "loading" | "ready" | "miccheck" | "connecting" | "live" | "ending" | "ended" | "error"
 type EndSummary = { seconds: number; counts: Record<string, number>; total: number; undated: number; cost: number }
@@ -73,6 +78,11 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const [capSeconds, setCapSeconds] = useState(0)
   const [extended, setExtended] = useState(false)
   const [typed, setTyped] = useState("")
+  // The board tray (Phase 2): catalog boards for one board item, picked by voice or tap.
+  const [tray, setTray] = useState<{ itemId: string; options: TrayBoard[] } | null>(null)
+  const trayRef = useRef<{ itemId: string; options: TrayBoard[] } | null>(null)
+  const [mentions, setMentions] = useState<ArchiveMention[]>([])
+  const [endedSession, setEndedSession] = useState<string | null>(null)
 
   const voiceRef = useRef<RealtimeVoice | null>(null)
   const sessionIdRef = useRef<string | null>(null)
@@ -100,7 +110,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     let alive = true
     fetch("/api/story-guide/session")
       .then((r) => r.json())
-      .then((d: { items?: DraftItem[]; remaining_seconds?: number; error?: string }) => {
+      .then((d: { items?: DraftItem[]; remaining_seconds?: number; mentions?: ArchiveMention[]; error?: string }) => {
         if (!alive) return
         if (d.error) {
           setError(d.error)
@@ -108,6 +118,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           return
         }
         dispatch({ type: "load", items: d.items ?? [] })
+        setMentions(d.mentions ?? [])
         setRemaining(d.remaining_seconds ?? 0)
         setPhase("ready")
       })
@@ -226,6 +237,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       links: patch.links ?? [],
       status: "draft",
       created_at: new Date().toISOString(),
+      ...phase2Defaults(),
     }
     dispatch({ type: "add", item })
     persist("POST", { ...item })
@@ -236,6 +248,23 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     dispatch({ type: "update", id, patch })
     persist("PATCH", { id, ...patch })
   }, [dispatch, persist])
+
+  /** Link the tray's board item to option n (1-based); 0 closes it unmatched. */
+  const pickBoard = useCallback((n: number): { ok: boolean; picked?: string; model_year?: number; note: string } => {
+    const t = trayRef.current
+    trayRef.current = null
+    setTray(null)
+    if (!t) return { ok: false, note: "The board tray is not open." }
+    const b = n > 0 ? t.options[n - 1] : undefined
+    if (!b) return { ok: true, note: "Left the board unmatched; it is noted as a catalog gap." }
+    updateItem(t.itemId, { matched_type: "board", matched_id: b.id, match_confirmed: true })
+    return {
+      ok: true,
+      picked: `${b.brand} ${b.model}, ${seasonOf(b.model_year)}`,
+      model_year: b.model_year,
+      note: "Linked. The model year is not applied to anything. You may offer it as an anchor for nearby undated items, and ask first.",
+    }
+  }, [updateItem])
 
   // ── the guide's tools (T4) ────────────────────────────────────────────────
   const finishRef = useRef<() => void>(() => {})
@@ -327,6 +356,22 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
             .map((i) => ({ handle: s.handleOf[i.id], kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, matched: Boolean(i.matched_id) })),
         }
       }
+      case "show_boards": {
+        const id = resolveId(s, args.item)
+        const target = id ? s.items.find((i) => i.id === id) : undefined
+        if (!target || target.kind !== "board") return { error: "item must be the handle of a board item; add the board first" }
+        const around = typeof args.around_year === "number" ? args.around_year : target.start_year
+        const options = searchBoards(catalogRef.current.boards, String(args.brand ?? ""), String(args.model ?? ""), around)
+        if (!options.length) {
+          return { options: [], note: "No catalog board matches. Keep the board item unmatched; it will be noted as a catalog gap. Do not ask them to spell it." }
+        }
+        trayRef.current = { itemId: target.id, options }
+        setTray(trayRef.current)
+        return { options: options.map((b, k) => ({ option: k + 1, label: `${b.brand} ${b.model}, ${seasonOf(b.model_year)}` })) }
+      }
+      case "pick_board": {
+        return pickBoard(typeof args.option === "number" ? args.option : 0)
+      }
       case "extend_session": {
         if (capRef.current <= SESSION_TARGET_SECONDS + 60) {
           return { ok: false, note: "There is no time left today to extend. Wrap up with the recap." }
@@ -345,7 +390,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }
     }
     return { error: `Unknown tool ${call.name}` }
-  }, [addItem, draftRef, toPatch, updateItem])
+  }, [addItem, draftRef, toPatch, updateItem, pickBoard])
 
   // ── finish: close the call, write usage and transcript, show the cost ─────
   const finish = useCallback(async () => {
@@ -373,6 +418,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     setSummary({ seconds, counts, total: live.length, undated: live.filter((i) => !i.start_year).length, cost })
     setRemaining((r) => Math.max(0, r - seconds))
     trackEvent("content", "story_guide_ended", { session_id: sid, seconds, items: live.length, cost_usd: Math.round(cost * 1000) / 1000 })
+    setEndedSession(sid)
     setPhase("ended")
   }, [draftRef])
 
@@ -593,8 +639,16 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           onContinue={connect}
         />
       )}
+      {phase === "ready" && mentions.length > 0 && <ArchiveMentions mentions={mentions} compact />}
       {phase === "ended" && summary && (
-        <EndPanel summary={summary} remaining={remaining} onKeepGoing={() => { setSummary(null); setPhase("ready") }} />
+        <EndPanel
+          summary={summary}
+          remaining={remaining}
+          onKeepGoing={() => { setSummary(null); setPhase("ready") }}
+          stories={draft.items.filter((i) => i.status !== "removed" && (i.kind === "story" || i.kind === "now") && (!endedSession || i.session_id === endedSession))}
+          meId={me.id}
+          onPatch={updateItem}
+        />
       )}
 
       {/* Split screen */}
@@ -630,6 +684,51 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
                 if (handle && name) voiceRef.current?.context(`The person placed ${handle} "${name}" at about ${year} on their path. Do not ask about its year again.`)
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {/* The board tray: every matching catalog board, picture or not (D10) */}
+      {tray && isLive && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-[#161413] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-white">Which board was it? Say the number or tap it.</p>
+            <button
+              type="button"
+              onClick={() => {
+                const r = pickBoard(0)
+                voiceRef.current?.note(`They closed the board tray without picking. ${r.note}`)
+              }}
+              className="text-xs text-white/50 hover:text-white"
+            >
+              None of these
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {tray.options.map((b, k) => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => {
+                  const r = pickBoard(k + 1)
+                  voiceRef.current?.note(`They tapped option ${k + 1}: ${r.picked ?? "a board"} (model year ${r.model_year ?? "unknown"}). ${r.note}`)
+                }}
+                className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-black/30 text-left hover:border-emerald-400/60"
+              >
+                {b.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={b.image_url} alt="" className="h-24 w-full object-cover" />
+                ) : (
+                  <div className="flex h-24 w-full items-center justify-center bg-emerald-500/10 px-2 text-center text-xs font-semibold text-emerald-200">
+                    {b.brand} {b.model}
+                  </div>
+                )}
+                <span className="px-2 py-1.5 text-xs text-white/80">
+                  <span className="mr-1 font-bold text-white">{k + 1}.</span>
+                  {b.model} <span className="text-white/50">{seasonOf(b.model_year)}</span>
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -742,6 +841,11 @@ function StartPanel(props: {
             <button onClick={props.onStart} disabled={out} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
               {hasDraft ? "Keep going" : "Start"}
             </button>
+            {hasDraft && (
+              <Link href="/me/story-guide/review" className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
+                Review and save
+              </Link>
+            )}
             <span className="text-xs text-white/45">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
           </div>
           {error && <p className="text-sm text-red-300">{error}</p>}
@@ -768,7 +872,14 @@ function StartPanel(props: {
 
 const KIND_LABEL: Record<string, string> = { place: "places", person: "people", org: "brands and shops", event: "events", board: "boards", story: "stories", now: "now" }
 
-function EndPanel({ summary, remaining, onKeepGoing }: { summary: EndSummary; remaining: number; onKeepGoing: () => void }) {
+function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
+  summary: EndSummary
+  remaining: number
+  onKeepGoing: () => void
+  stories: DraftItem[]
+  meId: string
+  onPatch: (id: string, patch: ItemPatch) => void
+}) {
   const mins = summary.seconds / 60
   return (
     <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
@@ -789,11 +900,34 @@ function EndPanel({ summary, remaining, onKeepGoing }: { summary: EndSummary; re
           {Object.entries(summary.counts).map(([k, n]) => `${n} ${KIND_LABEL[k] ?? k}`).join(" · ")}
         </p>
       )}
-      {remaining >= 60 && (
-        <button onClick={onKeepGoing} className="mt-4 rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
-          Keep going
-        </button>
+      {stories.length > 0 && (
+        <div className="mt-5 border-t border-white/10 pt-4">
+          <h3 className="text-sm font-semibold">Any photos, videos or links that go with these?</h3>
+          <p className="mt-0.5 text-xs text-white/50">Add them now or later at review. They go up with the story when you save it.</p>
+          <ul className="mt-3 space-y-4">
+            {stories.map((st) => (
+              <li key={st.id}>
+                <p className="text-sm text-white">
+                  {st.name}
+                  {st.start_year ? <span className="text-white/45"> · {st.start_year}</span> : null}
+                  {!hasMedia(st) && <span className="ml-2 rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50">add a photo</span>}
+                </p>
+                <StoryMedia item={st} meId={meId} onPatch={(p) => onPatch(st.id, p)} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <Link href="/me/story-guide/review" className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB]">
+          Review and save
+        </Link>
+        {remaining >= 60 && (
+          <button onClick={onKeepGoing} className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
+            Keep going
+          </button>
+        )}
+      </div>
     </div>
   )
 }
