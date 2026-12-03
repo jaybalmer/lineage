@@ -3915,3 +3915,13 @@ Undated path rows are click targets (hover shows year, click places it, live gui
 - migration: GATED data fix applied at Jay's request (UPDATE start_year + approximate on 9 of Jay's own undated story_guide_items, using the suggestYears rule from #346; no live tables)
 - status: merged
 - tsc: n/a
+
+## 2026-12-03 - Story Guide draft: merge duplicate items (data only)
+- type: chore
+- pr: none
+- branch: main
+- ids: none
+- scope: story-guide-phase1
+- migration: GATED data fix applied at Jay's request (9 duplicate story_guide_items folded into 6 keepers in Jay's own draft: years, confirmation, longest body and links combined; links repointed; duplicates set status='removed', not deleted; no live tables)
+- status: merged
+- tsc: n/a
