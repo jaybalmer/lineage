@@ -14,7 +14,7 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID
 const isLiveRef = (v: unknown): v is string => typeof v === "string" && /^live:(claim|story|mention):[^\s]{1,80}$/.test(v)
 
 export const ITEM_COLUMNS =
-  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref, edit_of"
+  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref, edit_of, approved"
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null)
 const webUrl = (v: unknown) => {
@@ -50,6 +50,7 @@ export function cleanPatch(body: Record<string, unknown>): ItemPatch {
   if ("youtube_url" in body) p.youtube_url = webUrl(body.youtube_url)
   if ("link_url" in body) p.link_url = webUrl(body.link_url)
   if ("edit_of" in body) p.edit_of = typeof body.edit_of === "string" && /^(claim|story):[^\s]{1,80}$/.test(body.edit_of) ? body.edit_of : null
+  if ("approved" in body) p.approved = typeof body.approved === "boolean" ? body.approved : null
   return p
 }
 

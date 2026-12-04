@@ -52,6 +52,9 @@ test("merge: an edit row lays over its live item and never lists as a new entry"
   assert.equal(burton.live.edit_id, "e-1")
   assert.equal(hasChange(burton), true)
   assert.equal(merged.at(-1).id, "d-1")
+  // The approve check on an edit row shows on the live item (path and review share it).
+  assert.equal(burton.approved, null)
+  assert.equal(mergeHistory(history, [{ ...edit, approved: false }]).find((i) => i.id === "live:claim:c2").approved, false)
   // An applied (saved) edit drops out: the history already has the new values.
   assert.equal(hasChange(mergeHistory(history, [{ ...edit, status: "saved" }]).find((i) => i.id === "live:claim:c2")), false)
 })
@@ -71,6 +74,10 @@ test("edits: an end year PATCHes the claim; tags only confirm; mentions refuse",
 
   assert.match(refuseEdit(byRef("mention:m1"), ["start_year"]), /archive mention/)
   assert.match(refuseEdit(byRef("claim:c1"), ["matched_id"]), /already on their timeline/)
+  // The approve check is allowed on anything but a mention.
+  assert.equal(refuseEdit(byRef("claim:c1"), ["approved"]), null)
+  assert.equal(refuseEdit(tag, ["approved", "match_confirmed"]), null)
+  assert.match(refuseEdit(byRef("mention:m1"), ["approved"]), /archive mention/)
   // No edit row, no plan.
   assert.equal(planEdit(byRef("claim:c1")), null)
 })
