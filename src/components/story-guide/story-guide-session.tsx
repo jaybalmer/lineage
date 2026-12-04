@@ -16,7 +16,7 @@ import { findCandidates, matchedName, searchBoards, similarity } from "@/lib/sto
 import { seasonOf, type TrayBoard } from "@/lib/story-guide/boards"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
-import { openingInstruction } from "@/lib/story-guide/prompt"
+import { CHECK_IN_NOTE, WRAP_UP_NOTE, openingInstruction } from "@/lib/story-guide/prompt"
 import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
@@ -447,12 +447,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       // 15-minute check-in: offer to keep going (only if today's time allows it).
       if (!extendedRef.current && !checkInSentRef.current && canExtend && s >= CHECK_IN_AT_SECONDS) {
         checkInSentRef.current = true
-        voiceRef.current?.note("You are about 13 minutes in. Finish the thread you are on, then ask whether they would like to keep going for up to another 15 minutes. If yes, call extend_session. If no, give the recap and call end_session.")
+        voiceRef.current?.note(CHECK_IN_NOTE)
       }
       const wrapAt = !extendedRef.current && canExtend ? UNEXTENDED_WRAP_AT_SECONDS : Math.min(WRAP_UP_AT_SECONDS, cap - 120)
       if (!wrapSentRef.current && s >= wrapAt) {
         wrapSentRef.current = true
-        voiceRef.current?.note("Time is nearly up for this session. Wrap up now: give your short spoken recap, then call end_session.")
+        voiceRef.current?.note(WRAP_UP_NOTE)
       }
       // Quiet room: nobody talking for a while after the guide's last turn.
       const quietFor = Date.now() - lastActivityRef.current
@@ -603,7 +603,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       voiceRef.current?.setMuted(false)
       setPaused(false)
     }
-    voiceRef.current?.note("The person pressed End. Give your short spoken recap now, then call end_session.")
+    voiceRef.current?.note("The person pressed End. Skip the quick-fire. Thank them for coming on, give your short spoken recap now, then call end_session.")
     endFallbackRef.current = window.setTimeout(() => finishRef.current(), 30000)
   }, [finish, paused])
 
