@@ -4093,3 +4093,15 @@ Layout only: the archive mentions box now sits at the bottom of the session scre
 - tsc: clean
 
 Semantic VAD eagerness low to medium (TURN_EAGERNESS constant; about 8s max wait down to about 4s). On-screen cue in the pause after the guest talks ("Mm-hm" on mid-turn quiet, "Got it. Your guide is replying" once the turn ends) until the guide's audio starts. #352 long-silence check-ins unchanged. Live voice timing owed by Jay.
+
+## 2026-12-04 - Story Guide replies quicker on a finished sentence (#356)
+- type: feature
+- pr: 356
+- branch: fix/story-guide-turn-high
+- ids: none
+- scope: story-guide-turn-latency-high
+- migration: none
+- status: merged
+- tsc: clean
+
+TURN_EAGERNESS medium to high: about 2s after a sentence that sounds finished (was about 4s); semantic VAD still waits on unfinished sentences. Live timing owed by Jay.
