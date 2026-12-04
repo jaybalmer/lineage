@@ -2,6 +2,7 @@
 // cap, and draft reads. All writes go to the story_guide_* tables only (D4).
 
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { buildHistory, type RawClaim, type RawStory } from "./history"
 import { DAILY_CAP_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_CAP_SECONDS, emptyUsage, type DraftItem, type GuideUsage, type ItemPatch, type TranscriptLine } from "./types"
 
 const PREDICATES = new Set([
@@ -10,9 +11,10 @@ const PREDICATES = new Set([
 ])
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID.test(v)
+const isLiveRef = (v: unknown): v is string => typeof v === "string" && /^live:(claim|story|mention):[^\s]{1,80}$/.test(v)
 
 export const ITEM_COLUMNS =
-  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref"
+  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref, edit_of"
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null)
 const webUrl = (v: unknown) => {
@@ -38,7 +40,8 @@ export function cleanPatch(body: Record<string, unknown>): ItemPatch {
   if ("end_year" in body) p.end_year = year(body.end_year)
   if ("approximate" in body) p.approximate = body.approximate !== false
   if ("body" in body) p.body = text(body.body, 8000)
-  if ("links" in body) p.links = Array.isArray(body.links) ? body.links.filter(isUuid).slice(0, 40) : []
+  // Links point at draft items (uuid) or at live items (live:claim:<id>, Part B).
+  if ("links" in body) p.links = Array.isArray(body.links) ? body.links.filter((l) => isUuid(l) || isLiveRef(l)).slice(0, 40) : []
   if ("status" in body && (body.status === "draft" || body.status === "removed" || body.status === "saved")) p.status = body.status
   if ("saved_ref" in body) p.saved_ref = text(body.saved_ref, 80)
   if ("visibility" in body && (body.visibility === "public" || body.visibility === "shared" || body.visibility === "private")) p.visibility = body.visibility
@@ -46,6 +49,7 @@ export function cleanPatch(body: Record<string, unknown>): ItemPatch {
   if ("photos" in body) p.photos = Array.isArray(body.photos) ? body.photos.filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).slice(0, 6) : []
   if ("youtube_url" in body) p.youtube_url = webUrl(body.youtube_url)
   if ("link_url" in body) p.link_url = webUrl(body.link_url)
+  if ("edit_of" in body) p.edit_of = typeof body.edit_of === "string" && /^(claim|story):[^\s]{1,80}$/.test(body.edit_of) ? body.edit_of : null
   return p
 }
 
@@ -126,4 +130,61 @@ export async function loadMentions(db: SupabaseClient, userId: string): Promise<
     year: (r.story_start_year as number | null) ?? null,
     seconds: (r.timestamp_seconds as number | null) ?? null,
   }))
+}
+
+/**
+ * The person's live history as items (Part B, brief B1): their claims, the
+ * rode_with claims others recorded with them, their stories and their archive
+ * mentions. Claims are read through claims_public (PB-009 view discipline), so
+ * declined tags stay out. Names are resolved here so the guide's instructions
+ * can use them.
+ */
+export async function loadHistory(db: SupabaseClient, userId: string, mentions: ArchiveMention[]): Promise<DraftItem[]> {
+  const [claimsRes, storiesRes] = await Promise.all([
+    db
+      .from("claims_public")
+      .select("id, subject_id, predicate, object_id, object_type, start_date, end_date, approximate, asserted_by, visibility, tag_event_id")
+      .or(`subject_id.eq.${userId},and(object_id.eq.${userId},predicate.eq.rode_with)`)
+      .limit(1000),
+    db
+      .from("stories")
+      .select("id, title, body, story_date, linked_place_id, linked_event_id, linked_org_id, visibility, on_timeline")
+      .eq("author_id", userId)
+      .order("story_date", { ascending: true })
+      .limit(300),
+  ])
+  if (claimsRes.error) console.warn("[story-guide] history claims:", claimsRes.error.message)
+  if (storiesRes.error) console.warn("[story-guide] history stories:", storiesRes.error.message)
+  const claims = (claimsRes.data ?? []) as RawClaim[]
+
+  // Tag status for claims someone else added (confirmed once approved, B3).
+  const tagIds = [...new Set(claims.filter((c) => c.asserted_by !== userId && c.tag_event_id).map((c) => c.tag_event_id as string))]
+  if (tagIds.length) {
+    const { data } = await db.from("tag_events").select("id, status").in("id", tagIds)
+    const status = new Map((data ?? []).map((t) => [t.id as string, t.status as string]))
+    for (const c of claims) if (c.tag_event_id) c.tag_status = status.get(c.tag_event_id) ?? null
+  }
+
+  // Names for every object (and for the other person on a rode_with tag).
+  const ids: Record<string, Set<string>> = { place: new Set(), org: new Set(), event: new Set(), board: new Set(), person: new Set() }
+  for (const c of claims) {
+    if (c.subject_id === userId) {
+      if (c.object_id && c.object_type && ids[c.object_type]) ids[c.object_type].add(c.object_id)
+    } else ids.person.add(c.subject_id)
+  }
+  const names: Record<string, string> = {}
+  const list = (s: Set<string>) => [...s]
+  const [places, orgs, events, boards, people, profiles] = await Promise.all([
+    ids.place.size ? db.from("places").select("id, name").in("id", list(ids.place)) : null,
+    ids.org.size ? db.from("orgs").select("id, name").in("id", list(ids.org)) : null,
+    ids.event.size ? db.from("events").select("id, name").in("id", list(ids.event)) : null,
+    ids.board.size ? db.from("boards").select("id, brand, model, model_year").in("id", list(ids.board)) : null,
+    ids.person.size ? db.from("people").select("id, display_name").in("id", list(ids.person)) : null,
+    ids.person.size ? db.from("profiles").select("id, display_name").in("id", list(ids.person).filter(isUuid)) : null,
+  ])
+  for (const r of [places, orgs, events]) for (const row of r?.data ?? []) names[row.id as string] = row.name as string
+  for (const row of boards?.data ?? []) names[row.id as string] = [row.brand, row.model].filter(Boolean).join(" ") + (row.model_year ? ` (${row.model_year})` : "")
+  for (const r of [people, profiles]) for (const row of r?.data ?? []) if (row.display_name) names[row.id as string] = row.display_name as string
+
+  return buildHistory({ meId: userId, claims, stories: (storiesRes.data ?? []) as RawStory[], mentions, names })
 }

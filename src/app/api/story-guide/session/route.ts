@@ -3,13 +3,16 @@ import { getServiceClient } from "@/lib/auth"
 import { requireStoryGuide } from "@/lib/story-guide-access"
 import { buildInstructions, gapsForInstructions, mentionsForInstructions, summariseDraft } from "@/lib/story-guide/prompt"
 import { GUIDE_TOOLS } from "@/lib/story-guide/tools"
-import { countedSeconds, loadDraft, loadMentions, remainingToday } from "@/lib/story-guide/server"
+import { countedSeconds, loadDraft, loadHistory, loadMentions, remainingToday } from "@/lib/story-guide/server"
+import { liveNote, mergeHistory } from "@/lib/story-guide/history"
 import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL } from "@/lib/story-guide/types"
 
 // Story Guide session routes (brief T3). The OpenAI key stays on the server:
 // the browser only ever receives the short-lived client secret.
 
-// GET /api/story-guide/session: the caller's existing draft and time left today.
+// GET /api/story-guide/session: the caller's existing draft, their live
+// history (Part B: claims, stories and mentions as read-only "live" items, in
+// the order the guide's handles follow) and time left today.
 export async function GET() {
   const { user, response } = await requireStoryGuide()
   if (response) return response
@@ -21,8 +24,10 @@ export async function GET() {
     db.from("claims").select("object_id, predicate").eq("subject_id", user.id).limit(2000),
     loadMentions(db, user.id),
   ])
+  const history = await loadHistory(db, user.id, mentions)
   return NextResponse.json({
     items,
+    history,
     remaining_seconds: remaining,
     session_cap_seconds: SESSION_CAP_SECONDS,
     existing: existing.data ?? [],
@@ -61,9 +66,14 @@ export async function POST(req: NextRequest) {
   const { data: profile } = await db.from("profiles").select("display_name").eq("id", user.id).maybeSingle()
   const firstName = typeof profile?.display_name === "string" ? profile.display_name.trim().split(/\s+/)[0] || null : null
 
-  const [draft, mentions] = await Promise.all([body.resume === true ? loadDraft(db, user.id) : Promise.resolve([]), loadMentions(db, user.id)])
+  // Part B: every session starts from the person's live history plus their
+  // draft, merged exactly as the browser merges them so handles line up.
+  const [draftRows, mentions] = await Promise.all([loadDraft(db, user.id), loadMentions(db, user.id)])
+  const history = await loadHistory(db, user.id, mentions)
+  const draft = mergeHistory(history, body.resume === true ? draftRows : []).filter((i) => i.status !== "removed")
+  const talkedBefore = draft.some((i) => i.status !== "live")
   const resumeSummary = draft.length
-    ? summariseDraft(draft.map((i, k) => ({ handle: `i${k + 1}`, kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, predicate: i.predicate, matched: Boolean(i.matched_id), saved: i.status === "saved" })))
+    ? summariseDraft(draft.map((i, k) => ({ handle: `i${k + 1}`, kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, predicate: i.predicate, matched: Boolean(i.matched_id), saved: i.status === "saved", note: liveNote(i) })))
     : null
 
   const mint = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
@@ -74,7 +84,7 @@ export async function POST(req: NextRequest) {
       session: {
         type: "realtime",
         model: GUIDE_MODEL,
-        instructions: buildInstructions({ firstName, resumeSummary, mentions: mentionsForInstructions(mentions), gaps: draft.length ? gapsForInstructions(draft, new Date().getFullYear()) : null, today: new Date().toISOString().slice(0, 10) }),
+        instructions: buildInstructions({ firstName, resumeSummary, talkedBefore, hasTimeline: history.length > 0, mentions: mentionsForInstructions(mentions), gaps: draft.length ? gapsForInstructions(draft, new Date().getFullYear()) : null, today: new Date().toISOString().slice(0, 10) }),
         audio: {
           output: { voice: GUIDE_VOICE },
           input: {

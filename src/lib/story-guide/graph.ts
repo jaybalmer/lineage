@@ -7,6 +7,22 @@ import type { DraftItem, ItemKind } from "./types"
 
 /** Type index per item kind, in GRAPH_TYPES order. Stories and "now" items take
  *  index 5, which the constellation colours as a story. */
+/** The node label: a check for what is on their timeline (saved, or live and
+ *  unchanged), a pencil for a live item with a change waiting for review, a
+ *  question mark for what someone else added and they have not confirmed. */
+export function nodeLabel(it: DraftItem): string {
+  if (it.status === "saved") return `✓ ${it.name}`
+  if (it.status !== "live" || !it.live) return it.name
+  if (it.live.source !== "self" && !it.match_confirmed) return `? ${it.name}`
+  if (it.live.edit_id && editedFromTimeline(it)) return `✎ ${it.name}`
+  return `✓ ${it.name}`
+}
+
+const editedFromTimeline = (it: DraftItem) => {
+  const b = it.live!.before
+  return b.name !== it.name || b.start_year !== it.start_year || b.end_year !== it.end_year || b.body !== it.body || b.approximate !== it.approximate || b.match_confirmed !== it.match_confirmed
+}
+
 const KIND_INDEX: Record<ItemKind, number> = { person: 0, place: 1, org: 2, event: 3, board: 4, story: 5, now: 5 }
 
 export type DraftGraph = {
@@ -56,7 +72,7 @@ export function draftToGraphIndex(items: DraftItem[], me: { id: string; name: st
 
   const nodes: GraphNode[] = [
     [0, me.id, me.name, null, Math.max(4, degree[0]), 0, true],
-    ...live.map((it, k): GraphNode => [KIND_INDEX[it.kind] ?? 5, it.matched_id ?? it.id, it.status === "saved" ? `✓ ${it.name}` : it.name, null, degree[k + 1], 0, false]),
+    ...live.map((it, k): GraphNode => [KIND_INDEX[it.kind] ?? 5, it.matched_id ?? it.id, nodeLabel(it), null, degree[k + 1], 0, false]),
   ]
 
   const adj: [number, number][][] = nodes.map(() => [])

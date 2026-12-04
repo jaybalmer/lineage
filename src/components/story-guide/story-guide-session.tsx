@@ -18,6 +18,7 @@ import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftStat
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
 import { CHECK_IN_NOTE, QUIET_NOTES, QUIET_AFTER_MS, WRAP_UP_NOTE, openingInstruction } from "@/lib/story-guide/prompt"
 import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
+import { editableFields, hasChange, historyGapQuestions, mergeHistory, refuseEdit } from "@/lib/story-guide/history"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
   emptyUsage, estimateCostUsd, phase2Defaults,
@@ -30,7 +31,7 @@ import Link from "next/link"
 import type { ArchiveMention } from "@/lib/story-guide/server"
 
 type Phase = "loading" | "ready" | "miccheck" | "connecting" | "live" | "ending" | "ended" | "error"
-type EndSummary = { seconds: number; counts: Record<string, number>; total: number; undated: number; cost: number }
+type EndSummary = { seconds: number; counts: Record<string, number>; total: number; undated: number; cost: number; changes: number }
 
 const PULSE_MS = 2600
 
@@ -112,14 +113,16 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     let alive = true
     fetch("/api/story-guide/session")
       .then((r) => r.json())
-      .then((d: { items?: DraftItem[]; remaining_seconds?: number; mentions?: ArchiveMention[]; error?: string }) => {
+      .then((d: { items?: DraftItem[]; history?: DraftItem[]; remaining_seconds?: number; mentions?: ArchiveMention[]; error?: string }) => {
         if (!alive) return
         if (d.error) {
           setError(d.error)
           setPhase("error")
           return
         }
-        dispatch({ type: "load", items: d.items ?? [] })
+        // Part B: their live timeline first, then the draft, edits laid over the
+        // live items they change. Same merge as the server, so handles line up.
+        dispatch({ type: "load", items: mergeHistory(d.history ?? [], d.items ?? []) })
         setMentions(d.mentions ?? [])
         setRemaining(d.remaining_seconds ?? 0)
         setPhase("ready")
@@ -246,10 +249,45 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     return { ...item, inferred }
   }, [dispatch, persist, toPatch, draftRef])
 
-  const updateItem = useCallback((id: string, patch: ItemPatch) => {
+  /**
+   * A change to a live item (Part B, B4): written as an edit row in the draft
+   * (edit_of = its live ref) and shown on the live item, never a new entry.
+   * Review PATCHes the live row on approve. Returns why it was refused, or null.
+   */
+  const editLive = useCallback((id: string, patch: ItemPatch): string | null => {
+    const h = draftRef.current.items.find((i) => i.id === id)
+    if (!h?.live) return "Not a timeline item."
+    const diff: ItemPatch = {}
+    for (const [k, v] of Object.entries(patch) as [keyof ItemPatch, unknown][]) {
+      if ((h[k as keyof DraftItem] ?? null) !== (v ?? null)) (diff as Record<string, unknown>)[k] = v
+    }
+    if (!Object.keys(diff).length) return null
+    const why = refuseEdit(h, Object.keys(diff))
+    if (why) return why
+    const next = { ...h, ...diff }
+    const row = {
+      kind: next.kind, name: next.name, matched_type: next.matched_type, matched_id: next.matched_id, match_confirmed: next.match_confirmed,
+      predicate: next.predicate, start_year: next.start_year, end_year: next.end_year, approximate: next.approximate, body: next.body,
+    }
+    if (h.live.edit_id) {
+      persist("PATCH", { id: h.live.edit_id, ...row })
+      dispatch({ type: "update", id, patch: diff })
+      return null
+    }
+    const sid = sessionIdRef.current ?? draftRef.current.items.find((i) => i.session_id)?.session_id
+    if (!sid) return "Start a session to make changes to your timeline here."
+    const editId = crypto.randomUUID()
+    persist("POST", { id: editId, session_id: sid, ...row, links: [], status: "draft", edit_of: h.live.ref, visibility: h.visibility, on_timeline: h.on_timeline })
+    dispatch({ type: "update", id, patch: { ...diff, live: { ...h.live, edit_id: editId } } })
+    return null
+  }, [dispatch, persist, draftRef])
+
+  const updateItem = useCallback((id: string, patch: ItemPatch): string | null => {
+    if (draftRef.current.items.find((i) => i.id === id)?.status === "live") return editLive(id, patch)
     dispatch({ type: "update", id, patch })
     persist("PATCH", { id, ...patch })
-  }, [dispatch, persist])
+    return null
+  }, [dispatch, persist, draftRef, editLive])
 
   /** Link the tray's board item to option n (1-based); 0 closes it unmatched. */
   const pickBoard = useCallback((n: number): { ok: boolean; picked?: string; model_year?: number; note: string } => {
@@ -289,7 +327,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         const inDraft = s.items
           .filter((i) => i.status !== "removed" && (i.kind === type || i.matched_type === type))
           .filter((i) => similarity(query, i.name) >= 0.8 || (i.matched_id && c.some((x) => x.id === i.matched_id && x.score >= 0.85)))
-          .map((i) => ({ handle: s.handleOf[i.id], name: i.name, start_year: i.start_year }))
+          .map((i) => ({ handle: s.handleOf[i.id], name: i.name, start_year: i.start_year, ...(i.status === "live" ? { on_timeline: true } : {}) }))
         return {
           in_draft: inDraft,
           candidates: c.map(({ id, name, detail }) => ({ id, name, detail })),
@@ -300,7 +338,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               : c[0].score >= 0.85
                 ? "One clear match."
                 : "Weak match. Confirm with the person before using it.",
-          ...(inDraft.length ? { note: "Already in the draft: update or link to that handle instead of adding a duplicate, unless this is a different year of the same event." } : {}),
+          ...(inDraft.length ? { note: "Already in the draft or on their timeline: update or link to that handle instead of adding a duplicate, unless this is a different year of the same event." } : {}),
         }
       }
       case "add_item": {
@@ -321,6 +359,10 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         void _drop
         const patch = toPatch(rest)
         const current = s.items.find((i) => i.id === id)
+        if (current?.status === "live") {
+          const why = editLive(id, patch)
+          return why ? { error: why } : { ok: true, handle: s.handleOf[id], note: "Recorded as a change to their timeline. They approve it at review. Read the change back in a few words." }
+        }
         const kind = patch.kind ?? current?.kind
         if (patch.matched_type && kind && (MATCH_TYPES as readonly string[]).includes(kind) && patch.matched_type !== kind) {
           patch.matched_type = null
@@ -338,6 +380,16 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         const id = resolveId(s, args.id)
         if (!id) return { error: `No item ${String(args.id)}` }
         if (s.items.find((i) => i.id === id)?.status === "saved") return { error: "That item is already saved to their timeline. Changes to it are made on their timeline, not here. Add a new item if this is something different." }
+        const target = s.items.find((i) => i.id === id)
+        if (target?.status === "live") {
+          return {
+            error: target.live?.source === "self"
+              ? "That is on their timeline. Removing it happens on their timeline, not here."
+              : target.live?.source === "tag"
+                ? "Someone else added that. If it is wrong, accept it and move on: they can decline it in their tags inbox."
+                : "That is an archive mention. If it is wrong, accept it and move on.",
+          }
+        }
         updateItem(id, { status: "removed" })
         return { ok: true }
       }
@@ -345,25 +397,30 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         const live = s.items.filter((i) => i.status !== "removed")
         const gaps = findGaps(live, new Date().getFullYear())
         return {
-          ask_next: gapQuestions(gaps, 8),
+          ask_next: [...gapQuestions(gaps, 6), ...historyGapQuestions(live, 3)],
           quiet_years: gaps.quietYears,
           missing_kinds: gaps.missingKinds,
-          undated: live.filter((i) => !i.start_year).map((i) => ({ handle: s.handleOf[i.id], name: i.name, kind: i.kind })),
+          undated: live.filter((i) => !i.start_year && !(i.status === "live" && !editableFields(i).has("start_year"))).map((i) => ({ handle: s.handleOf[i.id], name: i.name, kind: i.kind })),
+          to_confirm: live.filter((i) => i.status === "live" && i.live?.source === "tag" && !i.match_confirmed).map((i) => ({ handle: s.handleOf[i.id], name: i.name, predicate: i.predicate })),
           unconfirmed: live.filter((i) => i.matched_id && !i.match_confirmed).map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
-          unmatched: live.filter((i) => !i.matched_id && i.kind !== "story" && i.kind !== "now").map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
+          unmatched: live.filter((i) => i.status !== "live" && !i.matched_id && i.kind !== "story" && i.kind !== "now").map((i) => ({ handle: s.handleOf[i.id], name: i.name })),
         }
       }
       case "list_items": {
         return {
           items: s.items
             .filter((i) => i.status !== "removed")
-            .map((i) => ({ handle: s.handleOf[i.id], kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, matched: Boolean(i.matched_id) })),
+            .map((i) => ({
+              handle: s.handleOf[i.id], kind: i.kind, name: i.name, start_year: i.start_year, end_year: i.end_year, matched: Boolean(i.matched_id),
+              ...(i.status === "live" ? { on_timeline: i.live?.source === "self", from: i.live?.source, confirmed: i.match_confirmed, change_waiting: hasChange(i) } : {}),
+            })),
         }
       }
       case "show_boards": {
         const id = resolveId(s, args.item)
         const target = id ? s.items.find((i) => i.id === id) : undefined
         if (!target || target.kind !== "board") return { error: "item must be the handle of a board item; add the board first" }
+        if (target.status === "live") return { error: "That board is already on their timeline, matched. No tray needed." }
         const around = typeof args.around_year === "number" ? args.around_year : target.start_year
         const options = searchBoards(catalogRef.current.boards, String(args.brand ?? ""), String(args.model ?? ""), around)
         if (!options.length) {
@@ -394,7 +451,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }
     }
     return { error: `Unknown tool ${call.name}` }
-  }, [addItem, draftRef, toPatch, updateItem, pickBoard])
+  }, [addItem, draftRef, toPatch, updateItem, pickBoard, editLive])
 
   // ── finish: close the call, write usage and transcript, show the cost ─────
   const finish = useCallback(async () => {
@@ -415,11 +472,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }).then((x) => x.json()).catch(() => null)
       if (typeof r?.seconds === "number") seconds = r.seconds
     }
-    const live = draftRef.current.items.filter((i) => i.status !== "removed")
+    const live = draftRef.current.items.filter((i) => i.status !== "removed" && i.status !== "live")
+    const changes = draftRef.current.items.filter(hasChange).length
     const counts: Record<string, number> = {}
     for (const i of live) counts[i.kind] = (counts[i.kind] ?? 0) + 1
     const cost = estimateCostUsd(usageRef.current)
-    setSummary({ seconds, counts, total: live.length, undated: live.filter((i) => !i.start_year).length, cost })
+    setSummary({ seconds, counts, total: live.length, undated: live.filter((i) => !i.start_year).length, cost, changes })
     setRemaining((r) => Math.max(0, r - seconds))
     trackEvent("content", "story_guide_ended", { session_id: sid, seconds, items: live.length, cost_usd: Math.round(cost * 1000) / 1000 })
     setEndedSession(sid)
@@ -622,6 +680,9 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const selectedNode = highlighted ? (graph.nodeOf.get(highlighted) ?? 0) : 0
   const liveCount = draft.items.filter((i) => i.status !== "removed").length
   const hasDraft = liveCount > 0
+  const draftCount = draft.items.filter((i) => i.status === "draft" || i.status === "saved").length
+  const hasHistory = draft.items.some((i) => i.status === "live")
+  const toReview = draft.items.some((i) => i.status === "draft") || draft.items.some(hasChange)
   const card = selectedItem ? draft.items.find((i) => i.id === selectedItem && i.status !== "removed") ?? null : null
 
   if (phase === "loading" || !catalogLoaded) {
@@ -641,7 +702,9 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       {(phase === "ready" || phase === "miccheck" || phase === "connecting") && (
         <StartPanel
           phase={phase}
-          hasDraft={hasDraft}
+          hasDraft={draftCount > 0}
+          hasHistory={hasHistory}
+          toReview={toReview}
           remaining={remaining}
           level={level}
           heard={heard}
@@ -656,7 +719,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           summary={summary}
           remaining={remaining}
           onKeepGoing={() => { setSummary(null); setPhase("ready") }}
-          stories={draft.items.filter((i) => i.status !== "removed" && (i.kind === "story" || i.kind === "now") && (!endedSession || i.session_id === endedSession))}
+          stories={draft.items.filter((i) => i.status !== "removed" && i.status !== "live" && (i.kind === "story" || i.kind === "now") && (!endedSession || i.session_id === endedSession))}
           meId={me.id}
           onPatch={updateItem}
         />
@@ -689,7 +752,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               me={me.name}
               onSelect={(id) => setSelectedItem(id)}
               onPlaceYear={(id, year) => {
-                updateItem(id, { start_year: year, end_year: null, approximate: true })
+                if (updateItem(id, { start_year: year, end_year: null, approximate: true })) return
                 const handle = draftRef.current.handleOf[id]
                 const name = draftRef.current.items.find((i) => i.id === id)?.name
                 if (handle && name) voiceRef.current?.context(`The person placed ${handle} "${name}" at about ${year} on their path. Do not ask about its year again.`)
@@ -815,7 +878,11 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           matched={matchedName(catalog, card.matched_type, card.matched_id)}
           onClose={() => setSelectedItem(null)}
           onSave={(patch) => {
-            updateItem(card.id, patch)
+            const why = updateItem(card.id, patch)
+            if (why) {
+              window.alert(why)
+              return
+            }
             setSelectedItem(null)
           }}
           onRemove={() => {
@@ -831,10 +898,10 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
 // ── pieces ──────────────────────────────────────────────────────────────────
 
 function StartPanel(props: {
-  phase: Phase; hasDraft: boolean; remaining: number; level: number; heard: boolean; error: string | null
+  phase: Phase; hasDraft: boolean; hasHistory: boolean; toReview: boolean; remaining: number; level: number; heard: boolean; error: string | null
   onStart: () => void; onContinue: () => void
 }) {
-  const { phase, hasDraft, remaining, level, heard, error } = props
+  const { phase, hasDraft, hasHistory, toReview, remaining, level, heard, error } = props
   const out = remaining < 60
   return (
     <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
@@ -842,8 +909,10 @@ function StartPanel(props: {
         <div className="space-y-3">
           <p className="max-w-xl text-sm text-white/70">
             {hasDraft
-              ? "Your draft from last time is below. Keep going and Linestry picks up from the gaps."
-              : "Talk through your history and an AI story guide interviews you, podcast style, one question at a time. Your constellation and path build on screen as you speak. A session runs about 15 minutes, and you can keep going to 30."}
+              ? "Your timeline and your draft from last time are below. Keep going and the guide picks up from the gaps."
+              : hasHistory
+                ? "Your timeline is below, as the archive has it. The guide starts from what is already there and asks about the gaps, podcast style, one question at a time. Fix or add anything by talking. A session runs about 15 minutes, and you can keep going to 30."
+                : "Talk through your history and an AI story guide interviews you, podcast style, one question at a time. Your constellation and path build on screen as you speak. A session runs about 15 minutes, and you can keep going to 30."}
           </p>
           <p className="text-xs text-white/45">
             Linestry is an AI. Everything lands in a private draft; nothing goes on the site until you review it. Your words are kept as text, never audio.
@@ -852,7 +921,7 @@ function StartPanel(props: {
             <button onClick={props.onStart} disabled={out} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
               {hasDraft ? "Keep going" : "Start"}
             </button>
-            {hasDraft && (
+            {toReview && (
               <Link href="/me/story-guide/review" className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
                 Review and save
               </Link>
@@ -911,6 +980,11 @@ function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
           {Object.entries(summary.counts).map(([k, n]) => `${n} ${KIND_LABEL[k] ?? k}`).join(" · ")}
         </p>
       )}
+      {summary.changes > 0 && (
+        <p className="mt-1 text-xs text-white/55">
+          {summary.changes} {summary.changes === 1 ? "change" : "changes"} to your timeline, waiting for your review.
+        </p>
+      )}
       {stories.length > 0 && (
         <div className="mt-5 border-t border-white/10 pt-4">
           <h3 className="text-sm font-semibold">Any photos, videos or links that go with these?</h3>
@@ -964,6 +1038,7 @@ function ItemCard({ item, matched, onClose, onSave, onRemove }: {
     const n = Number(v)
     return v.trim() && Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null
   }
+  if (item.status === "live") return <LiveCard item={item} matched={matched} onClose={onClose} onSave={onSave} />
   if (item.status === "saved") {
     return (
       <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
@@ -1019,6 +1094,95 @@ function ItemCard({ item, matched, onClose, onSave, onRemove }: {
               Save
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** A card for an item already on their timeline (Part B). Their own claims
+ *  can change years, their stories title, text and year; a tag someone else
+ *  added can only be confirmed; an archive mention is read-only. Changes go to
+ *  the draft as an edit and reach the timeline only from review. */
+function LiveCard({ item, matched, onClose, onSave }: { item: DraftItem; matched: string | null; onClose: () => void; onSave: (p: ItemPatch) => void }) {
+  const fields = editableFields(item)
+  const story = item.kind === "story" || item.kind === "now"
+  const [name, setName] = useState(item.name)
+  const [start, setStart] = useState(item.start_year ? String(item.start_year) : "")
+  const [end, setEnd] = useState(item.end_year ? String(item.end_year) : "")
+  const yr = (v: string) => {
+    const n = Number(v)
+    return v.trim() && Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null
+  }
+  const source = item.live?.source
+  const b = item.live?.before
+  const changed = hasChange(item)
+  const input = "mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]"
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#26221F] p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-wide text-white/50">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorOf(item.kind) }} />
+          {item.kind}
+          {item.predicate ? ` · ${item.predicate.replace(/_/g, " ")}` : ""}
+        </div>
+        <p className="text-xs text-white/55">
+          {source === "self" && "Already on your timeline. A change here waits in your draft until you approve it at review."}
+          {source === "tag" && (item.match_confirmed && !b?.match_confirmed ? "Someone else added this. You have confirmed it; it is approved at review." : item.match_confirmed ? "Someone else added this, and you confirmed it." : "Someone else added this to your timeline. Is it right?")}
+          {source === "mention" && "An archive mention from a podcast episode. It is not on your timeline. Tell the guide the story to add it."}
+        </p>
+        {fields.has("name") ? (
+          <>
+            <label className="mt-3 block text-xs text-white/50">Title</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
+          </>
+        ) : (
+          <p className="mt-2 text-base font-semibold">{item.name}</p>
+        )}
+        {!story && matched && <p className="mt-1 text-[11px] text-white/45">Linked to {matched}</p>}
+        {fields.has("start_year") ? (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs text-white/50">{story ? "Year" : "From year"}</label>
+              <input inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="e.g. 1989" className={input} />
+            </div>
+            {fields.has("end_year") && (
+              <div>
+                <label className="block text-xs text-white/50">To year</label>
+                <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="still going" className={input} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="mt-1 text-xs text-white/55">{item.start_year ? `${item.start_year}${item.end_year && item.end_year !== item.start_year ? ` to ${item.end_year}` : ""}` : "No year"}</p>
+        )}
+        {changed && b && (b.start_year !== item.start_year || b.end_year !== item.end_year) && (
+          <p className="mt-2 text-[11px] text-amber-300/80">
+            On your timeline: {b.start_year ?? "no year"}{b.end_year ? ` to ${b.end_year}` : ""}. Waiting for review: {item.start_year ?? "no year"}{item.end_year ? ` to ${item.end_year}` : ""}.
+          </p>
+        )}
+        {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-black/20 p-2 text-xs text-white/70">{item.body}</p>}
+        <div className="mt-4 flex justify-end gap-2">
+          <button onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/10">Close</button>
+          {fields.has("match_confirmed") && !item.match_confirmed && (
+            <button onClick={() => onSave({ match_confirmed: true })} className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]">
+              Yes, that is right
+            </button>
+          )}
+          {fields.has("start_year") && (
+            <button
+              onClick={() => {
+                const p: ItemPatch = { start_year: yr(start) }
+                if (fields.has("end_year")) p.end_year = yr(end)
+                if (fields.has("name")) p.name = name.trim() || item.name
+                if (story && !p.start_year) p.start_year = item.start_year
+                onSave(p)
+              }}
+              className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]"
+            >
+              Save as a change
+            </button>
+          )}
         </div>
       </div>
     </div>
