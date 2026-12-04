@@ -4009,3 +4009,15 @@ GET /api/me/name-matches + NameMatchCard on the owner timeline; "That's me" file
 - tsc: n/a
 
 The manual fold-ins skipped the alias rows merge_person_into writes. Verified live: /people/743336f7-... now 301s to /people/greg_hall.
+
+## 2026-12-03 - Folded 15 duplicate unclaimed person nodes (data)
+- type: chore
+- pr: none
+- branch: none
+- ids: none
+- scope: dedupe-unclaimed-people
+- migration: GATED data fix applied with Jay's approval via merge_person_into (dry run first), plus podcast_staging_nodes + orgs.featured_rider_ids repoints; merge_log note 'dedupe_unclaimed_2026-12-03'
+- status: merged
+- tsc: n/a
+
+Folded: Rebagliatti>Rebagliati, Lind>Lindsey Jacobellis, Dan>Danny Kass, Matilla>Mattila, Jen>Jenny Jones, Matthew>Matt Ladley, Jaime>Jamie MacLeod, Gregorio>Gorio Bustamante, Becca>Rebecca Flynn, Nicolas>Nic Laframboise, Kale Stevens>Stephens, Papis>Pappas, Chris Duffy>Dufficy, John>Jon Boyer (Jay confirmed spelling), Gayleen>Gaylene Nagel. Verified 0 ghost rows/refs left, 15 aliases, 15 merge_log rows. Left for review: Tyler Nichol/Nicholson, Al/Alan Clark, Brad Reeser/Reer, Ethan Fortier/Ethan Stone Fortier, Rube/Rob Goldberg.
