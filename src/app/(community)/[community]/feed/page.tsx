@@ -10,7 +10,8 @@ import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { supabase } from "@/lib/supabase"
 import Link from "next/link"
-import { nameToSlug, cn } from "@/lib/utils"
+import { cn } from "@/lib/utils"
+import { usePersonHref } from "@/lib/use-person-href"
 import { groupRodeAtCompanions } from "@/lib/companion-grouping"
 import { groupClaimsByAuthorDay } from "@/lib/feed-grouping"
 import type { Story, Claim } from "@/types"
@@ -127,6 +128,8 @@ const UNKNOWN_RIDER = "A rider"
 
 export default function FeedPage() {
   const { catalog, catalogLoaded, catalogError, activePersonId } = useLineageStore()
+  // Collision-safe person links: a name slug only when it is unique, else the id.
+  const personHref = usePersonHref()
   const isAuth = isAuthUser(activePersonId)
   const [filter, setFilter] = useState<FeedFilter>("all")
   const [sort, setSort] = useState<FeedSort>("added")
@@ -363,7 +366,7 @@ export default function FeedPage() {
                     <ClaimGroupCard
                       claims={groupClaims}
                       authorName={actorName || UNKNOWN_RIDER}
-                      authorHref={actorName ? `/people/${nameToSlug(actorName)}` : undefined}
+                      authorHref={actor && actorName ? personHref(actor) : undefined}
                       subjectName={subjectName}
                       ago={ago}
                       companionMap={companionMap}
@@ -380,7 +383,7 @@ export default function FeedPage() {
                   <div key={`story-${entry.story.id}`}>
                     <ContextLine
                       name={authorName}
-                      href={authorName ? `/people/${nameToSlug(authorName)}` : undefined}
+                      href={authorName && entry.story.author_id ? personHref(entry.story.author_id) : undefined}
                       action={action}
                       ago={ago}
                     />
@@ -401,7 +404,7 @@ export default function FeedPage() {
                 <div key={`claim-${entry.claim.id}`}>
                   <ContextLine
                     name={authorName || UNKNOWN_RIDER}
-                    href={authorName ? `/people/${nameToSlug(authorName)}` : undefined}
+                    href={actor && authorName ? personHref(actor) : undefined}
                     action={action}
                     ago={ago}
                   />
