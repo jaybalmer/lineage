@@ -219,8 +219,6 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
         )}
       </div>
 
-      {mentions.length > 0 && <ArchiveMentions mentions={mentions} />}
-
       {changes.length > 0 && (
         <section>
           <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-white/45">Changes to your timeline</h2>
@@ -291,6 +289,7 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
         )
       })}
       {!live.length && !changes.length && <p className="py-10 text-center text-sm text-white/50">Your draft is empty. Start a session to build it.</p>}
+      {mentions.length > 0 && <ArchiveMentions mentions={mentions} />}
     </div>
   )
 }
