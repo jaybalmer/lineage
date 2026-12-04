@@ -36,10 +36,29 @@ export type DraftGraph = {
   itemAt: (string | null)[]
 }
 
-export function draftToGraphIndex(items: DraftItem[], me: { id: string; name: string }): DraftGraph {
-  const live = items.filter((i) => i.status !== "removed")
+/**
+ * keyOf folds items into one node (Jay, Dec 4: "multiple versions of the same
+ * node"): items with the same key share a node, drawn from the one rank puts
+ * first (the timeline copy before a draft). The session passes groupKey and
+ * keepRank from dedupe.ts; the default keeps one node per item.
+ */
+export function draftToGraphIndex(
+  items: DraftItem[],
+  me: { id: string; name: string },
+  keyOf: (i: DraftItem) => string = (i) => i.id,
+  rank: (i: DraftItem) => number = () => 0,
+): DraftGraph {
+  const groups = new Map<string, DraftItem[]>()
+  for (const it of items) {
+    if (it.status === "removed") continue
+    const k = keyOf(it)
+    groups.set(k, [...(groups.get(k) ?? []), it])
+  }
+  // Stable sort: on a tie the first item in draft order stands for the group.
+  const reps = [...groups.values()].map((g) => ({ rep: [...g].sort((a, b) => rank(a) - rank(b))[0], members: g }))
+  const live = reps.map((r) => r.rep)
   const nodeOf = new Map<string, number>()
-  live.forEach((it, k) => nodeOf.set(it.id, k + 1))
+  reps.forEach((r, k) => r.members.forEach((m) => nodeOf.set(m.id, k + 1)))
 
   const weights = new Map<string, number>()
   const addEdge = (x: number, y: number, w: number) => {
@@ -48,12 +67,14 @@ export function draftToGraphIndex(items: DraftItem[], me: { id: string; name: st
     const key = `${a}:${b}`
     weights.set(key, Math.max(weights.get(key) ?? 0, w))
   }
-  live.forEach((it, k) => {
+  reps.forEach((r, k) => {
     const n = k + 1
     addEdge(0, n, 1)
-    for (const l of it.links) {
-      const m = nodeOf.get(l)
-      if (m !== undefined) addEdge(n, m, 2)
+    for (const it of r.members) {
+      for (const l of it.links) {
+        const m = nodeOf.get(l)
+        if (m !== undefined) addEdge(n, m, 2)
+      }
     }
   })
 
