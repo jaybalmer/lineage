@@ -4021,3 +4021,15 @@ The manual fold-ins skipped the alias rows merge_person_into writes. Verified li
 - tsc: n/a
 
 Folded: Rebagliatti>Rebagliati, Lind>Lindsey Jacobellis, Dan>Danny Kass, Matilla>Mattila, Jen>Jenny Jones, Matthew>Matt Ladley, Jaime>Jamie MacLeod, Gregorio>Gorio Bustamante, Becca>Rebecca Flynn, Nicolas>Nic Laframboise, Kale Stevens>Stephens, Papis>Pappas, Chris Duffy>Dufficy, John>Jon Boyer (Jay confirmed spelling), Gayleen>Gaylene Nagel. Verified 0 ghost rows/refs left, 15 aliases, 15 merge_log rows. Left for review: Tyler Nichol/Nicholson, Al/Alan Clark, Brad Reeser/Reer, Ethan Fortier/Ethan Stone Fortier, Rube/Rob Goldberg.
+
+## 2026-12-04 - Folded Tyler Nichol > Tyler Nicholson, Alan Clark > Al Clark (data)
+- type: chore
+- pr: none
+- branch: none
+- ids: none
+- scope: dedupe-unclaimed-people
+- migration: GATED data fix applied with Jay's approval via merge_person_into (dry run first), plus staging + featured-rider repoints; merge_log note 'dedupe_unclaimed_2026-12-04'
+- status: merged
+- tsc: n/a
+
+Verified: Tyler Nicholson 44 mentions / guest / intro / 7 results; Al Clark 62 mentions / guest / intro; both ghosts gone, aliases written. Still unreviewed: Brad Reeser/Reer, Ethan Fortier/Ethan Stone Fortier, Rube/Rob Goldberg.
