@@ -713,7 +713,6 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           onContinue={connect}
         />
       )}
-      {phase === "ready" && mentions.length > 0 && <ArchiveMentions mentions={mentions} compact />}
       {phase === "ended" && summary && (
         <EndPanel
           summary={summary}
@@ -871,6 +870,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         </div>
       )}
 
+      {/* Archive mentions sit at the bottom, under the views (Jay, Dec 4). */}
+      {phase === "ready" && mentions.length > 0 && <ArchiveMentions mentions={mentions} compact />}
       {card && (
         <ItemCard
           key={card.id}
