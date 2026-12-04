@@ -27,6 +27,7 @@ import { PersonResults, usePersonResults } from "@/components/profile/person-res
 import { LINKER_ADDED_BY } from "@/lib/linker-marker"
 import { MemberCuratedSections } from "@/components/profile/member-curated-sections"
 import { ArchivePathLink } from "@/components/fnrad/archive-path-link"
+import { CollectiveGraphLink } from "@/components/collective/collective-graph-link"
 import { InviteRiderModal } from "@/components/ui/invite-rider-modal"
 import { HelpConnectCard } from "@/components/ui/help-connect-card"
 import { isInvitableNodeStatus, isInvitablePerson, trackInviteEvent } from "@/lib/invite-tracking"
@@ -394,6 +395,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
           {/* The FNRad Archive: this rider's path through the podcast's stories.
               Renders nothing unless they are in the archive. */}
           <ArchivePathLink type="person" id={person.id} name={person.display_name} className="mt-4" />
+          <CollectiveGraphLink id={person.id} name={person.display_name} className="mt-3" />
 
           {/* Action row */}
           {!isCurrentUser && (

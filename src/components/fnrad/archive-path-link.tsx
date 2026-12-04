@@ -14,7 +14,20 @@ import type { ArchiveType } from "@/lib/fnrad-archive-shared"
 
 type Summary = { inArchive: true; episodes: number; stories: number } | { inArchive: false }
 
-export function ArchivePathLink({ type, id, name, className }: { type: ArchiveType; id: string; name: string; className?: string }) {
+export function ArchivePathLink({
+  type,
+  id,
+  name,
+  isOwner = false,
+  className,
+}: {
+  type: ArchiveType
+  id: string
+  name: string
+  /** The viewer is this person: "See your path" instead of "See {first}'s path". */
+  isOwner?: boolean
+  className?: string
+}) {
   const [summary, setSummary] = useState<Summary | null>(null)
   useEffect(() => {
     let live = true
@@ -49,7 +62,7 @@ export function ArchivePathLink({ type, id, name, className }: { type: ArchiveTy
           className="h-9 w-auto shrink-0"
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-white">See {first}&apos;s path in the FNRad Archive</span>
+          <span className="block text-sm font-semibold text-white">{isOwner ? "See your path in the FNRad Archive" : `See ${first}'s path in the FNRad Archive`}</span>
           <span className="block text-xs text-white/55">
             {f(summary.stories)} {summary.stories === 1 ? "story" : "stories"} across {f(summary.episodes)}{" "}
             {summary.episodes === 1 ? "episode" : "episodes"}, year by year

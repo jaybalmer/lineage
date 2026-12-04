@@ -29,6 +29,8 @@ import type { Claim, CelebrationPayload, Mention, PrivacyLevel, Story } from "@/
 import { PersonCredits, usePersonCredits } from "@/components/profile/person-credits"
 import { PersonIntroduction, usePersonIntroductions } from "@/components/profile/person-introduction"
 import { PersonResults, usePersonResults } from "@/components/profile/person-results"
+import { ArchivePathLink } from "@/components/fnrad/archive-path-link"
+import { CollectiveGraphLink } from "@/components/collective/collective-graph-link"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
 import type { EpisodeCardData } from "@/lib/episode-cards"
@@ -833,6 +835,16 @@ export function OwnerTimelinePanel() {
             isOwner
             onEdit={() => setEditingProfile(true)}
           />
+        )}
+
+        {/* Your path in the FNRad Archive and your graph across the Collective,
+            the same cards visitors see. Each renders nothing until it knows
+            you are in it. */}
+        {person && (
+          <div className="mb-6 space-y-3">
+            <ArchivePathLink type="person" id={person.id} name={person.display_name} isOwner />
+            <CollectiveGraphLink id={person.id} name={person.display_name} isOwner />
+          </div>
         )}
 
         {/* How the host introduced them (FNRad guests), the same card visitors see. */}
