@@ -4081,3 +4081,15 @@ Live claims, stories, tags and mentions load as "live" items on both views from 
 - tsc: clean
 
 Layout only: the archive mentions box now sits at the bottom of the session screen (under the constellation and path) and of the review screen (under the draft sections).
+
+## 2026-12-04 - Story Guide shorter end-of-turn wait + reply cue (#355)
+- type: feature
+- pr: 355
+- branch: fix/story-guide-turn-latency
+- ids: none
+- scope: story-guide-turn-latency
+- migration: none
+- status: merged
+- tsc: clean
+
+Semantic VAD eagerness low to medium (TURN_EAGERNESS constant; about 8s max wait down to about 4s). On-screen cue in the pause after the guest talks ("Mm-hm" on mid-turn quiet, "Got it. Your guide is replying" once the turn ends) until the guide's audio starts. #352 long-silence check-ins unchanged. Live voice timing owed by Jay.
