@@ -4105,3 +4105,15 @@ Semantic VAD eagerness low to medium (TURN_EAGERNESS constant; about 8s max wait
 - tsc: clean
 
 TURN_EAGERNESS medium to high: about 2s after a sentence that sounds finished (was about 4s); semantic VAD still waits on unfinished sentences. Live timing owed by Jay.
+
+## 2026-12-04 - Story Guide duplicate guard, folding, Tidy, spell-it (#357)
+- type: feature
+- pr: 357
+- branch: feat/story-guide-dedupe
+- ids: none
+- scope: story-guide-dedupe
+- migration: none
+- status: merged
+- tsc: clean
+
+add_item duplicate guard (same catalog match or near-identical name links to the existing item; asides stripped; "Rode with A and B" split), constellation folds copies into one node, review "Tidy duplicates" (draft-only, undoable; 11 actions on Jay's draft), spell-it chips for unmatched names. Signed-in UI and live voice not exercised in-session.
