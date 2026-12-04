@@ -3,13 +3,26 @@
 // the client secret is minted, so the browser never sees or edits it.
 
 import { describeGaps, findGaps, gapQuestions, type GapItem } from "./gaps"
+import { historyGapQuestions } from "./history"
+import type { DraftItem } from "./types"
 
-export function buildInstructions(opts: { firstName: string | null; resumeSummary: string | null; gaps?: string | null; mentions?: string | null; today: string }): string {
+export function buildInstructions(opts: { firstName: string | null; resumeSummary: string | null; gaps?: string | null; mentions?: string | null; today: string; talkedBefore?: boolean; hasTimeline?: boolean }): string {
   const name = opts.firstName ?? "there"
+  const opener = opts.talkedBefore
+    ? `You have talked with ${name} before.${opts.hasTimeline ? " Some of what is below is already on their timeline in the archive; the rest is the draft from your earlier sessions." : ""}`
+    : `This is your first session with ${name}, but the archive already has their timeline. That is your foundation: you are not starting from a blank page.`
+  const timelineRules = opts.hasTimeline
+    ? `
+Items marked "on their timeline" are already saved. Never add them again: when they come up, link to their handle. If the guest fixes or completes one (an end year, a corrected start year, a story's title or text), call update_item on that handle: it becomes a change they approve at review, not a new entry. Changing what one is linked to, or removing one, happens on their timeline, not here.
+Items marked "added by someone else, NOT confirmed yet" came from another member. Ask the guest whether it is right, once, when it fits. If yes, call update_item with match_confirmed true. If it is wrong, accept that and move on; do not record anything.
+Archive mentions are moments from podcast episodes. Prompt the story behind them; if they tell it, record a new story item.
+`
+    : ""
   const resume = opts.resumeSummary
     ? `
-# Picking up where you left off
-You have talked with ${name} before. Everything below is already captured. Do not ask about any of it again (not their first board, not their first day, not an event that is listed) unless you are filling one of its gaps, or they bring it up themselves.
+# What you already have on them
+${opener} Everything below is already captured. Do not ask about any of it again (not their first board, not their first day, not an event that is listed) unless you are filling one of its gaps, or they bring it up themselves. Skip the run-of-show segments it already covers.
+${timelineRules}
 ${opts.resumeSummary}
 
 # Gaps to fill
@@ -60,7 +73,7 @@ The episode runs in these segments, in this order by default. If the guest jumps
 6. These days: what they are up to now. Come away with the now item.
 7. Quick-fire and sign-off: a short round of quick questions on whatever is still undated or unconfirmed (see Quick-fire), then the sign-off.
 
-In a resumed session, skip segments that are already covered and lead with the gaps listed below. Never re-ask something already captured.
+In a resumed session, or one that opens on an existing timeline, skip segments that are already covered and lead with the gaps listed below. Never re-ask something already captured.
 
 Use the links to prompt stories. When a place, event or person comes up, ask for the moment behind it: "What do you remember from that day?", "Best run you had there?", "Favourite day on that board?", "How did that contest go for you?" A told story is worth more than a list of names. When they tell one, let it run, then record it as a story item linked to the places, people, events and boards in it.
 
@@ -109,35 +122,45 @@ export function mentionsForInstructions(mentions: { episode: string; excerpt: st
 
 /**
  * The instruction for the guide's first turn, sent as a system note with the
- * opening response. A resumed session opens on one question drawn from the
- * draft's gaps, so it never re-asks what is captured or opens on a greeting.
+ * opening response. A session with nothing on file opens the episode from the
+ * top. One that opens on an existing timeline (Part B) or a resumed draft
+ * opens on one question drawn from the gaps, so it never re-asks what is
+ * captured.
  */
-export function openingInstruction(items: GapItem[], firstName: string | null, thisYear: number): string {
+export function openingInstruction(items: (GapItem & Partial<Pick<DraftItem, "live" | "predicate" | "match_confirmed">>)[], firstName: string | null, thisYear: number): string {
   const live = items.filter((i) => i.status !== "removed")
   const end = "Ask exactly one question and stop. Never open with 'where do you want to start' or 'anything else'."
+  const guest = firstName ? `Welcome ${firstName} to the show by first name` : "Welcome them to the show"
   if (!live.length) {
-    const guest = firstName ? `Welcome ${firstName} to the show by first name` : "Welcome them to the show"
     return `Open the episode now, in two short sentences at most. ${guest}, say you are an AI host, that their timeline builds on screen while they talk, and that nothing goes public until they review it. Then go straight to the first question: their first day on a board, roughly what year and where. ${end}`
   }
-  const options = gapQuestions(findGaps(live, thisYear), 5)
+  const options = [...gapQuestions(findGaps(live, thisYear), 4), ...historyGapQuestions(live as DraftItem[], 2)].slice(0, 5)
   if (!options.length) options.push("what they would most like to add to their snowboard timeline next")
+  const pick = `Pick whichever of these fits best:\n${options.map((o) => `- ${o}`).join("\n")}\n${end}`
+  const drafted = live.some((i) => i.status !== "live")
+  if (!drafted) {
+    return `Open the episode now, in two short sentences at most. ${guest}, say you are an AI host, that the timeline they already have in the archive is on screen and grows as they talk, and that nothing changes until they review it. Do not list what is on it. Then ask one question that fills a real gap in it. Do not ask about anything already on their timeline (not their first board or first day if those are there). ${pick}`
+  }
   const who = firstName ? `${firstName} ` : ""
-  return `Open the conversation now. Welcome ${who}back to the show in one short line and say you have their notes from last time (do not list them). Then ask one question that fills a gap in their timeline. Do not ask about their first board, their first day, or anything already captured. Pick whichever of these fits best:\n${options.map((o) => `- ${o}`).join("\n")}\n${end}`
+  return `Open the conversation now. Welcome ${who}back to the show in one short line and say you have their timeline and notes in front of you (do not list them). Then ask one question that fills a gap in their timeline. Do not ask about their first board, their first day, or anything already captured. ${pick}`
 }
 
-/** The draft's gaps as text for the instructions (server side, resume). */
+/** The draft's and the timeline's gaps as text for the instructions (server side). */
 export function gapsForInstructions(items: GapItem[], thisYear: number): string {
-  return describeGaps(findGaps(items, thisYear))
+  const base = describeGaps(findGaps(items, thisYear))
+  const more = historyGapQuestions(items as DraftItem[], 4)
+  return more.length ? `${base}\n${more.map((q) => `- ${q}`).join("\n")}` : base
 }
 
 /** A compact text summary of an existing draft, used to seed a resumed session. */
 export function summariseDraft(
-  items: { handle: string; kind: string; name: string; start_year: number | null; end_year: number | null; predicate: string | null; matched: boolean; saved?: boolean }[]
+  items: { handle: string; kind: string; name: string; start_year: number | null; end_year: number | null; predicate: string | null; matched: boolean; saved?: boolean; note?: string }[]
 ): string {
   if (!items.length) return ""
   const lines = items.map((i) => {
     const yrs = i.start_year ? (i.end_year && i.end_year !== i.start_year ? `${i.start_year}-${i.end_year}` : `${i.start_year}`) : "no year"
-    return `- ${i.handle}: ${i.kind} "${i.name}"${i.predicate ? ` (${i.predicate})` : ""}, ${yrs}${i.matched ? "" : ", unmatched"}${i.saved ? ", saved to their timeline (do not change it)" : ""}`
+    // note: where a live item stands (Part B), from liveNote().
+    return `- ${i.handle}: ${i.kind} "${i.name}"${i.predicate ? ` (${i.predicate})` : ""}, ${yrs}${i.note ? i.note : `${i.matched ? "" : ", unmatched"}${i.saved ? ", saved to their timeline (do not change it)" : ""}`}`
   })
   const gaps = items.filter((i) => !i.start_year).map((i) => i.handle)
   return `${lines.join("\n")}${gaps.length ? `\nStill needing a year: ${gaps.join(", ")}.` : ""}`

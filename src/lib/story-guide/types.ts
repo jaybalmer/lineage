@@ -10,7 +10,32 @@ export type ItemKind = (typeof ITEM_KINDS)[number]
 export const MATCH_TYPES = ["person", "place", "org", "event", "board"] as const
 export type MatchType = (typeof MATCH_TYPES)[number]
 
-export type ItemStatus = "draft" | "removed" | "saved"
+/** "live" marks an item loaded from the person's timeline (Part B). It is never
+ *  stored in story_guide_items. */
+export type ItemStatus = "draft" | "removed" | "saved" | "live"
+
+/** Where a live item came from (brief B3): their own entry (confirmed), a tag
+ *  someone else added, or an archive mention (both unconfirmed). */
+export type LiveSource = "self" | "tag" | "mention"
+
+/** Values of a live item as they are on the timeline, before any edit. */
+export type LiveBefore = Pick<DraftItem, "name" | "start_year" | "end_year" | "approximate" | "body" | "match_confirmed">
+
+/** The live side of an item loaded from the timeline. */
+export type LiveMeta = {
+  /** "claim:<id>", "story:<id>" or "mention:<id>". */
+  ref: string
+  source: LiveSource
+  confirmed: boolean
+  /** A tag's pending tag_event, which confirming approves. */
+  tag_event_id: string | null
+  before: LiveBefore
+  /** The draft row holding an edit to this item, if any (B4). */
+  edit_id: string | null
+  /** Raw dates on the claim ("1986-03"), kept so an unchanged year keeps its month. */
+  start_date?: string | null
+  end_date?: string | null
+}
 
 /** One draft item, as stored in story_guide_items and held on screen. */
 export type DraftItem = {
@@ -36,13 +61,17 @@ export type DraftItem = {
   youtube_url: string | null
   link_url: string | null
   saved_ref: string | null
+  /** Part B: "claim:<id>" or "story:<id>" when this row edits a live item. */
+  edit_of: string | null
+  /** Part B: set on items loaded from the timeline, never stored. */
+  live?: LiveMeta
 }
 
 export type Visibility = "public" | "shared" | "private"
 
 /** Defaults for the Phase 2 fields, for items built in the browser. */
-export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref"> => ({
-  visibility: "public", on_timeline: true, photos: [], youtube_url: null, link_url: null, saved_ref: null,
+export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of"> => ({
+  visibility: "public", on_timeline: true, photos: [], youtube_url: null, link_url: null, saved_ref: null, edit_of: null,
 })
 
 /** Fields the guide (or a tap on a card) may set on an item. */
@@ -50,7 +79,7 @@ export type ItemPatch = Partial<
   Pick<
     DraftItem,
     "kind" | "name" | "matched_type" | "matched_id" | "match_confirmed" | "predicate" | "start_year" | "end_year" | "approximate" | "body" | "links" | "status"
-    | "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref"
+    | "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of"
   >
 >
 
@@ -115,3 +144,6 @@ export function estimateCostUsd(u: GuideUsage): number {
 export const boardSeason = (modelYear: number) => `${modelYear - 1}/${String(modelYear).slice(2)}`
 
 export const isLiveItem = (i: DraftItem) => i.status !== "removed"
+
+/** True for an item loaded from the person's timeline (Part B). */
+export const fromTimeline = (i: Pick<DraftItem, "status">) => i.status === "live"

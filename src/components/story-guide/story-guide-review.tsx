@@ -12,6 +12,7 @@ import Link from "next/link"
 import { useLineageStore } from "@/store/lineage-store"
 import { cn, PREDICATE_LABELS } from "@/lib/utils"
 import { findCandidates, matchedName } from "@/lib/story-guide/match"
+import { describeChange, hasChange, mergeHistory, planEdit, storyPatchBody, type EditPlan } from "@/lib/story-guide/history"
 import { DEFAULT_PREDICATE, PREDICATE_CHOICES, isStoryKind, itemState, planClaims, planStory, type ExistingClaim, type ItemState } from "@/lib/story-guide/save"
 import { type DraftItem, type ItemKind, type ItemPatch, type MatchType, type Visibility } from "@/lib/story-guide/types"
 import type { ArchiveMention } from "@/lib/story-guide/server"
@@ -51,6 +52,8 @@ type Result = { ok: true } | { ok: false; error: string }
 export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
   const { catalog, catalogLoaded } = useLineageStore()
   const [items, setItems] = useState<DraftItem[]>([])
+  // Part B: their live timeline, so edits to it show as changes (B4).
+  const [history, setHistory] = useState<DraftItem[]>([])
   const [existing, setExisting] = useState<ExistingClaim[]>([])
   const [mentions, setMentions] = useState<ArchiveMention[]>([])
   const [loading, setLoading] = useState(true)
@@ -58,16 +61,18 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const [saving, setSaving] = useState(false)
   const [results, setResults] = useState<Record<string, Result>>({})
-  const [done, setDone] = useState<{ claims: number; stories: number; failed: number } | null>(null)
+  const [done, setDone] = useState<{ claims: number; stories: number; changes: number; failed: number } | null>(null)
+  const [skipChange, setSkipChange] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     let alive = true
     fetch("/api/story-guide/session")
       .then((r) => r.json())
-      .then((d: { items?: DraftItem[]; existing?: ExistingClaim[]; mentions?: ArchiveMention[]; error?: string }) => {
+      .then((d: { items?: DraftItem[]; history?: DraftItem[]; existing?: ExistingClaim[]; mentions?: ArchiveMention[]; error?: string }) => {
         if (!alive) return
         if (d.error) setError(d.error)
         setItems((d.items ?? []).filter((i) => i.status !== "removed"))
+        setHistory(d.history ?? [])
         setExisting(d.existing ?? [])
         setMentions(d.mentions ?? [])
         setLoading(false)
@@ -93,7 +98,15 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
     setPicked(next)
   }
 
-  const live = items.filter((i) => i.status !== "removed")
+  // Edit rows are not new entries: they lay over the live item they change.
+  const live = items.filter((i) => i.status !== "removed" && !i.edit_of)
+  const merged = useMemo(() => mergeHistory(history, items), [history, items])
+  const timeline = merged.filter((i) => i.status === "live")
+  const changes = timeline.filter((i) => hasChange(i) && planEdit(i))
+  const chosenChanges = changes.filter((i) => !skipChange.has(i.id))
+  const discardChange = (i: DraftItem) => {
+    if (i.live?.edit_id) patch(i.live.edit_id, { status: "removed" })
+  }
   const count = (s: ItemState) => live.filter((i) => states.get(i.id) === s).length
   const chosen = live.filter((i) => selected.has(i.id) && (states.get(i.id) === "ready" || states.get(i.id) === "on_timeline"))
 
@@ -104,6 +117,7 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
     let claims = 0
     let stories = 0
     let failed = 0
+    let changed = 0
     const markSaved = (its: DraftItem[], ref: string) => {
       for (const i of its) {
         res[i.id] = { ok: true }
@@ -122,7 +136,7 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
       }
     }
     for (const story of chosen.filter((i) => isStoryKind(i.kind) && i.start_year)) {
-      const plan = planStory(story, live, me.id)
+      const plan = planStory(story, [...timeline, ...live], me.id)
       const r = await fetch("/api/stories", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan.body) })
       const d = (await r.json().catch(() => ({}))) as { id?: string; error?: string }
       if (r.ok && d.id) {
@@ -133,9 +147,29 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
         res[story.id] = { ok: false, error: d.error ?? `Save failed (${r.status})` }
       }
     }
+    // Changes to live items: PATCH the existing row, never a second insert (B4).
+    for (const item of chosenChanges) {
+      const plan = planEdit(item)
+      const editId = item.live?.edit_id
+      if (!plan || !editId) continue
+      const r = await applyEdit(plan)
+      if (r.ok) {
+        changed++
+        res[item.id] = { ok: true }
+        patch(editId, { status: "saved", saved_ref: r.ref })
+        // The timeline now has the new values: make them the "before".
+        setHistory((hs) => hs.map((h) => (h.id === item.id && h.live ? {
+          ...h, name: item.name, start_year: item.start_year, end_year: item.end_year, approximate: item.approximate, body: item.body, match_confirmed: item.match_confirmed,
+          live: { ...h.live, confirmed: h.live.confirmed || item.match_confirmed, before: { name: item.name, start_year: item.start_year, end_year: item.end_year, approximate: item.approximate, body: item.body, match_confirmed: item.match_confirmed } },
+        } : h)))
+      } else {
+        failed++
+        res[item.id] = { ok: false, error: r.error }
+      }
+    }
     setResults(res)
     setPicked(null)
-    setDone({ claims, stories, failed })
+    setDone({ claims, stories, changes: changed, failed })
     setSaving(false)
   }
 
@@ -151,6 +185,7 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
         <p className="mt-2 text-xs text-white/55">
           {count("ready")} ready · {count("on_timeline")} already on your timeline · {count("needs_match")} need a match · {count("needs_year")} stories need a year
           {count("saved") ? ` · ${count("saved")} saved` : ""}
+          {changes.length ? ` · ${changes.length} ${changes.length === 1 ? "change" : "changes"} to your timeline` : ""}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
@@ -165,16 +200,17 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
           </button>
           <button
             type="button"
-            disabled={saving || !chosen.length}
+            disabled={saving || !(chosen.length + chosenChanges.length)}
             onClick={() => void save()}
             className="ml-auto rounded-lg bg-[#3B82F6] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
           >
-            {saving ? "Saving…" : `Save ${chosen.length} to my timeline`}
+            {saving ? "Saving…" : `Save ${chosen.length + chosenChanges.length} to my timeline`}
           </button>
         </div>
         {done && (
           <p className={cn("mt-3 text-sm", done.failed ? "text-amber-300" : "text-emerald-300")}>
-            Saved {done.claims} {done.claims === 1 ? "timeline entry" : "timeline entries"} and {done.stories} {done.stories === 1 ? "story" : "stories"}.
+            Saved {done.claims} {done.claims === 1 ? "timeline entry" : "timeline entries"} and {done.stories} {done.stories === 1 ? "story" : "stories"}
+            {done.changes ? `, and updated ${done.changes} already on your timeline` : ""}.
             {done.failed ? ` ${done.failed} did not save; see the notes below.` : ""}{" "}
             <Link href="/me/timeline" className="underline">
               View your timeline
@@ -184,6 +220,50 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
       </div>
 
       {mentions.length > 0 && <ArchiveMentions mentions={mentions} />}
+
+      {changes.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-white/45">Changes to your timeline</h2>
+          <div className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/10 bg-[#161413]">
+            {changes.map((i) => (
+              <div key={i.id} className="flex gap-3 px-4 py-3">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 accent-[#3B82F6]"
+                  checked={!skipChange.has(i.id)}
+                  onChange={() => {
+                    const next = new Set(skipChange)
+                    if (next.has(i.id)) next.delete(i.id)
+                    else next.add(i.id)
+                    setSkipChange(next)
+                  }}
+                  aria-label={`Apply the change to ${i.name}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(i.kind) }} />
+                    <span className="font-semibold text-white">{i.live?.before.name ?? i.name}</span>
+                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                      {i.live?.source === "tag" ? "Confirm" : "Change"}
+                    </span>
+                    {i.predicate && <span className="text-[11px] text-white/45">{PREDICATE_LABELS[i.predicate as Predicate] ?? i.predicate}</span>}
+                    <button type="button" onClick={() => discardChange(i)} className="ml-auto text-xs text-white/40 hover:text-red-300">
+                      Discard
+                    </button>
+                  </div>
+                  <ul className="mt-1 space-y-0.5 text-xs text-white/70">
+                    {describeChange(i).map((d) => <li key={d}>{d}</li>)}
+                  </ul>
+                  <p className="mt-1 text-[11px] text-white/40">
+                    {i.live?.source === "tag" ? "Approves the tag someone else added. Nothing new is created." : "Updates the entry already on your timeline. Nothing new is created."}
+                  </p>
+                  {results[i.id] && !results[i.id].ok && <p className="mt-1 text-xs text-red-300">{(results[i.id] as { error: string }).error}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {SECTIONS.map((s) => {
         const rows = live.filter((i) => s.kinds.includes(i.kind)).sort((a, b) => (a.start_year ?? 9999) - (b.start_year ?? 9999) || a.name.localeCompare(b.name))
@@ -210,9 +290,30 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
           </section>
         )
       })}
-      {!live.length && <p className="py-10 text-center text-sm text-white/50">Your draft is empty. Start a session to build it.</p>}
+      {!live.length && !changes.length && <p className="py-10 text-center text-sm text-white/50">Your draft is empty. Start a session to build it.</p>}
     </div>
   )
+}
+
+/** Send one approved change to a live item through the existing edit routes. */
+async function applyEdit(plan: EditPlan): Promise<{ ok: true; ref: string } | { ok: false; error: string }> {
+  const fail = async (r: Response) => ({ ok: false as const, error: ((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Save failed (${r.status})` })
+  if (plan.kind === "claim") {
+    const r = await fetch(`/api/claims/${encodeURIComponent(plan.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan.body) })
+    return r.ok ? { ok: true, ref: plan.id } : fail(r)
+  }
+  if (plan.kind === "confirm") {
+    const r = await fetch(`/api/me/tags/${plan.tag_event_id}/decide`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approve" }) })
+    return r.ok ? { ok: true, ref: plan.tag_event_id } : fail(r)
+  }
+  // PATCH /api/stories replaces links and photos with what it is sent, so read
+  // the story as it is now and send everything back with only the change.
+  const g = await fetch(`/api/stories?id=${encodeURIComponent(plan.id)}`, { cache: "no-store" })
+  const rows = (await g.json().catch(() => [])) as Record<string, unknown>[]
+  const story = Array.isArray(rows) ? rows[0] : null
+  if (!g.ok || !story) return { ok: false, error: "Could not read the story to update it." }
+  const r = await fetch("/api/stories", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(storyPatchBody(story, plan.changes)) })
+  return r.ok ? { ok: true, ref: plan.id } : fail(r)
 }
 
 type Catalog = ReturnType<typeof useLineageStore.getState>["catalog"]

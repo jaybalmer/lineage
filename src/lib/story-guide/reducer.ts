@@ -2,7 +2,7 @@
 // Zustand store. The guide's tools and the tap-to-edit cards dispatch the same
 // actions, so a voice correction and a click behave identically.
 
-import type { DraftItem, ItemPatch } from "./types"
+import type { DraftItem } from "./types"
 
 export type DraftState = {
   items: DraftItem[]
@@ -18,7 +18,7 @@ export type DraftState = {
 export type DraftAction =
   | { type: "load"; items: DraftItem[] }
   | { type: "add"; item: DraftItem }
-  | { type: "update"; id: string; patch: ItemPatch }
+  | { type: "update"; id: string; patch: Partial<DraftItem> }
   | { type: "touch"; id: string | null }
 
 export const initialDraft: DraftState = { items: [], handleOf: {}, idOf: {}, next: 1, touched: null, touchedAt: 0 }
