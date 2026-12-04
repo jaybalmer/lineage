@@ -4153,3 +4153,15 @@ buildHistory drops authored stories with on_timeline=false (posts about people a
 - tsc: clean
 
 Editors-only Test mode on /me/story-guide: typed subject, same podcast host, OPEN_TOOLS (no catalog/board tray), blank screen; subject sessions excluded from loadDraft so nothing reaches review. Not voice-tested.
+
+## 2026-12-04 - Rider page FNRad path + Collective graph cards (#361)
+- type: feature
+- pr: 361
+- branch: feat/profile-graph-links
+- ids: none
+- scope: profile-graph-links
+- migration: none
+- status: merged
+- tsc: clean
+
+Owner view of /people/[id] (OwnerTimelinePanel) now shows the FNRad Archive path card it was missing. New CollectiveGraphLink card on owner + visitor views links to the rider's combined Collective graph (Constellation / Path). New GET /api/collective/summary gates it with per-source counts. Owner view not browser-verified (no signed-in preview session).
