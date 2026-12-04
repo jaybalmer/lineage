@@ -3993,7 +3993,7 @@ Verified: Paul 82 mentions / 2 guest / 2 intros; Damian 26 / 1 / 1 + community; 
 - ids: none
 - scope: signup-name-match-claim
 - migration: none
-- status: pending
+- status: merged
 - tsc: clean
 
-GET /api/me/name-matches + NameMatchCard on the owner timeline; "That's me" files a member claim for editor approval, approval folds via promoteGhostToAccount. promoteGhostToAccount now repoints orgs.featured_rider_ids. Pending: touches the claim fold-in (data-deletion path), so merge waits for Jay.
+GET /api/me/name-matches + NameMatchCard on the owner timeline; "That's me" files a member claim for editor approval, approval folds via promoteGhostToAccount. promoteGhostToAccount now repoints orgs.featured_rider_ids. Touches the claim fold-in (data-deletion path); merged by Claude on Jay's go-ahead.
