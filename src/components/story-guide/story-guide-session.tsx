@@ -16,7 +16,7 @@ import { findCandidates, matchedName, searchBoards, similarity } from "@/lib/sto
 import { seasonOf, type TrayBoard } from "@/lib/story-guide/boards"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
-import { CHECK_IN_NOTE, QUIET_NOTES, QUIET_AFTER_MS, WRAP_UP_NOTE, openingInstruction } from "@/lib/story-guide/prompt"
+import { CHECK_IN_NOTE, QUIET_NOTES, QUIET_AFTER_MS, WRAP_UP_NOTE, openSubjectOpening, openingInstruction } from "@/lib/story-guide/prompt"
 import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
 import { editableFields, hasChange, historyGapQuestions, mergeHistory, refuseEdit } from "@/lib/story-guide/history"
 import { cleanItemName, findDuplicate, groupKey, isEntityKind, keepRank, splitRelationship } from "@/lib/story-guide/dedupe"
@@ -55,7 +55,7 @@ function useDraft() {
 
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s % 60)).padStart(2, "0")}`
 
-export function StoryGuideSession({ me }: { me: { id: string; name: string } }) {
+export function StoryGuideSession({ me, canTest = false }: { me: { id: string; name: string }; canTest?: boolean }) {
   const { catalog, catalogLoaded } = useLineageStore()
   const catalogRef = useRef(catalog)
   useEffect(() => {
@@ -64,6 +64,9 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
 
   const { state: draft, ref: draftRef, dispatch } = useDraft()
   const [phase, setPhase] = useState<Phase>("loading")
+  /** Test mode (editors): the subject of an any-topic episode, or null. */
+  const testRef = useRef<string | null>(null)
+  const [testSubject, setTestSubject] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [remaining, setRemaining] = useState<number>(0)
   const [level, setLevel] = useState(0)
@@ -470,6 +473,16 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }
       case "list_gaps": {
         const live = s.items.filter((i) => i.status !== "removed")
+        if (testRef.current) {
+          const undated = live.filter((i) => !i.start_year && i.kind !== "now")
+          return {
+            ask_next: [
+              ...undated.slice(0, 6).map((i) => `roughly what year for ${i.name}`),
+              ...(live.some((i) => i.kind === "story") ? [] : ["one full story, in their own words"]),
+            ],
+            undated: undated.map((i) => ({ handle: s.handleOf[i.id], name: i.name, kind: i.kind })),
+          }
+        }
         const gaps = findGaps(live, new Date().getFullYear())
         return {
           ask_next: [...gapQuestions(gaps, 6), ...historyGapQuestions(live, 3)],
@@ -694,20 +707,24 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     const v = voiceRef.current
     if (!v) return
     setPhase("connecting")
-    const resume = draftRef.current.items.some((i) => i.status !== "removed")
+    const subject = testRef.current
+    const before = draftRef.current.items
+    const resume = !subject && before.some((i) => i.status !== "removed")
     // Re-number handles over live items only, in draft order, so they match the
-    // server's resume summary (which leaves removed items out).
-    dispatch({ type: "load", items: draftRef.current.items.filter((i) => i.status !== "removed") })
+    // server's resume summary (which leaves removed items out). A test episode
+    // starts from a blank screen instead.
+    dispatch({ type: "load", items: subject ? [] : before.filter((i) => i.status !== "removed") })
     const res = await fetch("/api/story-guide/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ resume }),
+      body: JSON.stringify(subject ? { subject } : { resume }),
     })
     const d = (await res.json().catch(() => ({}))) as { session_id?: string; client_secret?: string; cap_seconds?: number; first_name?: string | null; error?: string }
     if (!res.ok || !d.session_id || !d.client_secret) {
       v.close()
       voiceRef.current = null
       setError(d.error ?? "Could not start the session.")
+      if (subject) dispatch({ type: "load", items: before })
       setPhase("ready")
       return
     }
@@ -730,6 +747,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       setError(e instanceof Error ? e.message : "Could not connect.")
       // Close the row so the attempt does not hold time against the cap.
       void fetch(`/api/story-guide/session/${d.session_id}/end`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      if (subject) dispatch({ type: "load", items: before })
       setPhase("ready")
       return
     }
@@ -739,8 +757,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     guideAudioRef.current = false
     setElapsed(0)
     setPhase("live")
-    trackEvent("content", "story_guide_started", { session_id: d.session_id, resume, items: draftRef.current.items.length })
-    v.note(openingInstruction(draftRef.current.items, d.first_name ?? null, new Date().getFullYear()))
+    trackEvent("content", "story_guide_started", { session_id: d.session_id, resume, items: draftRef.current.items.length, test: Boolean(subject) })
+    v.note(subject ? openSubjectOpening(subject, d.first_name ?? null) : openingInstruction(draftRef.current.items, d.first_name ?? null, new Date().getFullYear()))
   }, [dispatch, draftRef])
 
   const togglePause = useCallback(() => {
@@ -804,11 +822,25 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
           level={level}
           heard={heard}
           error={error}
-          onStart={beginMicCheck}
+          onStart={() => { testRef.current = null; setTestSubject(null); void beginMicCheck() }}
           onContinue={connect}
+          canTest={canTest}
+          testSubject={testSubject}
+          onStartTest={(subj) => { testRef.current = subj; setTestSubject(subj); void beginMicCheck() }}
         />
       )}
-      {phase === "ended" && summary && (
+      {phase === "ended" && summary && testSubject && (
+        <div className="rounded-2xl border border-amber-400/30 bg-[#161413] p-6 text-white">
+          <h2 className="text-lg font-bold">Test episode ended</h2>
+          <p className="mt-1 text-sm text-white/60">
+            &ldquo;{testSubject}&rdquo;, {(summary.seconds / 60).toFixed(1)} minutes, {summary.total} {summary.total === 1 ? "item" : "items"}, about ${summary.cost.toFixed(2)}. Nothing from a test episode goes to your timeline or your review.
+          </p>
+          <button onClick={() => window.location.reload()} className="mt-4 rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB]">
+            Back to Story Guide
+          </button>
+        </div>
+      )}
+      {phase === "ended" && summary && !testSubject && (
         <EndPanel
           summary={summary}
           remaining={remaining}
@@ -1031,9 +1063,11 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
 function StartPanel(props: {
   phase: Phase; hasDraft: boolean; hasHistory: boolean; toReview: boolean; remaining: number; level: number; heard: boolean; error: string | null
   onStart: () => void; onContinue: () => void
+  canTest?: boolean; testSubject?: string | null; onStartTest?: (subject: string) => void
 }) {
   const { phase, hasDraft, hasHistory, toReview, remaining, level, heard, error } = props
   const out = remaining < 60
+  const [subject, setSubject] = useState("")
   return (
     <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
       {phase === "ready" && (
@@ -1060,6 +1094,29 @@ function StartPanel(props: {
             <span className="text-xs text-white/45">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
           </div>
           {error && <p className="text-sm text-red-300">{error}</p>}
+          {props.canTest && (
+            <div className="mt-2 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">Test mode (editors)</p>
+              <p className="mt-1 text-xs text-white/55">
+                A clean-slate episode about any subject, same podcast host, with no snowboard archive behind it. Starts from a blank screen, and nothing from it reaches your timeline or review.
+              </p>
+              <form
+                className="mt-3 flex flex-wrap items-center gap-2"
+                onSubmit={(e) => { e.preventDefault(); const s = subject.trim(); if (s && !out) props.onStartTest?.(s) }}
+              >
+                <input
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  maxLength={200}
+                  placeholder="What is this episode about? e.g. my years cooking in Montreal"
+                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-amber-300/60 focus:outline-none"
+                />
+                <button type="submit" disabled={!subject.trim() || out} className="rounded-lg border border-amber-300/50 px-4 py-2 text-sm font-semibold text-amber-200 hover:bg-amber-300/10 disabled:opacity-40">
+                  Start test episode
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       )}
       {(phase === "miccheck" || phase === "connecting") && (

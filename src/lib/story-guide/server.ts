@@ -93,13 +93,16 @@ export async function remainingToday(db: SupabaseClient, userId: string): Promis
  *  first. Saved items stay so the person sees them checked off, and the guide
  *  knows they are captured. */
 export async function loadDraft(db: SupabaseClient, userId: string): Promise<DraftItem[]> {
-  const { data } = await db
+  // Test-mode sessions (a subject set) never feed the draft or review.
+  const { data: tests } = await db.from("story_guide_sessions").select("id").eq("user_id", userId).not("subject", "is", null)
+  const testIds = (tests ?? []).map((t) => t.id as string)
+  let q = db
     .from("story_guide_items")
     .select(ITEM_COLUMNS)
     .eq("user_id", userId)
     .in("status", ["draft", "saved"])
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true })
+  if (testIds.length) q = q.not("session_id", "in", `(${testIds.join(",")})`)
+  const { data } = await q.order("created_at", { ascending: true }).order("id", { ascending: true })
   return ((data ?? []) as DraftItem[]).map((i) => ({ ...i, links: Array.isArray(i.links) ? i.links : [], photos: Array.isArray(i.photos) ? i.photos : [] }))
 }
 

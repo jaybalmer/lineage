@@ -102,3 +102,37 @@ export const GUIDE_TOOLS = [
     parameters: { type: "object", properties: {} },
   },
 ]
+
+// Test mode (any subject): no catalog, no board tray, no snowboard predicates.
+const OPEN_YEAR = { type: "integer", minimum: 1900, maximum: 2100 }
+const OPEN_FIELDS = {
+  kind: { type: "string", enum: ["place", "person", "org", "event", "story", "now"] },
+  name: { type: "string", description: "As spoken, cleaned up. For a story, a short title." },
+  start_year: OPEN_YEAR,
+  end_year: OPEN_YEAR,
+  approximate: { type: "boolean", description: "True for a best guess. Default true." },
+  body: { type: "string", description: "Story items only: the story in their words." },
+  links: { type: "array", items: { type: "string" }, description: "Handles (like i2) of other items this one involves." },
+}
+const KEEP = new Set(["remove_item", "list_items", "extend_session", "end_session"])
+export const OPEN_TOOLS = [
+  {
+    type: "function",
+    name: "add_item",
+    description: "Record one item from the conversation. Returns its handle (like i3).",
+    parameters: { type: "object", properties: OPEN_FIELDS, required: ["kind", "name"] },
+  },
+  {
+    type: "function",
+    name: "update_item",
+    description: "Change an item: a year, a new name, the story text. Pass only fields that change. Set a year to null to clear it.",
+    parameters: { type: "object", properties: { id: { type: "string", description: "Item handle, like i3." }, ...OPEN_FIELDS }, required: ["id"] },
+  },
+  {
+    type: "function",
+    name: "list_gaps",
+    description: "List what is still missing: items with no year, and whether there is a full story yet. Use it to choose your next question and for the quick-fire round.",
+    parameters: { type: "object", properties: {} },
+  },
+  ...GUIDE_TOOLS.filter((t) => KEEP.has(t.name)),
+]
