@@ -3949,3 +3949,15 @@ Review screen at /me/story-guide/review saves via POST /api/claims and /api/stor
 - tsc: clean
 
 Session instructions now carry up to 12 archive mentions. Saved draft items stay on the path, graph, cards and review (checked and faded) and are read-only to the guide; gap questions skip them. Merged by Claude.
+
+## 2026-12-03 - Feed person links: collision-safe (#349)
+- type: bug
+- pr: #349
+- branch: fix/feed-person-links
+- ids: none
+- scope: feed-person-links
+- migration: none
+- status: merged
+- tsc: clean
+
+Feed context lines built `/people/${nameToSlug(name)}` and skipped the collision guard, so a member sharing a name with an unclaimed ghost (Greg Hall) linked to the ghost. Now routed through usePersonHref (id fallback on collision). Ghost/member duplicate left for Jay to decide. Merged by Claude.
