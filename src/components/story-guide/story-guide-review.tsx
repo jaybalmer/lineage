@@ -11,7 +11,8 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useLineageStore } from "@/store/lineage-store"
 import { cn, PREDICATE_LABELS } from "@/lib/utils"
-import { findCandidates, matchedName } from "@/lib/story-guide/match"
+import { findCandidates, matchedName, similarity } from "@/lib/story-guide/match"
+import { planTidy, type TidyAction } from "@/lib/story-guide/dedupe"
 import { describeChange, hasChange, mergeHistory, planEdit, storyPatchBody, type EditPlan } from "@/lib/story-guide/history"
 import { DEFAULT_PREDICATE, PREDICATE_CHOICES, isStoryKind, itemState, planClaims, planStory, type ExistingClaim, type ItemState } from "@/lib/story-guide/save"
 import { type DraftItem, type ItemKind, type ItemPatch, type MatchType, type Visibility } from "@/lib/story-guide/types"
@@ -63,6 +64,8 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
   const [results, setResults] = useState<Record<string, Result>>({})
   const [done, setDone] = useState<{ claims: number; stories: number; changes: number; failed: number } | null>(null)
   const [skipChange, setSkipChange] = useState<Set<string>>(new Set())
+  const [tidyOpen, setTidyOpen] = useState(false)
+  const [tidyUndo, setTidyUndo] = useState<{ removed: string[]; renamed: { id: string; name: string; predicate: string | null }[]; added: string[]; relinked: { id: string; links: string[] }[] } | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -104,6 +107,59 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
   const timeline = merged.filter((i) => i.status === "live")
   const changes = timeline.filter((i) => hasChange(i) && planEdit(i))
   const chosenChanges = changes.filter((i) => !skipChange.has(i.id))
+  // Tidy duplicates (Jay, Dec 4): drafts repeating something kept, and
+  // "Rode with A and B" people split. Draft items only; undoable.
+  const tidy = useMemo(() => planTidy(merged, similarity), [merged])
+  const runTidy = (plan: TidyAction[]) => {
+    const undo = { removed: [] as string[], renamed: [] as { id: string; name: string; predicate: string | null }[], added: [] as string[], relinked: [] as { id: string; links: string[] }[] }
+    const fresh: DraftItem[] = []
+    for (const a of plan) {
+      if (a.type === "remove" || !a.names.length) {
+        patch(a.item.id, { status: "removed" })
+        undo.removed.push(a.item.id)
+        continue
+      }
+      const [first, ...rest] = a.names
+      undo.renamed.push({ id: a.item.id, name: a.item.name, predicate: a.item.predicate })
+      patch(a.item.id, { name: first, predicate: "rode_with" })
+      for (const n of rest) {
+        const it: DraftItem = {
+          ...a.item, id: crypto.randomUUID(), name: n, predicate: "rode_with", matched_type: null, matched_id: null, match_confirmed: false,
+          links: [], body: null, status: "draft", created_at: new Date().toISOString(), saved_ref: null, edit_of: null,
+        }
+        fresh.push(it)
+        undo.added.push(it.id)
+        void fetch("/api/story-guide/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: it.id, session_id: it.session_id, kind: "person", name: n, predicate: "rode_with", start_year: it.start_year, end_year: it.end_year, approximate: it.approximate, visibility: it.visibility }),
+        })
+      }
+    }
+    // Stories that linked to a removed copy now link to the copy kept.
+    const moved = new Map(plan.filter((a): a is Extract<TidyAction, { type: "remove" }> => a.type === "remove").map((a) => [a.item.id, a.keep.id]))
+    if (moved.size) {
+      for (const it of items) {
+        if (it.status === "removed" || !it.links.some((l) => moved.has(l))) continue
+        const links = [...new Set(it.links.map((l) => moved.get(l) ?? l))].filter((l) => l !== it.id)
+        undo.relinked.push({ id: it.id, links: it.links })
+        patch(it.id, { links })
+      }
+    }
+    if (fresh.length) setItems((xs) => [...xs, ...fresh])
+    setTidyUndo(undo)
+    setTidyOpen(false)
+    setPicked(null)
+  }
+  const undoTidy = () => {
+    if (!tidyUndo) return
+    for (const id of tidyUndo.removed) patch(id, { status: "draft" })
+    for (const r of tidyUndo.renamed) patch(r.id, { name: r.name, predicate: r.predicate })
+    for (const id of tidyUndo.added) patch(id, { status: "removed" })
+    for (const r of tidyUndo.relinked) patch(r.id, { links: r.links })
+    setTidyUndo(null)
+    setPicked(null)
+  }
   const discardChange = (i: DraftItem) => {
     if (i.live?.edit_id) patch(i.live.edit_id, { status: "removed" })
   }
@@ -198,6 +254,11 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
           <button type="button" onClick={() => setPicked(new Set())} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">
             Clear
           </button>
+          {tidy.length > 0 && (
+            <button type="button" onClick={() => setTidyOpen((o) => !o)} className="rounded-lg border border-amber-400/40 px-3 py-1.5 text-xs text-amber-200 hover:bg-amber-400/10">
+              Tidy duplicates ({tidy.length})
+            </button>
+          )}
           <button
             type="button"
             disabled={saving || !(chosen.length + chosenChanges.length)}
@@ -218,6 +279,50 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
           </p>
         )}
       </div>
+
+      {tidyOpen && tidy.length > 0 && (
+        <div className="rounded-2xl border border-amber-400/30 bg-[#161413] p-4">
+          <p className="text-sm text-white/85">These look like repeats. Tidying takes them out of your draft; nothing on your timeline changes, and you can undo it.</p>
+          <ul className="mt-3 space-y-1.5 text-xs text-white/75">
+            {tidy.map((a) => (
+              <li key={a.item.id}>
+                {a.type === "remove" ? (
+                  <>
+                    Remove <span className="text-white">&ldquo;{a.item.name}&rdquo;</span>
+                    {a.item.start_year ? ` (${a.item.start_year})` : ""}: same as <span className="text-white">&ldquo;{a.keep.name}&rdquo;</span>
+                    <span className="text-white/45">{a.keep.status === "live" ? ", already on your timeline" : a.keep.status === "saved" ? ", already saved" : ", in your draft"}</span>
+                  </>
+                ) : a.names.length ? (
+                  <>
+                    Split <span className="text-white">&ldquo;{a.item.name}&rdquo;</span> into {a.names.join(", ")}
+                    {a.existing.length ? <span className="text-white/45"> ({a.existing.join(", ")} already there)</span> : null}
+                  </>
+                ) : (
+                  <>
+                    Remove <span className="text-white">&ldquo;{a.item.name}&rdquo;</span>: {a.existing.join(", ")} already there
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => runTidy(tidy)} className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-[#161413] hover:bg-amber-300">
+              Tidy {tidy.length} {tidy.length === 1 ? "item" : "items"}
+            </button>
+            <button type="button" onClick={() => setTidyOpen(false)} className="rounded-lg px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
+      {tidyUndo && (
+        <p className="text-xs text-white/60">
+          Tidied your draft.{" "}
+          <button type="button" onClick={undoTidy} className="underline hover:text-white">
+            Undo
+          </button>
+        </p>
+      )}
 
       {changes.length > 0 && (
         <section>
@@ -448,7 +553,7 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
         )}
         {state === "needs_year" && <p className="mt-1 text-[11px] text-amber-300/80">Stories need at least a year to save. It stays in your draft until then.</p>}
         {state === "on_timeline" && <p className="mt-1 text-[11px] text-white/45">You already have this on your timeline. Tick it only if this is a separate entry.</p>}
-        {state === "needs_match" && !saved && catalog && <FindMatch item={item} catalog={catalog} onPick={(type, id) => onPatch({ matched_type: type, matched_id: id, match_confirmed: true })} />}
+        {state === "needs_match" && !saved && catalog && <FindMatch item={item} catalog={catalog} onPick={(type, id) => onPatch({ matched_type: type, matched_id: id, match_confirmed: true })} onRename={(name) => onPatch({ name })} />}
         {story && !saved && <StoryMedia item={item} meId={meId} onPatch={onPatch} />}
         {result && !result.ok && <p className="mt-1 text-xs text-red-300">{result.error}</p>}
       </div>
@@ -456,13 +561,13 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
   )
 }
 
-function FindMatch({ item, catalog, onPick }: { item: DraftItem; catalog: Catalog; onPick: (type: MatchType, id: string) => void }) {
+function FindMatch({ item, catalog, onPick, onRename }: { item: DraftItem; catalog: Catalog; onPick: (type: MatchType, id: string) => void; onRename: (name: string) => void }) {
   const type = item.kind as MatchType
   const [q, setQ] = useState(item.name.replace(/\([^)]*\)/g, "").trim())
   const candidates = useMemo(() => (q.trim().length >= 2 ? findCandidates(catalog, type, q, 5) : []), [catalog, type, q])
   return (
     <div className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2">
-      <p className="text-[11px] text-white/60">Find it in the catalog, or leave it in your draft for now. Nothing new is created here.</p>
+      <p className="text-[11px] text-white/60">Fix the spelling or find it in the catalog, or leave it in your draft for now. Nothing new is created here.</p>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -481,6 +586,11 @@ function FindMatch({ item, catalog, onPick }: { item: DraftItem; catalog: Catalo
         </ul>
       ) : (
         <p className="mt-1.5 text-[11px] text-white/40">{q.trim().length >= 2 ? "No catalog match. It stays in your draft as a catalog gap." : ""}</p>
+      )}
+      {q.trim().length >= 2 && q.trim() !== item.name && (
+        <button type="button" onClick={() => onRename(q.trim())} className="mt-1.5 text-[11px] text-sky-300 hover:underline">
+          Use &ldquo;{q.trim()}&rdquo; as the spelling
+        </button>
       )}
     </div>
   )

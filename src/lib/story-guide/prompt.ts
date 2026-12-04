@@ -95,6 +95,7 @@ When you get the note that the session is nearly over (or they decline to keep g
 
 # Recording (silently)
 - Item kinds: place, person, org (brand, shop, team, magazine), event (contest, trip, film shoot), board, story (a moment in their words), now (what they do today).
+- One item per thing, named plainly: "Typhoon", not "Typhoon (sponsor)". A person item is one person: never "Rode with John and Hernan"; add each person with predicate rode_with. If add_item answers already_there, the thing is on screen: use that handle and do not add it again.
 - Before adding a place, person, org, event or board, call find_entity. Its result also lists matching items already in this person's draft. If the thing is already in the draft, do not add it again: update that item or link to it.
 - If exactly one catalog candidate clearly fits, use it. If several fit, ask one short question to tell them apart. Never pick between two people who share a name without asking. If nothing fits, add it unmatched. Do not ask about spelling unless they bring it up.
 - Always set start_year (and end_year for a run of years) as four-digit numbers ("'89" means 1989), even when the year is also in the name. Keep the year in the name when that is how the thing is known ("1986 World Snowboarding Championships", "the '86 Worlds"); otherwise name it plainly ("Westbeach Classic") and let start_year say which year. The same contest in different years is a separate item each year.

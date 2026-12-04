@@ -19,6 +19,7 @@ import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/real
 import { CHECK_IN_NOTE, QUIET_NOTES, QUIET_AFTER_MS, WRAP_UP_NOTE, openingInstruction } from "@/lib/story-guide/prompt"
 import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
 import { editableFields, hasChange, historyGapQuestions, mergeHistory, refuseEdit } from "@/lib/story-guide/history"
+import { cleanItemName, findDuplicate, groupKey, isEntityKind, keepRank, splitRelationship } from "@/lib/story-guide/dedupe"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
   emptyUsage, estimateCostUsd, phase2Defaults,
@@ -216,13 +217,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     const sid = sessionIdRef.current
     const patch = toPatch(args)
     if (!sid || !patch.kind || !patch.name) return null
-    // A match must be the same kind of thing (an event matched to a place is a slip).
-    if (patch.matched_type && (MATCH_TYPES as readonly string[]).includes(patch.kind) && patch.matched_type !== patch.kind) {
-      patch.matched_type = null
-      patch.matched_id = null
-      patch.match_confirmed = false
-    }
-    let inferred = false
+    // A year spoken into the name is kept (start_year), then asides like
+    // "(sponsor)" or "(1991, Whistler Blackcomb)" come off the name.
     if (!patch.start_year) {
       const y = yearFromName(patch.name)
       if (y) {
@@ -230,6 +226,14 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         patch.approximate = patch.approximate ?? true
       }
     }
+    patch.name = cleanItemName(patch.name, patch.kind)
+    // A match must be the same kind of thing (an event matched to a place is a slip).
+    if (patch.matched_type && (MATCH_TYPES as readonly string[]).includes(patch.kind) && patch.matched_type !== patch.kind) {
+      patch.matched_type = null
+      patch.matched_id = null
+      patch.match_confirmed = false
+    }
+    let inferred = false
     // Still no year: borrow the earliest year of anything dated it links to
     // (a story about the 1987 North Americans is about 1987).
     if (!patch.start_year && patch.links?.length) {
@@ -305,6 +309,60 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     return null
   }, [dispatch, persist, draftRef, editLive])
 
+  /**
+   * add_item with the duplicate guard (Jay, Dec 4): if the thing is already on
+   * screen (same catalog match, or a near-identical name in any entity kind),
+   * nothing new is added. What the new mention adds (a year, a match, links)
+   * goes onto the existing item, and the guide gets its handle back.
+   */
+  const addOrLink = useCallback((args: Record<string, unknown>): Record<string, unknown> => {
+    const s = draftRef.current
+    const kind = typeof args.kind === "string" ? args.kind : ""
+    const rawName = typeof args.name === "string" ? args.name : ""
+    if (kind && rawName && isEntityKind(kind)) {
+      const probe = toPatch({ ...args, name: cleanItemName(rawName, kind) })
+      const start = probe.start_year ?? yearFromName(rawName)
+      const dup = findDuplicate(
+        s.items,
+        { kind: kind as ItemKind, name: probe.name ?? rawName, matched_type: probe.matched_type ?? null, matched_id: probe.matched_id ?? null, start_year: start ?? null },
+        similarity,
+      )
+      if (dup) {
+        const extra: ItemPatch = {}
+        if (start && !dup.start_year) {
+          extra.start_year = start
+          extra.approximate = probe.approximate ?? true
+        }
+        if (probe.end_year && !dup.end_year) extra.end_year = probe.end_year
+        if (dup.status === "draft") {
+          if (probe.matched_id && !dup.matched_id) {
+            extra.matched_type = probe.matched_type
+            extra.matched_id = probe.matched_id
+            extra.match_confirmed = probe.match_confirmed ?? false
+          }
+          const links = [...new Set([...dup.links, ...(probe.links ?? [])])].filter((l) => l !== dup.id)
+          if (links.length !== dup.links.length) extra.links = links
+        }
+        if (Object.keys(extra).length && dup.status !== "saved") updateItem(dup.id, extra)
+        else dispatch({ type: "touch", id: dup.id })
+        return {
+          handle: s.handleOf[dup.id],
+          already_there: true,
+          name: dup.name,
+          note: `Already on screen as ${s.handleOf[dup.id]} ("${dup.name}"), so nothing new was added. Use that handle; link stories to it. Do not add it again.`,
+        }
+      }
+    }
+    const it = addItem(args)
+    if (!it) return { error: "kind and name required" }
+    return {
+      handle: draftRef.current.handleOf[it.id],
+      needs_year: !it.start_year,
+      ...(it.inferred ? { year_inferred: it.start_year, note: "Year borrowed from what it links to. Only check it if it sounds wrong." } : {}),
+      matched: Boolean(it.matched_id),
+    }
+  }, [addItem, dispatch, draftRef, toPatch, updateItem])
+
   /** Link the tray's board item to option n (1-based); 0 closes it unmatched. */
   const pickBoard = useCallback((n: number): { ok: boolean; picked?: string; model_year?: number; note: string } => {
     const t = trayRef.current
@@ -358,14 +416,14 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         }
       }
       case "add_item": {
-        const it = addItem(args)
-        if (!it) return { error: "kind and name required" }
-        return {
-          handle: draftRef.current.handleOf[it.id],
-          needs_year: !it.start_year,
-          ...(it.inferred ? { year_inferred: it.start_year, note: "Year borrowed from what it links to. Only check it if it sounds wrong." } : {}),
-          matched: Boolean(it.matched_id),
+        // "Rode with John Stewart and Hernan Kahs" is a relationship: each
+        // person goes in on their own, with rode_with.
+        const names = args.kind === "person" && typeof args.name === "string" ? splitRelationship(args.name) : null
+        if (names) {
+          const people = names.map((n) => ({ name: n, ...addOrLink({ ...args, name: n, predicate: args.predicate ?? "rode_with" }) }))
+          return { people, note: "That was a relationship, so each person was recorded on their own (rode_with). Use these handles. Never name an item 'Rode with ...'." }
         }
+        return addOrLink(args)
       }
       case "update_item": {
         const id = resolveId(s, args.id)
@@ -467,7 +525,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }
     }
     return { error: `Unknown tool ${call.name}` }
-  }, [addItem, draftRef, toPatch, updateItem, pickBoard, editLive])
+  }, [addOrLink, draftRef, toPatch, updateItem, pickBoard, editLive])
 
   // ── finish: close the call, write usage and transcript, show the cost ─────
   const finish = useCallback(async () => {
@@ -710,7 +768,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   }, [finish, paused])
 
   // ── views ─────────────────────────────────────────────────────────────────
-  const graph = useMemo(() => draftToGraphIndex(draft.items, me), [draft.items, me])
+  // One node per thing: copies of the same catalog match or name fold together.
+  const graph = useMemo(() => draftToGraphIndex(draft.items, me, groupKey, keepRank), [draft.items, me])
   const highlighted = selectedItem ?? (pulseOn ? draft.touched : null)
   const selectedNode = highlighted ? (graph.nodeOf.get(highlighted) ?? 0) : 0
   const liveCount = draft.items.filter((i) => i.status !== "removed").length
@@ -794,6 +853,20 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
             />
           </div>
         </div>
+      )}
+
+      {/* Names to check: unmatched names, often misheard. One tap to spell it
+          (or pick the catalog match) instead of the guide stopping to ask. */}
+      {(hasDraft || isLive) && (
+        <NamesToCheck
+          items={draft.items.filter((i) => i.status === "draft" && !i.matched_id && isEntityKind(i.kind))}
+          catalog={catalog}
+          onFix={(id, patch) => {
+            updateItem(id, patch)
+            const handle = draftRef.current.handleOf[id]
+            if (handle && isLive) voiceRef.current?.context(`The person fixed ${handle} on screen: now "${patch.name ?? draftRef.current.items.find((i) => i.id === id)?.name}"${patch.matched_id ? ", matched to the catalog" : ""}. Use that spelling; do not ask about it.`)
+          }}
+        />
       )}
 
       {/* The board tray: every matching catalog board, picture or not (D10) */}
@@ -1238,6 +1311,87 @@ function LiveCard({ item, matched, onClose, onSave }: { item: DraftItem; matched
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Unmatched names as chips; tap one to fix its spelling or pick its catalog
+ *  match (Jay, Dec 4: spellings without the guide stopping to ask). */
+function NamesToCheck({ items, catalog, onFix }: {
+  items: DraftItem[]
+  catalog: ReturnType<typeof useLineageStore.getState>["catalog"]
+  onFix: (id: string, patch: ItemPatch) => void
+}) {
+  const [open, setOpen] = useState<string | null>(null)
+  const [text, setText] = useState("")
+  const current = items.find((i) => i.id === open) ?? null
+  const candidates = useMemo(
+    () => (current && text.trim().length >= 2 ? findCandidates(catalog, current.kind as MatchType, text, 4).filter((c) => c.score >= 0.6) : []),
+    [catalog, current, text],
+  )
+  if (!items.length) return null
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#161413] p-3">
+      <p className="text-xs text-white/55">Names to check. Tap one to fix the spelling; the guide picks it up.</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {items.map((i) => (
+          <button
+            key={i.id}
+            type="button"
+            onClick={() => {
+              setOpen(open === i.id ? null : i.id)
+              setText(i.name)
+            }}
+            className={cn("rounded-full border px-2.5 py-1 text-xs", open === i.id ? "border-[#3B82F6] text-white" : "border-white/15 text-white/75 hover:border-white/30")}
+          >
+            <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ background: colorOf(i.kind) }} />
+            {i.name} <span className="text-white/40">✎</span>
+          </button>
+        ))}
+      </div>
+      {current && (
+        <form
+          className="mt-2 space-y-1.5"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const name = text.trim()
+            if (name && name !== current.name) onFix(current.id, { name })
+            setOpen(null)
+          }}
+        >
+          <div className="flex gap-2">
+            <input
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label={`Spelling of ${current.name}`}
+              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-1.5 text-sm text-white outline-none focus:border-[#3B82F6]"
+            />
+            <button type="submit" className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]">
+              Save
+            </button>
+          </div>
+          {candidates.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-white/45">In the archive:</span>
+              {candidates.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    onFix(current.id, { name: c.name, matched_type: c.type, matched_id: c.id, match_confirmed: true })
+                    setOpen(null)
+                  }}
+                  className="rounded-full border border-emerald-400/40 px-2 py-0.5 text-emerald-200 hover:bg-emerald-400/10"
+                  title={c.detail}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </form>
+      )}
     </div>
   )
 }
