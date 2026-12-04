@@ -3997,3 +3997,15 @@ Verified: Paul 82 mentions / 2 guest / 2 intros; Damian 26 / 1 / 1 + community; 
 - tsc: clean
 
 GET /api/me/name-matches + NameMatchCard on the owner timeline; "That's me" files a member claim for editor approval, approval folds via promoteGhostToAccount. promoteGhostToAccount now repoints orgs.featured_rider_ids. Touches the claim fold-in (data-deletion path); merged by Claude on Jay's go-ahead.
+
+## 2026-12-03 - Redirects for the three hand-folded ghost ids (data)
+- type: chore
+- pr: none
+- branch: none
+- ids: none
+- scope: feed-person-links
+- migration: additive data insert with Jay's approval (3 person_slug_aliases rows, reason 'merged', mapping ghost ids 743336f7/af3ece43/4997a9a3 to their member profiles)
+- status: merged
+- tsc: n/a
+
+The manual fold-ins skipped the alias rows merge_person_into writes. Verified live: /people/743336f7-... now 301s to /people/greg_hall.
