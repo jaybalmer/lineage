@@ -4045,3 +4045,15 @@ Verified: Tyler Nicholson 44 mentions / guest / intro / 7 results; Al Clark 62 m
 - tsc: clean
 
 Episode frame, named run of show, host moves, segment-close date pinning (from-to ranges, three-step narrowing, read-back), quick-fire on list_gaps before sign-off. Check-in and wrap-up note texts moved into prompt.ts. Live ten-minute voice test owed by Jay. Part B (start from existing history) is its own session.
+
+## 2026-12-04 - Story Guide patient silences, no repeated openings (#352)
+- type: feature
+- pr: 352
+- branch: fix/story-guide-patient-silence
+- ids: none
+- scope: story-guide-podcast-feel-silences
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #351 from Jay's test: quiet clock started at response.done (before audio finished), so nudges re-fired the opening. Clock now starts on audio stop; check-ins at 90s/180s, gentle, no new question; prompt says silence is fine.
