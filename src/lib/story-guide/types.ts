@@ -112,10 +112,11 @@ export const TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe"
 /**
  * How soon semantic VAD decides the guest has finished a turn. "low" waited up
  * to about 8 seconds after they stopped, the deadest spot in the session (Jay,
- * Dec 4 2026). "medium" caps it near 4 seconds and still waits out a sentence
- * that sounds unfinished; "high" (about 2 seconds) is the next step if needed.
+ * Dec 4 2026). "high" replies about 2 seconds after a sentence that sounds
+ * finished; semantic VAD still waits longer when it sounds unfinished ("and
+ * then we..."). Jay asked for the quicker step after #355 tried "medium".
  */
-export const TURN_EAGERNESS: "low" | "medium" | "high" = "medium"
+export const TURN_EAGERNESS: "low" | "medium" | "high" = "high"
 
 /** The guided arc runs about 15 minutes, then offers to extend to the 30-minute cap. */
 export const SESSION_TARGET_SECONDS = 15 * 60
