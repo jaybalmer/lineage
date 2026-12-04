@@ -4117,3 +4117,15 @@ TURN_EAGERNESS medium to high: about 2s after a sentence that sounds finished (w
 - tsc: clean
 
 add_item duplicate guard (same catalog match or near-identical name links to the existing item; asides stripped; "Rode with A and B" split), constellation folds copies into one node, review "Tidy duplicates" (draft-only, undoable; 11 actions on Jay's draft), spell-it chips for unmatched names. Signed-in UI and live voice not exercised in-session.
+
+## 2026-12-04 - Story Guide path editing: drag years, Active, approve check (#358)
+- type: feature
+- pr: 358
+- branch: feat/story-guide-path-editing
+- ids: none
+- scope: story-guide-path-editing
+- migration: 20261204000003_story_guide_approved.sql (applied, verified)
+- status: merged
+- tsc: clean
+
+Path rows take a click (one year) or drag (a run); Active switch on the right runs lasting things to now; approve check column on the left stored in story_guide_items.approved (tags: check = confirm), and review starts its selection from it. Server-rendered check only; drag not exercised in a signed-in browser.
