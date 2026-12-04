@@ -4069,3 +4069,15 @@ Follow-up to #351 from Jay's test: quiet clock started at response.done (before 
 - tsc: clean
 
 Live claims, stories, tags and mentions load as "live" items on both views from the first second; the guide gets a history-plus-gaps summary and opens on a real gap. Edits to live items are edit rows (edit_of) that review applies by PATCH /api/claims/[id], full PATCH /api/stories, or tag approve; never a second insert. Signed-in screens and a live voice run not exercised in-session: Jay to check on device.
+
+## 2026-12-04 - Story Guide archive mentions box moved to the bottom (#354)
+- type: feature
+- pr: 354
+- branch: fix/story-guide-mentions-bottom
+- ids: none
+- scope: story-guide-mentions-bottom
+- migration: none
+- status: merged
+- tsc: clean
+
+Layout only: the archive mentions box now sits at the bottom of the session screen (under the constellation and path) and of the review screen (under the draft sections).
