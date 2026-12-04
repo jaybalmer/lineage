@@ -3961,3 +3961,15 @@ Session instructions now carry up to 12 archive mentions. Saved draft items stay
 - tsc: clean
 
 Feed context lines built `/people/${nameToSlug(name)}` and skipped the collision guard, so a member sharing a name with an unclaimed ghost (Greg Hall) linked to the ghost. Now routed through usePersonHref (id fallback on collision). Ghost/member duplicate left for Jay to decide. Merged by Claude.
+
+## 2026-12-03 - Greg Hall ghost folded into member account (data)
+- type: chore
+- pr: none
+- branch: none
+- ids: none
+- scope: feed-person-links
+- migration: GATED data fix applied with Jay's approval (3 mentions repointed to b0aa5278..., unclaimed ghost 743336f7... deleted)
+- status: merged
+- tsc: n/a
+
+Follow-up to #349. Verified: member has 3 mentions, ghost has 0 references and no row.
