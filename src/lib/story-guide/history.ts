@@ -143,7 +143,10 @@ export function buildHistory(input: { meId: string; claims: RawClaim[]; stories:
   const claimByObject = new Map<string, string>()
   for (const c of claims) if (c.matched_id && !claimByObject.has(c.matched_id)) claimByObject.set(c.matched_id, c.id)
 
+  // Stories they wrote but kept off their timeline (posts about people and
+  // places they are not part of) are not their history: left out (Jay, Dec 4).
   const stories = input.stories
+    .filter((s) => s.on_timeline !== false)
     .map((s) =>
       liveItem(`story:${s.id}`, "self", true, {
         kind: "story",
@@ -204,6 +207,8 @@ export function mergeHistory(history: DraftItem[], draft: DraftItem[]): DraftIte
       continue
     }
     if (d.status === "saved" && d.saved_ref && (at.has(`claim:${d.saved_ref}`) || at.has(`story:${d.saved_ref}`))) continue
+    // A saved story they kept off their timeline is not on the path either.
+    if (d.status === "saved" && d.kind === "story" && d.on_timeline === false) continue
     rest.push(d)
   }
   return [...out, ...rest]
