@@ -4033,3 +4033,15 @@ Folded: Rebagliatti>Rebagliati, Lind>Lindsey Jacobellis, Dan>Danny Kass, Matilla
 - tsc: n/a
 
 Verified: Tyler Nicholson 44 mentions / guest / intro / 7 results; Al Clark 62 mentions / guest / intro; both ghosts gone, aliases written. Still unreviewed: Brad Reeser/Reer, Ethan Fortier/Ethan Stone Fortier, Rube/Rob Goldberg.
+
+## 2026-12-04 - Story Guide podcast episode feel, Part A (#351)
+- type: feature
+- pr: 351
+- branch: feat/story-guide-podcast-episode
+- ids: none
+- scope: story-guide-podcast-feel-part-a
+- migration: none
+- status: merged
+- tsc: clean
+
+Episode frame, named run of show, host moves, segment-close date pinning (from-to ranges, three-step narrowing, read-back), quick-fire on list_gaps before sign-off. Check-in and wrap-up note texts moved into prompt.ts. Live ten-minute voice test owed by Jay. Part B (start from existing history) is its own session.
