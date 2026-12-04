@@ -8,9 +8,12 @@
 // "no year" column on the right for anything undated. Repeats of the same thing
 // (Westbeach Classic 1990, 1991, ...) share one row. Plain SVG.
 //
-// A row with an undated item is a click target: hover shows the year under the
-// pointer, a click places the item there (approximate). A hollow dashed dot is
-// the year its links suggest; clicking it accepts the guess.
+// Editing on the path (Jay, Dec 4 2026): a row with something they can change
+// is a target. Click a year to set it, or drag across years to set a run
+// (start to end). The right column has an Active switch for things that last
+// (a place, a sponsor, a crew, a board): on runs it to this year. The left
+// column is the approve check: review starts from what is checked here. A
+// hollow dashed dot is the year its links suggest.
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ENTITY_COLORS, type EntityKind } from "@/lib/entity-colors"
@@ -25,6 +28,16 @@ const onTimeline = (i: DraftItem) => i.status === "saved" || (i.status === "live
 const unconfirmed = (i: DraftItem) => i.status === "live" && i.live?.source !== "self" && !i.match_confirmed
 /** An undated item they can place on the path: a draft item, or a live one whose year can change. */
 const canPlace = (i: DraftItem) => i.status === "draft" || (i.status === "live" && editableFields(i).has("start_year"))
+/** Things that run over years. Events and stories are one year. */
+const LASTING = new Set<ItemKind>(["place", "org", "person", "board"])
+/** May this item carry an end year from the path? */
+const canSpan = (i: DraftItem) => LASTING.has(i.kind) && (i.status === "draft" || (i.status === "live" && editableFields(i).has("end_year")))
+/** Something the approve check applies to: a new draft item, a change to the timeline, or a tag to confirm. */
+export const approvable = (i: DraftItem) => i.status === "draft" || (i.status === "live" && i.live?.source !== "mention" && (hasChange(i) || unconfirmed(i)))
+/** Checked in the approve column. A tag counts once it is confirmed (and not then unchecked). */
+export const isApproved = (i: DraftItem) => (i.live?.source === "tag" ? i.match_confirmed && i.approved !== false : i.approved === true)
+/** Still going: runs to this year. */
+const isActive = (i: DraftItem) => Boolean(i.start_year && i.end_year && i.end_year >= MAX_YEAR)
 
 export const KIND_COLOR: Record<ItemKind, EntityKind> = {
   person: "rider", place: "place", org: "brand", event: "event", board: "board", story: "story", now: "story",
@@ -80,17 +93,22 @@ function rowName(items: DraftItem[]): string {
 
 const tag = (i: DraftItem) => (onTimeline(i) ? " (on your timeline)" : unconfirmed(i) ? " (from the archive, not confirmed)" : i.status === "live" ? " (change to review)" : "")
 
-export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
+export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggleActive, onToggleApproved }: {
   items: DraftItem[]
   touched: string | null
   me: string
   onSelect: (id: string) => void
-  /** Set an undated item's year from a click on its row. */
-  onPlaceYear?: (id: string, year: number) => void
+  /** Set an item's years from a click (one year, end null) or a drag (start to end). */
+  onSetYears?: (id: string, start: number, end: number | null) => void
+  /** The Active switch: on runs the item to this year, off clears the end. */
+  onToggleActive?: (id: string, on: boolean) => void
+  /** The approve check on a row: every approvable item in it. */
+  onToggleApproved?: (ids: string[], on: boolean) => void
 }) {
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [hover, setHover] = useState<{ row: string; year: number } | null>(null)
+  const [drag, setDrag] = useState<{ row: string; from: number; to: number } | null>(null)
   const [width, setWidth] = useState(560)
   useEffect(() => {
     const el = wrapRef.current
@@ -134,10 +152,12 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
     return <p className="px-4 py-16 text-center text-sm text-white/40">Your path builds here as you talk.</p>
   }
 
-  const L = width < 520 ? 120 : 170
+  // 18px on the left for the approve check column.
+  const CHECK = onToggleApproved ? 18 : 0
+  const L = (width < 520 ? 120 : 170) + CHECK
   const maxName = width < 520 ? 16 : 24
   const [a, b] = model.range
-  const RIGHT = 64
+  const RIGHT = onToggleActive ? 118 : 64
   const cw = Math.max(9, Math.min(22, Math.floor((width - L - RIGHT - 24) / (b - a + 1))))
   const X = (y: number) => L + (y - a + 0.5) * cw
   const W = L + (b - a + 1) * cw + RIGHT
@@ -177,18 +197,65 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
           className="cursor-pointer"
           onClick={() => onSelect(r.items[0].id)}
         >
-          {rowSaved && <tspan fill="#4ade80" fillOpacity={0.9}>✓ </tspan>}
-          {rowDoubt && <tspan fill="#fbbf24" fillOpacity={0.9}>? </tspan>}
+          {!CHECK && rowSaved && <tspan fill="#4ade80" fillOpacity={0.9}>✓ </tspan>}
+          {!CHECK && rowDoubt && <tspan fill="#fbbf24" fillOpacity={0.9}>? </tspan>}
           {name}
           <title>{`${r.items.map((i) => i.name).join(" · ")}${rowSaved ? " (on your timeline)" : rowDoubt ? " (from the archive, not confirmed by you)" : ""}`}</title>
         </text>,
       )
+      if (CHECK) {
+        const ask = r.items.filter(approvable)
+        const all = ask.length > 0 && ask.every(isApproved)
+        const no = ask.length > 0 && !all && ask.every((i) => i.approved === false)
+        const bx = -4
+        if (ask.length) {
+          labels.push(
+            <g
+              key={`c${r.key}`}
+              className="cursor-pointer"
+              role="checkbox"
+              aria-checked={all}
+              aria-label={`Approve ${r.name}`}
+              onClick={() => onToggleApproved?.(ask.map((i) => i.id), !all)}
+            >
+              <rect x={bx - 3} y={cy - 9} width={18} height={18} fill="transparent" />
+              <rect x={bx} y={cy - 6} width={12} height={12} rx={3} fill={all ? "#22c55e" : "none"} stroke={all ? "#22c55e" : no ? "#f87171" : "#ffffff"} strokeOpacity={all ? 1 : no ? 0.7 : 0.45} strokeWidth={1.5} />
+              {all && <path d={`M${bx + 2.5} ${cy} l2.5 2.5 l4.5 -5`} fill="none" stroke="#161413" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
+              {no && <path d={`M${bx + 3} ${cy - 3} l6 6 M${bx + 9} ${cy - 3} l-6 6`} stroke="#f87171" strokeOpacity={0.8} strokeWidth={1.5} strokeLinecap="round" />}
+              <title>{all ? "Approved: review will save it. Click to unapprove." : no ? "Not approved: review will leave it. Click to approve." : "Click to approve, so review saves it."}</title>
+            </g>,
+          )
+        } else if (rowSaved) {
+          labels.push(
+            <text key={`c${r.key}`} x={bx + 6} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill="#4ade80" fillOpacity={0.9} fontWeight={700}>
+              ✓<title>Already on your timeline</title>
+            </text>,
+          )
+        } else if (rowDoubt) {
+          labels.push(
+            <text key={`c${r.key}`} x={bx + 6} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill="#fbbf24" fillOpacity={0.9} fontWeight={700}>
+              ?<title>From the archive, not confirmed by you</title>
+            </text>,
+          )
+        }
+      }
+      // What a click or drag on this row changes: an undated item first, else
+      // the one editable item (a row of several editions has no single target).
+      const editable = r.items.filter(canPlace)
+      const target = onSetYears ? (r.undated.find(canPlace) ?? (editable.length === 1 ? editable[0] : undefined)) : undefined
+      const spanOk = target ? canSpan(target) : false
+      const activeItem = onToggleActive && target && target.start_year && spanOk ? target : undefined
       const dots = r.dated.filter((i) => !(i.end_year && i.end_year > i.start_year!))
       const spans = r.dated.filter((i) => i.end_year && i.end_year > i.start_year!)
       const pts = dots.map((i) => i.start_year!)
-      const target = onPlaceYear ? r.undated.find(canPlace) : undefined
-      const guess = target ? model.suggested.get(target.id) : undefined
-      const hv = hover?.row === r.key ? hover.year : null
+      const guess = target && !target.start_year ? model.suggested.get(target.id) : undefined
+      const dg = drag?.row === r.key ? drag : null
+      const hv = hover?.row === r.key && !dg ? hover.year : null
+      const yearAt = (clientX: number) => {
+        const box = svgRef.current?.getBoundingClientRect()
+        if (!box) return null
+        return Math.max(a, Math.min(b, a + Math.floor((clientX - box.left - L) / cw)))
+      }
       body.push(
         <g key={`r${r.key}`}>
           {target && (
@@ -198,25 +265,42 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
               width={(b - a + 1) * cw}
               height={rh}
               fill="#ffffff"
-              fillOpacity={hv !== null ? 0.04 : 0}
+              fillOpacity={hv !== null || dg ? 0.04 : 0}
               className="cursor-crosshair"
-              onMouseMove={(e) => {
-                const box = svgRef.current?.getBoundingClientRect()
-                if (!box) return
-                const yr = Math.max(a, Math.min(b, a + Math.floor((e.clientX - box.left - L) / cw)))
-                if (hover?.row !== r.key || hover.year !== yr) setHover({ row: r.key, year: yr })
-              }}
-              onMouseLeave={() => setHover(null)}
-              onClick={(e) => {
-                const box = svgRef.current?.getBoundingClientRect()
-                if (!box) return
-                const yr = Math.max(a, Math.min(b, a + Math.floor((e.clientX - box.left - L) / cw)))
+              style={{ touchAction: "none" }}
+              onPointerDown={(e) => {
+                const yr = yearAt(e.clientX)
+                if (yr === null) return
+                e.currentTarget.setPointerCapture(e.pointerId)
                 setHover(null)
-                onPlaceYear?.(target.id, yr)
+                setDrag({ row: r.key, from: yr, to: yr })
               }}
+              onPointerMove={(e) => {
+                const yr = yearAt(e.clientX)
+                if (yr === null) return
+                if (dg) {
+                  if (spanOk && dg.to !== yr) setDrag({ ...dg, to: yr })
+                } else if (hover?.row !== r.key || hover.year !== yr) setHover({ row: r.key, year: yr })
+              }}
+              onPointerUp={() => {
+                if (!dg) return
+                setDrag(null)
+                const lo = Math.min(dg.from, dg.to)
+                const hi = Math.max(dg.from, dg.to)
+                onSetYears?.(target.id, lo, hi > lo ? hi : null)
+              }}
+              onPointerCancel={() => setDrag(null)}
+              onMouseLeave={() => setHover(null)}
             >
-              <title>{`Click a year to place ${target.name}`}</title>
+              <title>{spanOk ? `Click a year for ${target.name}, or drag across years for a run` : `Click a year for ${target.name}`}</title>
             </rect>
+          )}
+          {dg && (
+            <g className="pointer-events-none">
+              <rect x={X(Math.min(dg.from, dg.to)) - cw / 2} y={cy - 6} width={(Math.abs(dg.to - dg.from) + 1) * cw} height={12} rx={3} fill={color} fillOpacity={0.5} stroke="#ffffff" strokeWidth={1.5} />
+              <text x={X(Math.min(dg.from, dg.to))} y={cy - 9} textAnchor="middle" fill="#ffffff" fontWeight={700} fontSize={10}>{Math.min(dg.from, dg.to)}</text>
+              {dg.to !== dg.from && <text x={X(Math.max(dg.from, dg.to))} y={cy - 9} textAnchor="middle" fill="#ffffff" fontWeight={700} fontSize={10}>{Math.max(dg.from, dg.to)}</text>}
+            </g>
           )}
           {guess !== undefined && guess >= a && guess <= b && hv === null && (
             <circle cx={X(guess)} cy={cy} r={5} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="2 2" className="pointer-events-none" />
@@ -245,7 +329,8 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
                 stroke={i.id === touched ? "#ffffff" : color}
                 strokeOpacity={i.id === touched ? 1 : 0.6}
                 strokeDasharray={(i.approximate || unconfirmed(i)) && i.id !== touched ? "3 3" : undefined}
-                className="cursor-pointer"
+                opacity={dg ? 0.25 : 1}
+                className={i.id === target?.id ? "pointer-events-none" : "cursor-pointer"}
                 onClick={() => onSelect(i.id)}
               >
                 <title>{`${i.name}: ${i.approximate ? "about " : ""}${p} to ${q}${tag(i)}`}</title>
@@ -266,7 +351,8 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
                 stroke={i.id === touched ? "#ffffff" : unconfirmed(i) ? color : "#1C1917"}
                 strokeWidth={2}
                 strokeDasharray={unconfirmed(i) && i.id !== touched ? "2 2" : undefined}
-                className="cursor-pointer"
+                opacity={dg ? 0.25 : 1}
+                className={i.id === target?.id ? "pointer-events-none" : "cursor-pointer"}
                 onClick={() => onSelect(i.id)}
               >
                 <title>{`${i.name}: ${i.approximate ? "about " : ""}${y}${tag(i)}`}</title>
@@ -288,6 +374,19 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
               <title>{`Needs a year: ${r.undated.map((i) => i.name).join(" · ")}`}</title>
             </text>
           )}
+          {activeItem && (() => {
+            const on = isActive(activeItem)
+            const px = W - 52
+            return (
+              <g className="cursor-pointer" role="switch" aria-checked={on} aria-label={`${activeItem.name} still going`} onClick={() => onToggleActive?.(activeItem.id, !on)}>
+                <rect x={px} y={cy - 8} width={46} height={16} rx={8} fill={on ? color : "none"} fillOpacity={on ? 0.85 : 0} stroke={color} strokeOpacity={on ? 1 : 0.5} />
+                <text x={px + 23} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill={on ? "#161413" : "#ffffff"} fillOpacity={on ? 1 : 0.55} fontWeight={on ? 700 : 300} fontSize={10}>
+                  Active
+                </text>
+                <title>{on ? `Still going: runs to ${MAX_YEAR}. Click to end it at ${activeItem.start_year}.` : `Click if ${activeItem.name} is still going: it runs to ${MAX_YEAR}.`}</title>
+              </g>
+            )
+          })()}
         </g>,
       )
       y0 += rh
@@ -304,7 +403,7 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
     <div ref={wrapRef} className="w-full">
       <p className="px-1 pb-2 text-xs text-white/50">
         {model.undated > 0
-          ? `${model.undated} of ${model.total} still need a year. ${onPlaceYear ? "Click a row at a year to place it; a dashed dot is the year its links suggest." : "Tap any one to add it."}`
+          ? `${model.undated} of ${model.total} still need a year. ${onSetYears ? "Click a row at a year to place it, or drag for a run of years; a dashed dot is the year its links suggest." : "Tap any one to add it."}`
           : `All ${model.total} have a year.`}
         {model.saved > 0 ? ` ${model.saved} already on your timeline (checked).` : ""}
         {model.unconfirmed > 0 ? ` ${model.unconfirmed} from the archive to confirm (?).` : ""}
@@ -329,6 +428,11 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
             <text x={W - RIGHT + 8} y={40} fill="#ffffff" fillOpacity={0.4}>
               no year
             </text>
+            {onToggleActive && (
+              <text x={W - 29} y={40} textAnchor="middle" fill="#ffffff" fillOpacity={0.4}>
+                to now
+              </text>
+            )}
             {[...guides].map(([y, cy]) => (
               <line key={`g${y}`} x1={X(y)} x2={X(y)} y1={46} y2={cy} stroke="#ffffff" strokeOpacity={0.07} />
             ))}
@@ -341,11 +445,16 @@ export function SessionPath({ items, touched, me, onSelect, onPlaceYear }: {
           <text x={L - 10} y={42} textAnchor="end" fill="#ffffff" fontWeight={700} fontSize={13}>
             {meName}
           </text>
+          {CHECK > 0 && (
+            <text x={2} y={58} textAnchor="middle" fill="#ffffff" fillOpacity={0.4} fontSize={9}>
+              OK
+            </text>
+          )}
           <g className="pointer-events-auto">{labels}</g>
         </svg>
       </div>
       <p className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
-        Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: already on your timeline. Hollow with a question mark: from the archive, not confirmed by you. Bright: new in this draft, or a change to review. The top row is your stories per year.
+        Click a year on a row to set it, drag across years for a run. Active runs it to now. Check a row on the left to approve it for review. Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: already on your timeline. Hollow with a question mark: from the archive, not confirmed by you. Bright: new in this draft, or a change to review. The top row is your stories per year.
       </p>
     </div>
   )

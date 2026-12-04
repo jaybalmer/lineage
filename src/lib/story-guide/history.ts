@@ -79,6 +79,7 @@ function liveItem(ref: string, source: LiveSource, confirmed: boolean, f: LiveFi
     link_url: null,
     saved_ref: null,
     edit_of: null,
+    approved: null,
     ...f,
   }
   item.live = {
@@ -181,6 +182,7 @@ export function applyEdit(h: DraftItem, e: DraftItem): DraftItem {
     approximate: e.approximate,
     body: e.body,
     match_confirmed: e.match_confirmed,
+    approved: e.approved ?? null,
     live: { ...h.live!, edit_id: e.id },
   }
 }
@@ -215,9 +217,9 @@ const refId = (ref: string) => ref.slice(ref.indexOf(":") + 1)
 export function editableFields(i: DraftItem): Set<string> {
   if (!i.live) return new Set()
   if (i.live.source === "mention") return new Set()
-  if (i.live.source === "tag") return new Set(["match_confirmed"])
-  if (editKindOf(i) === "story") return new Set(["name", "body", "start_year", "approximate"])
-  return new Set(["start_year", "end_year", "approximate"])
+  if (i.live.source === "tag") return new Set(["match_confirmed", "approved"])
+  if (editKindOf(i) === "story") return new Set(["name", "body", "start_year", "approximate", "approved"])
+  return new Set(["start_year", "end_year", "approximate", "approved"])
 }
 
 /** Why a change to a live item is refused, or null when it is allowed. */

@@ -63,6 +63,11 @@ export type DraftItem = {
   saved_ref: string | null
   /** Part B: "claim:<id>" or "story:<id>" when this row edits a live item. */
   edit_of: string | null
+  /**
+   * Approved in the guide (the check column on the path): true or false once
+   * the person has said, null when they have not. Review starts from it.
+   */
+  approved: boolean | null
   /** Part B: set on items loaded from the timeline, never stored. */
   live?: LiveMeta
 }
@@ -70,8 +75,8 @@ export type DraftItem = {
 export type Visibility = "public" | "shared" | "private"
 
 /** Defaults for the Phase 2 fields, for items built in the browser. */
-export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of"> => ({
-  visibility: "public", on_timeline: true, photos: [], youtube_url: null, link_url: null, saved_ref: null, edit_of: null,
+export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of" | "approved"> => ({
+  visibility: "public", on_timeline: true, photos: [], youtube_url: null, link_url: null, saved_ref: null, edit_of: null, approved: null,
 })
 
 /** Fields the guide (or a tap on a card) may set on an item. */
@@ -79,7 +84,7 @@ export type ItemPatch = Partial<
   Pick<
     DraftItem,
     "kind" | "name" | "matched_type" | "matched_id" | "match_confirmed" | "predicate" | "start_year" | "end_year" | "approximate" | "body" | "links" | "status"
-    | "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of"
+    | "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of" | "approved"
   >
 >
 

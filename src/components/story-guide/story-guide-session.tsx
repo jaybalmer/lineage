@@ -288,6 +288,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     const row = {
       kind: next.kind, name: next.name, matched_type: next.matched_type, matched_id: next.matched_id, match_confirmed: next.match_confirmed,
       predicate: next.predicate, start_year: next.start_year, end_year: next.end_year, approximate: next.approximate, body: next.body,
+      approved: next.approved ?? null,
     }
     if (h.live.edit_id) {
       persist("PATCH", { id: h.live.edit_id, ...row })
@@ -844,11 +845,30 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               touched={highlighted}
               me={me.name}
               onSelect={(id) => setSelectedItem(id)}
-              onPlaceYear={(id, year) => {
-                if (updateItem(id, { start_year: year, end_year: null, approximate: true })) return
+              onSetYears={(id, start, end) => {
+                const it = draftRef.current.items.find((i) => i.id === id)
+                if (!it) return
+                // A live story only takes a year; everything else takes the run.
+                const patch: ItemPatch = it.live && !editableFields(it).has("end_year") ? { start_year: start, approximate: true } : { start_year: start, end_year: end, approximate: true }
+                if (updateItem(id, patch)) return
                 const handle = draftRef.current.handleOf[id]
-                const name = draftRef.current.items.find((i) => i.id === id)?.name
-                if (handle && name) voiceRef.current?.context(`The person placed ${handle} "${name}" at about ${year} on their path. Do not ask about its year again.`)
+                const when = end ? `${start} to ${end}` : `about ${start}`
+                if (handle) voiceRef.current?.context(`The person set ${handle} "${it.name}" to ${when} on their path. Do not ask about its years again.`)
+              }}
+              onToggleActive={(id, on) => {
+                const it = draftRef.current.items.find((i) => i.id === id)
+                if (!it?.start_year) return
+                if (updateItem(id, { end_year: on ? new Date().getFullYear() : null })) return
+                const handle = draftRef.current.handleOf[id]
+                if (handle) voiceRef.current?.context(on ? `The person marked ${handle} "${it.name}" as still going. Do not ask whether it ended.` : `The person marked ${handle} "${it.name}" as no longer going. You may ask, once, when it ended.`)
+              }}
+              onToggleApproved={(ids, on) => {
+                for (const id of ids) {
+                  const it = draftRef.current.items.find((i) => i.id === id)
+                  if (!it) continue
+                  // For someone else's tag, the check is the confirmation.
+                  updateItem(id, it.live?.source === "tag" ? { match_confirmed: on, approved: on } : { approved: on })
+                }
               }}
             />
           </div>

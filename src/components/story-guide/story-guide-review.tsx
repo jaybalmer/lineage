@@ -59,11 +59,9 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
   const [mentions, setMentions] = useState<ArchiveMention[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [picked, setPicked] = useState<Set<string> | null>(null)
   const [saving, setSaving] = useState(false)
   const [results, setResults] = useState<Record<string, Result>>({})
   const [done, setDone] = useState<{ claims: number; stories: number; changes: number; failed: number } | null>(null)
-  const [skipChange, setSkipChange] = useState<Set<string>>(new Set())
   const [tidyOpen, setTidyOpen] = useState(false)
   const [tidyUndo, setTidyUndo] = useState<{ removed: string[]; renamed: { id: string; name: string; predicate: string | null }[]; added: string[]; relinked: { id: string; links: string[] }[] } | null>(null)
 
@@ -92,21 +90,22 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
   }, [])
 
   const states = useMemo(() => new Map(items.map((i) => [i.id, itemState(i, existing)])), [items, existing])
-  // Default selection: everything ready. Kept in state once the person touches it.
-  const selected = useMemo(() => picked ?? new Set(items.filter((i) => states.get(i.id) === "ready").map((i) => i.id)), [picked, items, states])
-  const toggle = (id: string) => {
-    const next = new Set(selected)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    setPicked(next)
-  }
+  // Selection is the approve check, shared with the path in the guide and
+  // stored on the item: checked there or here stays checked. Not decided yet
+  // means ready items start checked.
+  const selected = useMemo(
+    () => new Set(items.filter((i) => i.approved === true || (i.approved == null && states.get(i.id) === "ready")).map((i) => i.id)),
+    [items, states],
+  )
+  const toggle = (id: string) => patch(id, { approved: !selected.has(id) })
 
   // Edit rows are not new entries: they lay over the live item they change.
   const live = items.filter((i) => i.status !== "removed" && !i.edit_of)
   const merged = useMemo(() => mergeHistory(history, items), [history, items])
   const timeline = merged.filter((i) => i.status === "live")
   const changes = timeline.filter((i) => hasChange(i) && planEdit(i))
-  const chosenChanges = changes.filter((i) => !skipChange.has(i.id))
+  // A change is applied unless it was unchecked (on the path or here).
+  const chosenChanges = changes.filter((i) => i.approved !== false)
   // Tidy duplicates (Jay, Dec 4): drafts repeating something kept, and
   // "Rode with A and B" people split. Draft items only; undoable.
   const tidy = useMemo(() => planTidy(merged, similarity), [merged])
@@ -149,7 +148,6 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
     if (fresh.length) setItems((xs) => [...xs, ...fresh])
     setTidyUndo(undo)
     setTidyOpen(false)
-    setPicked(null)
   }
   const undoTidy = () => {
     if (!tidyUndo) return
@@ -158,7 +156,6 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
     for (const id of tidyUndo.added) patch(id, { status: "removed" })
     for (const r of tidyUndo.relinked) patch(r.id, { links: r.links })
     setTidyUndo(null)
-    setPicked(null)
   }
   const discardChange = (i: DraftItem) => {
     if (i.live?.edit_id) patch(i.live.edit_id, { status: "removed" })
@@ -224,7 +221,6 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
       }
     }
     setResults(res)
-    setPicked(null)
     setDone({ claims, stories, changes: changed, failed })
     setSaving(false)
   }
@@ -246,12 +242,16 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setPicked(new Set(live.filter((i) => states.get(i.id) === "ready").map((i) => i.id)))}
+            onClick={() => {
+              for (const i of live) if (states.get(i.id) === "ready" && !selected.has(i.id)) patch(i.id, { approved: true })
+            }}
             className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/80 hover:bg-white/5"
           >
             Approve all ready
           </button>
-          <button type="button" onClick={() => setPicked(new Set())} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">
+          <button type="button" onClick={() => {
+            for (const i of live) if (selected.has(i.id)) patch(i.id, { approved: false })
+          }} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">
             Clear
           </button>
           {tidy.length > 0 && (
@@ -333,12 +333,9 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
                 <input
                   type="checkbox"
                   className="mt-1 h-4 w-4 accent-[#3B82F6]"
-                  checked={!skipChange.has(i.id)}
+                  checked={i.approved !== false}
                   onChange={() => {
-                    const next = new Set(skipChange)
-                    if (next.has(i.id)) next.delete(i.id)
-                    else next.add(i.id)
-                    setSkipChange(next)
+                    if (i.live?.edit_id) patch(i.live.edit_id, { approved: i.approved === false })
                   }}
                   aria-label={`Apply the change to ${i.name}`}
                 />
