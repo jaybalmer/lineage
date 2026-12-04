@@ -18,6 +18,8 @@ export type RealtimeHandlers = {
   onSpeaking: (who: "user" | "guide" | null) => void
   /** The guide's audio finished playing out (WebRTC output buffer drained). */
   onAudioIdle: () => void
+  /** The guide's audio started playing (the reply is audible). */
+  onAudioStart?: () => void
   onLevel: (level: number) => void
   onError: (message: string) => void
   onClosed: () => void
@@ -212,6 +214,7 @@ export class RealtimeVoice {
       }
       case "output_audio_buffer.started":
         this.guideSpeaking = true
+        this.h.onAudioStart?.()
         break
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":

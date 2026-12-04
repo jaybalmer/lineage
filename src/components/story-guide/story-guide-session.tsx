@@ -106,6 +106,22 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const speakingRef = useRef<"user" | "guide" | null>(null)
   /** True from the guide's first word until its audio has finished playing. */
   const guideAudioRef = useRef(false)
+  // The pause after the guest stops talking (Jay, Dec 4): "pause" once their
+  // mic goes quiet mid-turn, "thinking" once the turn has ended and a reply is
+  // on its way, cleared when the guide's audio starts or they talk again.
+  const [waiting, setWaiting] = useState<null | "pause" | "thinking">(null)
+  const waitingRef = useRef<null | "pause" | "thinking">(null)
+  const quietMsRef = useRef(0)
+  const thinkingTimerRef = useRef<number | null>(null)
+  const setWait = useCallback((w: null | "pause" | "thinking") => {
+    if (waitingRef.current === w) return
+    waitingRef.current = w
+    setWaiting(w)
+    if (thinkingTimerRef.current) window.clearTimeout(thinkingTimerRef.current)
+    thinkingTimerRef.current = null
+    // Never leave the cue up if no reply comes (a muted guide, a dropped turn).
+    if (w === "thinking") thinkingTimerRef.current = window.setTimeout(() => setWait(null), 15000)
+  }, [])
   const pausedRef = useRef(false)
 
   // ── initial load: existing draft and time left today ──────────────────────
@@ -556,12 +572,19 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         for (const [k, v] of Object.entries(d)) cur[k as keyof GuideUsage] += v ?? 0
       },
       onSpeaking: (who) => {
+        const was = speakingRef.current
+        if (who === "user") {
+          quietMsRef.current = 0
+          setWait(null)
+        } else if (who === "guide") setWait(null)
+        else if (who === null && was === "user" && !pausedRef.current) setWait("thinking")
         speakingRef.current = who
         if (who === "guide") guideAudioRef.current = true
         lastActivityRef.current = Date.now()
         if (who === "user") nudgesRef.current = 0
         setSpeaking(who)
       },
+      onAudioStart: () => setWait(null),
       onAudioIdle: () => {
         guideAudioRef.current = false
         lastActivityRef.current = Date.now()
@@ -569,6 +592,17 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       },
       onLevel: (l) => {
         setLevel(l)
+        // Mid-turn quiet: their mic has dropped for a moment while the turn is
+        // still open. Show that we heard them before the turn formally ends.
+        if (speakingRef.current === "user" && !pausedRef.current) {
+          if (l < 0.06) {
+            quietMsRef.current += 80
+            if (quietMsRef.current >= 640 && !waitingRef.current) setWait("pause")
+          } else if (l > 0.12) {
+            quietMsRef.current = 0
+            if (waitingRef.current === "pause") setWait(null)
+          }
+        }
         if (l > 0.12) {
           heardMsRef.current += 80
           if (heardMsRef.current > 500) setHeard(true)
@@ -579,7 +613,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
         if (!finishedRef.current) void finish()
       },
     })
-  }, [finish, onToolCall])
+  }, [finish, onToolCall, setWait])
 
   const beginMicCheck = useCallback(async () => {
     setError(null)
@@ -653,11 +687,12 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const togglePause = useCallback(() => {
     setPaused((p) => {
       voiceRef.current?.setMuted(!p)
+      setWait(null)
       pausedRef.current = !p
       lastActivityRef.current = Date.now()
       return !p
     })
-  }, [])
+  }, [setWait])
 
   const pressEnd = useCallback(() => {
     if (endingRef.current) {
@@ -823,9 +858,10 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
                 {phase === "ending" ? "Wrapping up…" : guideLine || "Your guide is about to say hello…"}
               </p>
               <p className="min-h-[1.25rem] truncate text-sm text-white/55">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
+              {waiting && phase === "live" && <ReplyCue state={waiting} />}
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : "on"} />
+              <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : waiting === "thinking" ? "thinking" : "on"} />
               <span className="text-xs tabular-nums text-white/50" title={extended ? "Time left (extended to 30 minutes)" : "Time left in this 15-minute session"}>
                 {fmtClock(timeLeft)} left{extended ? " · extended" : ""}
               </span>
@@ -845,6 +881,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
               const text = typed.trim()
               if (!text || phase !== "live") return
               voiceRef.current?.sendText(text)
+              setWait("thinking")
               lastActivityRef.current = Date.now()
               nudgesRef.current = 0
               transcriptRef.current.push({ role: "user", text, at: new Date().toISOString() })
@@ -1019,10 +1056,25 @@ function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
   )
 }
 
-function MicDot({ level, state }: { level: number; state: "on" | "paused" | "guide" }) {
-  const color = state === "paused" ? "#78716c" : state === "guide" ? "#a78bfa" : "#4ade80"
+/** The acknowledgement in the pause after the guest talks: three dots and a
+ *  word, so they know a reply is coming. */
+function ReplyCue({ state }: { state: "pause" | "thinking" }) {
   return (
-    <span className="relative inline-flex h-4 w-4 items-center justify-center" title={state === "paused" ? "Paused" : state === "guide" ? "The guide is speaking" : "Mic on"}>
+    <p className="flex items-center gap-2 text-sm text-[#a78bfa]" role="status" aria-live="polite">
+      <span className="inline-flex items-end gap-1" aria-hidden="true">
+        {[0, 160, 320].map((d) => (
+          <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#a78bfa]" style={{ animationDelay: `${d}ms` }} />
+        ))}
+      </span>
+      {state === "thinking" ? "Got it. Your guide is replying…" : "Mm-hm…"}
+    </p>
+  )
+}
+
+function MicDot({ level, state }: { level: number; state: "on" | "paused" | "guide" | "thinking" }) {
+  const color = state === "paused" ? "#78716c" : state === "guide" || state === "thinking" ? "#a78bfa" : "#4ade80"
+  return (
+    <span className="relative inline-flex h-4 w-4 items-center justify-center" title={state === "paused" ? "Paused" : state === "guide" ? "The guide is speaking" : state === "thinking" ? "The guide is replying" : "Mic on"}>
       <span className="absolute inset-0 rounded-full opacity-40" style={{ background: color, transform: `scale(${1 + level * 1.4})` }} />
       <span className="relative h-2.5 w-2.5 rounded-full" style={{ background: color }} />
     </span>
