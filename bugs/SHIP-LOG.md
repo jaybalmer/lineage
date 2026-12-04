@@ -3985,3 +3985,15 @@ Follow-up to #349. Verified: member has 3 mentions, ghost has 0 references and n
 - tsc: n/a
 
 Verified: Paul 82 mentions / 2 guest / 2 intros; Damian 26 / 1 / 1 + community; Greg community + staging; zero ghost references remain. Root cause (signup never offers to claim a same-name unclaimed node) still open.
+
+## 2026-12-03 - "Is this you?" card for same-name unclaimed nodes (#350)
+- type: feature
+- pr: #350
+- branch: feat/signup-name-match-claim
+- ids: none
+- scope: signup-name-match-claim
+- migration: none
+- status: pending
+- tsc: clean
+
+GET /api/me/name-matches + NameMatchCard on the owner timeline; "That's me" files a member claim for editor approval, approval folds via promoteGhostToAccount. promoteGhostToAccount now repoints orgs.featured_rider_ids. Pending: touches the claim fold-in (data-deletion path), so merge waits for Jay.
