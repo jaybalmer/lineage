@@ -4141,3 +4141,15 @@ Path rows take a click (one year) or drag (a run); Active switch on the right ru
 - tsc: clean
 
 buildHistory drops authored stories with on_timeline=false (posts about people and places Jay is not part of), so they leave the path, constellation, summary and gap questions; saved draft stories kept off the timeline are hidden too.
+
+## 2026-12-04 - Story Guide test mode, any-subject episode (#360)
+- type: feature
+- pr: 360
+- branch: feat/story-guide-test-subject
+- ids: none
+- scope: story-guide-test-subject
+- migration: 20261204000004_story_guide_subject.sql applied (SAFE, add column story_guide_sessions.subject) before merge
+- status: merged
+- tsc: clean
+
+Editors-only Test mode on /me/story-guide: typed subject, same podcast host, OPEN_TOOLS (no catalog/board tray), blank screen; subject sessions excluded from loadDraft so nothing reaches review. Not voice-tested.
