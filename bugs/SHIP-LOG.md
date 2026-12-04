@@ -4057,3 +4057,15 @@ Episode frame, named run of show, host moves, segment-close date pinning (from-t
 - tsc: clean
 
 Follow-up to #351 from Jay's test: quiet clock started at response.done (before audio finished), so nudges re-fired the opening. Clock now starts on audio stop; check-ins at 90s/180s, gentle, no new question; prompt says silence is fine.
+
+## 2026-12-04 - Story Guide starts from the person's history, Part B (#353)
+- type: feature
+- pr: 353
+- branch: feat/story-guide-start-from-history
+- ids: none
+- scope: story-guide-podcast-feel-part-b
+- migration: 20261204000002_story_guide_edit_of.sql (story_guide_items.edit_of, SAFE, applied before merge)
+- status: merged
+- tsc: clean
+
+Live claims, stories, tags and mentions load as "live" items on both views from the first second; the guide gets a history-plus-gaps summary and opens on a real gap. Edits to live items are edit rows (edit_of) that review applies by PATCH /api/claims/[id], full PATCH /api/stories, or tag approve; never a second insert. Signed-in screens and a live voice run not exercised in-session: Jay to check on device.
