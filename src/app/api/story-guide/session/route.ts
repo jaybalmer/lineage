@@ -5,7 +5,7 @@ import { buildInstructions, gapsForInstructions, mentionsForInstructions, summar
 import { GUIDE_TOOLS } from "@/lib/story-guide/tools"
 import { countedSeconds, loadDraft, loadHistory, loadMentions, remainingToday } from "@/lib/story-guide/server"
 import { liveNote, mergeHistory } from "@/lib/story-guide/history"
-import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL } from "@/lib/story-guide/types"
+import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL, TURN_EAGERNESS } from "@/lib/story-guide/types"
 
 // Story Guide session routes (brief T3). The OpenAI key stays on the server:
 // the browser only ever receives the short-lived client secret.
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
           output: { voice: GUIDE_VOICE },
           input: {
             transcription: { model: TRANSCRIBE_MODEL, language: "en" },
-            turn_detection: { type: "semantic_vad", eagerness: "low", create_response: true, interrupt_response: true },
+            turn_detection: { type: "semantic_vad", eagerness: TURN_EAGERNESS, create_response: true, interrupt_response: true },
           },
         },
         tools: GUIDE_TOOLS,
