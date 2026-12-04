@@ -16,7 +16,10 @@ const history = buildHistory({
     claim({ id: "c3", subject_id: "f1", predicate: "rode_with", object_id: ME, object_type: "person", asserted_by: "f1", tag_event_id: "t1", tag_status: "pending", start_date: "1988" }),
     claim({ id: "c4", predicate: "competed_at", object_id: "e1", object_type: "event" }),
   ],
-  stories: [{ id: "s1", title: "First day", body: "It snowed.", story_date: "1986-02-14", linked_place_id: "p1", linked_event_id: null, linked_org_id: null, visibility: "public", on_timeline: true }],
+  stories: [
+    { id: "s0", title: "A post about someone else", body: "Not mine.", story_date: "1995-01-01", linked_place_id: null, linked_event_id: null, linked_org_id: null, visibility: "public", on_timeline: false },
+    { id: "s1", title: "First day", body: "It snowed.", story_date: "1986-02-14", linked_place_id: "p1", linked_event_id: null, linked_org_id: null, visibility: "public", on_timeline: true },
+  ],
   mentions: [{ id: "m1", episode: "FNRad 12", story_title: "Boards at Sunshine", excerpt: "He fought for it.", year: 1987 }],
 })
 const byRef = (ref) => history.find((h) => h.live.ref === ref)
@@ -39,6 +42,8 @@ test("history: claims, tags, stories and mentions become live items in a fixed o
   assert.deepEqual(byRef("story:s1").links, ["live:claim:c1"])
   assert.equal(byRef("mention:m1").live.confirmed, false)
   assert.equal(yearOf("1988-04"), 1988)
+  // A story kept off their timeline is not part of their history.
+  assert.equal(byRef("story:s0"), undefined)
 })
 
 test("merge: an edit row lays over its live item and never lists as a new entry", () => {
