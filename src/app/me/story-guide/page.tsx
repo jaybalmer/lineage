@@ -20,7 +20,7 @@ export default async function StoryGuidePage() {
 
   const allowed = await hasStoryGuideAccess(user.id)
   const { data: profile } = allowed
-    ? await getServiceClient().from("profiles").select("display_name").eq("id", user.id).maybeSingle()
+    ? await getServiceClient().from("profiles").select("display_name, is_editor").eq("id", user.id).maybeSingle()
     : { data: null }
 
   return (
@@ -32,7 +32,7 @@ export default async function StoryGuidePage() {
         </h1>
         {allowed ? (
           <div className="mt-4">
-            <StoryGuideSession me={{ id: user.id, name: (profile?.display_name as string | undefined)?.trim() || "You" }} />
+            <StoryGuideSession me={{ id: user.id, name: (profile?.display_name as string | undefined)?.trim() || "You" }} canTest={profile?.is_editor === true} />
           </div>
         ) : (
           <div className="mt-6 max-w-lg rounded-2xl border border-white/10 bg-[#161413] p-6">
