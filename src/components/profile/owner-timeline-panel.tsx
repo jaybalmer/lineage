@@ -17,6 +17,7 @@ import { TimelinePlayer } from "@/components/ui/timeline-player"
 import { BulkInvitePrompt } from "@/components/ui/bulk-invite-prompt"
 import { ClaimWelcomeOverlay } from "@/components/ui/claim-welcome-overlay"
 import { trackEvent } from "@/lib/analytics"
+import { NameMatchCard } from "@/components/profile/name-match-card"
 import { PeopleInTimeline } from "@/components/timeline/people-in-timeline"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
@@ -786,6 +787,9 @@ export function OwnerTimelinePanel() {
             )}
           </div>
         </div>
+
+        {/* Same-name unclaimed node: "Is this you?" files a claim for editor review. */}
+        <NameMatchCard />
 
         {/* PB-009 Phase 2: pending-tag pill, owner-only by virtue of this
             page being the active user's own profile (no [id] segment). */}

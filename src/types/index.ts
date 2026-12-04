@@ -689,6 +689,8 @@ export interface TriggerPrefs {
   milestone_first_shown?:            boolean
   milestone_5_shown?:                boolean
   milestone_10_shown?:               boolean
+  // Same-name unclaimed nodes the member said "Not me" to (NameMatchCard).
+  name_match_dismissed?:             string[]
 }
 
 // ─── Celebrations ─────────────────────────────────────────────────────────────

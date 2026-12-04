@@ -100,6 +100,22 @@ export async function promoteGhostToAccount(
     .eq("subject_id", ghostId)
   if (stagingErr) console.error("[promoteGhostToAccount] staging repoint failed:", stagingErr.message)
 
+  // Brand pages curate featured riders as an id array, also outside the RPC.
+  // Swap the ghost for the account (dropping it if the account is already there).
+  const { data: featuringOrgs, error: orgsErr } = await db
+    .from("orgs")
+    .select("id, featured_rider_ids")
+    .contains("featured_rider_ids", [ghostId])
+  if (orgsErr) console.error("[promoteGhostToAccount] featured-rider read failed:", orgsErr.message)
+  for (const org of (featuringOrgs ?? []) as { id: string; featured_rider_ids: string[] | null }[]) {
+    const ids = org.featured_rider_ids ?? []
+    const next = ids.includes(userId)
+      ? ids.filter((x) => x !== ghostId)
+      : ids.map((x) => (x === ghostId ? userId : x))
+    const { error } = await db.from("orgs").update({ featured_rider_ids: next }).eq("id", org.id)
+    if (error) console.error("[promoteGhostToAccount] featured-rider repoint failed:", error.message)
+  }
+
   // ── Restore the visitor's identity onto the profile ─────────────────────────
   // Name: overwrite only a blank or email-placeholder name, never a real name
   // the user typed during onboarding. Other fields: fill only when the profile's
