@@ -4129,3 +4129,15 @@ add_item duplicate guard (same catalog match or near-identical name links to the
 - tsc: clean
 
 Path rows take a click (one year) or drag (a run); Active switch on the right runs lasting things to now; approve check column on the left stored in story_guide_items.approved (tags: check = confirm), and review starts its selection from it. Server-rendered check only; drag not exercised in a signed-in browser.
+
+## 2026-12-04 - Story Guide hides stories kept off the timeline (#359)
+- type: feature
+- pr: 359
+- branch: fix/story-guide-off-timeline-stories
+- ids: none
+- scope: story-guide-off-timeline-stories
+- migration: none
+- status: merged
+- tsc: clean
+
+buildHistory drops authored stories with on_timeline=false (posts about people and places Jay is not part of), so they leave the path, constellation, summary and gap questions; saved draft stories kept off the timeline are hidden too.
