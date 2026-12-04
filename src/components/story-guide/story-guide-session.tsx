@@ -16,7 +16,7 @@ import { findCandidates, matchedName, searchBoards, similarity } from "@/lib/sto
 import { seasonOf, type TrayBoard } from "@/lib/story-guide/boards"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
-import { CHECK_IN_NOTE, WRAP_UP_NOTE, openingInstruction } from "@/lib/story-guide/prompt"
+import { CHECK_IN_NOTE, QUIET_NOTES, QUIET_AFTER_MS, WRAP_UP_NOTE, openingInstruction } from "@/lib/story-guide/prompt"
 import { findGaps, gapQuestions } from "@/lib/story-guide/gaps"
 import {
   CHECK_IN_AT_SECONDS, ITEM_KINDS, MATCH_TYPES, SESSION_TARGET_SECONDS, UNEXTENDED_WRAP_AT_SECONDS, WRAP_UP_AT_SECONDS,
@@ -103,6 +103,8 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
   const lastActivityRef = useRef(0)
   const nudgesRef = useRef(0)
   const speakingRef = useRef<"user" | "guide" | null>(null)
+  /** True from the guide's first word until its audio has finished playing. */
+  const guideAudioRef = useRef(false)
   const pausedRef = useRef(false)
 
   // ── initial load: existing draft and time left today ──────────────────────
@@ -456,14 +458,17 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       }
       // Quiet room: nobody talking for a while after the guide's last turn.
       const quietFor = Date.now() - lastActivityRef.current
-      if (!pausedRef.current && speakingRef.current === null && nudgesRef.current < 2 && quietFor > (nudgesRef.current ? 30_000 : 20_000)) {
+      // Long silences are fine: people think, read their timeline, find the
+      // words. The clock starts when the guide's audio stops playing (not when
+      // the reply finished generating, which is seconds earlier), and the
+      // guide only checks in gently after a long pause.
+      if (
+        !pausedRef.current && speakingRef.current === null && !guideAudioRef.current &&
+        nudgesRef.current < QUIET_NOTES.length && quietFor > QUIET_AFTER_MS[nudgesRef.current]
+      ) {
+        voiceRef.current?.note(QUIET_NOTES[nudgesRef.current])
         nudgesRef.current += 1
         lastActivityRef.current = Date.now()
-        voiceRef.current?.note(
-          nudgesRef.current === 1
-            ? "They have gone quiet. Ask one short, easy, specific question to get them going: a year for something on their timeline that has none, a story about a place or event they mentioned, or what they want to add to their snowboard timeline next."
-            : "Still quiet. Ask one very easy question, and mention they can type a reply in the box below if that is easier."
-        )
       }
       if (s >= capRef.current) void finish()
     }, 1000)
@@ -494,11 +499,14 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
       },
       onSpeaking: (who) => {
         speakingRef.current = who
+        if (who === "guide") guideAudioRef.current = true
         lastActivityRef.current = Date.now()
         if (who === "user") nudgesRef.current = 0
         setSpeaking(who)
       },
       onAudioIdle: () => {
+        guideAudioRef.current = false
+        lastActivityRef.current = Date.now()
         if (endingRef.current) window.setTimeout(() => finishRef.current(), 600)
       },
       onLevel: (l) => {
@@ -577,6 +585,7 @@ export function StoryGuideSession({ me }: { me: { id: string; name: string } }) 
     startedAtRef.current = Date.now()
     lastActivityRef.current = Date.now()
     nudgesRef.current = 0
+    guideAudioRef.current = false
     setElapsed(0)
     setPhase("live")
     trackEvent("content", "story_guide_started", { session_id: d.session_id, resume, items: draftRef.current.items.length })
