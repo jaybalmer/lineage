@@ -3973,3 +3973,15 @@ Feed context lines built `/people/${nameToSlug(name)}` and skipped the collision
 - tsc: n/a
 
 Follow-up to #349. Verified: member has 3 mentions, ghost has 0 references and no row.
+
+## 2026-12-03 - Paul Fidrych + Damian Buckley ghosts folded into member accounts, Greg Hall leftovers (data)
+- type: chore
+- pr: none
+- branch: none
+- ids: none
+- scope: feed-person-links
+- migration: GATED data fix applied with Jay's approval (mentions, event_guests, introductions, community_people, podcast_staging_nodes repointed; unclaimed ghosts af3ece43... and 4997a9a3... deleted; Greg's leftover community_people + staging node repointed)
+- status: merged
+- tsc: n/a
+
+Verified: Paul 82 mentions / 2 guest / 2 intros; Damian 26 / 1 / 1 + community; Greg community + staging; zero ghost references remain. Root cause (signup never offers to claim a same-name unclaimed node) still open.
