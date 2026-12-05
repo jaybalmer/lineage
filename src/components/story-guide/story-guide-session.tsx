@@ -25,7 +25,7 @@ import {
   emptyUsage, estimateCostUsd, phase2Defaults,
   type DraftItem, type GuideUsage, type ItemKind, type ItemPatch, type MatchType, type TranscriptLine,
 } from "@/lib/story-guide/types"
-import { SessionPath, colorOf } from "./session-path"
+import { DEFAULT_SECTION_LABELS, SessionPath, colorOf, type SectionKey } from "./session-path"
 import { StoryMedia, hasMedia } from "./story-media"
 import { ArchiveMentions } from "./archive-mentions"
 import Link from "next/link"
@@ -67,6 +67,8 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
   /** Test mode (editors): the subject of an any-topic episode, or null. */
   const testRef = useRef<string | null>(null)
   const [testSubject, setTestSubject] = useState<string | null>(null)
+  /** Test mode: path sections renamed to fit the subject (by the guide or on screen). */
+  const [sectionLabels, setSectionLabels] = useState<Partial<Record<SectionKey, string>>>({})
   const [error, setError] = useState<string | null>(null)
   const [remaining, setRemaining] = useState<number>(0)
   const [level, setLevel] = useState(0)
@@ -471,6 +473,13 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         updateItem(id, { status: "removed" })
         return { ok: true }
       }
+      case "rename_section": {
+        const key = String(args.section ?? "") as SectionKey
+        const label = String(args.label ?? "").replace(/\s+/g, " ").trim().slice(0, 40)
+        if (!testRef.current || !(key in DEFAULT_SECTION_LABELS) || !label) return { error: "Unknown section or empty name" }
+        setSectionLabels((m) => ({ ...m, [key]: label }))
+        return { ok: true, section: key, label }
+      }
       case "list_gaps": {
         const live = s.items.filter((i) => i.status !== "removed")
         if (testRef.current) {
@@ -826,7 +835,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           onContinue={connect}
           canTest={canTest}
           testSubject={testSubject}
-          onStartTest={(subj) => { testRef.current = subj; setTestSubject(subj); void beginMicCheck() }}
+          onStartTest={(subj) => { testRef.current = subj; setTestSubject(subj); setSectionLabels({}); void beginMicCheck() }}
         />
       )}
       {phase === "ended" && summary && testSubject && (
@@ -873,6 +882,11 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           </div>
           <div className="min-h-[360px] overflow-y-auto rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
             <SessionPath
+              sectionLabels={testSubject ? sectionLabels : undefined}
+              onRenameSection={testSubject ? (key, label) => {
+                setSectionLabels((m) => ({ ...m, [key]: label }))
+                voiceRef.current?.context(`The guest renamed the ${DEFAULT_SECTION_LABELS[key]} section on screen to "${label}". Those are still ${key} items; call them ${label} from now on.`)
+              } : undefined}
               items={draft.items}
               touched={highlighted}
               me={me.name}

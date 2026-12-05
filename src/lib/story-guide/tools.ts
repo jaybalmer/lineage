@@ -134,5 +134,18 @@ export const OPEN_TOOLS = [
     description: "List what is still missing: items with no year, and whether there is a full story yet. Use it to choose your next question and for the quick-fire round.",
     parameters: { type: "object", properties: {} },
   },
+  {
+    type: "function",
+    name: "rename_section",
+    description: "Rename a section of the path on screen so it fits the subject, e.g. events to \"Games\", org to \"Companies\". Items keep their kind; only the section name changes.",
+    parameters: {
+      type: "object",
+      properties: {
+        section: { type: "string", enum: ["person", "place", "org", "event", "story"], description: "The item kind whose section to rename." },
+        label: { type: "string", description: "The new section name, short and plural, like Games or Companies." },
+      },
+      required: ["section", "label"],
+    },
+  },
   ...GUIDE_TOOLS.filter((t) => KEEP.has(t.name)),
 ]
