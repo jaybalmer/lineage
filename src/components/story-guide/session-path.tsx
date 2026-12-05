@@ -44,14 +44,18 @@ export const KIND_COLOR: Record<ItemKind, EntityKind> = {
 }
 export const colorOf = (k: ItemKind) => ENTITY_COLORS[KIND_COLOR[k]].glow
 
-const SECTIONS: { label: string; kinds: ItemKind[] }[] = [
-  { label: "People", kinds: ["person"] },
-  { label: "Places", kinds: ["place"] },
-  { label: "Brands and shops", kinds: ["org"] },
-  { label: "Events", kinds: ["event"] },
-  { label: "Boards", kinds: ["board"] },
-  { label: "Stories", kinds: ["story", "now"] },
+const SECTIONS: { key: SectionKey; label: string; kinds: ItemKind[] }[] = [
+  { key: "person", label: "People", kinds: ["person"] },
+  { key: "place", label: "Places", kinds: ["place"] },
+  { key: "org", label: "Brands and shops", kinds: ["org"] },
+  { key: "event", label: "Events", kinds: ["event"] },
+  { key: "board", label: "Boards", kinds: ["board"] },
+  { key: "story", label: "Stories", kinds: ["story", "now"] },
 ]
+/** A path section, named by the first item kind it holds. */
+export type SectionKey = "person" | "place" | "org" | "event" | "board" | "story"
+export const SECTION_KEYS: SectionKey[] = ["person", "place", "org", "event", "board", "story"]
+export const DEFAULT_SECTION_LABELS: Record<SectionKey, string> = Object.fromEntries(SECTIONS.map((s) => [s.key, s.label])) as Record<SectionKey, string>
 const FONT = "var(--font-body), system-ui, sans-serif"
 const MAX_YEAR = new Date().getFullYear()
 
@@ -93,7 +97,7 @@ function rowName(items: DraftItem[]): string {
 
 const tag = (i: DraftItem) => (onTimeline(i) ? " (on your timeline)" : unconfirmed(i) ? " (from the archive, not confirmed)" : i.status === "live" ? " (change to review)" : "")
 
-export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggleActive, onToggleApproved }: {
+export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggleActive, onToggleApproved, sectionLabels, onRenameSection }: {
   items: DraftItem[]
   touched: string | null
   me: string
@@ -104,7 +108,12 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
   onToggleActive?: (id: string, on: boolean) => void
   /** The approve check on a row: every approvable item in it. */
   onToggleApproved?: (ids: string[], on: boolean) => void
+  /** Renamed sections (test mode), by section key. */
+  sectionLabels?: Partial<Record<SectionKey, string>>
+  /** When set, a section name can be clicked and renamed. */
+  onRenameSection?: (key: SectionKey, label: string) => void
 }) {
+  const [renaming, setRenaming] = useState<{ key: SectionKey; y: number; value: string } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const [hover, setHover] = useState<{ row: string; year: number } | null>(null)
@@ -127,6 +136,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
     })
     const sections = SECTIONS.map((s) => ({
       ...s,
+      label: sectionLabels?.[s.key] || s.label,
       // In order of first year; undated rows last, then by name.
       rows: rows.filter((r) => s.kinds.includes(r.kind)).sort((a, b) => a.first - b.first || a.name.localeCompare(b.name)),
     })).filter((s) => s.rows.length)
@@ -146,7 +156,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
     const ownStories = new Map<number, number>()
     for (const i of live) if (i.kind === "story" && i.start_year) ownStories.set(i.start_year, (ownStories.get(i.start_year) ?? 0) + 1)
     return { sections, range: [lo, hi] as const, ownStories, undated, total: live.length, saved: live.filter(onTimeline).length, unconfirmed: live.filter(unconfirmed).length, suggested: suggestYears(live) }
-  }, [items])
+  }, [sectionLabels, items])
 
   if (!model.total) {
     return <p className="px-4 py-16 text-center text-sm text-white/40">Your path builds here as you talk.</p>
@@ -171,9 +181,21 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
   const guides = new Map<number, number>()
 
   for (const s of model.sections) {
+    const hy = y0
     labels.push(
-      <text key={`h${s.label}`} x={0} y={y0 + 13} fill="#ffffff" fillOpacity={0.45} fontWeight={700}>
+      <text
+        key={`h${s.key}`}
+        x={0}
+        y={y0 + 13}
+        fill="#ffffff"
+        fillOpacity={0.45}
+        fontWeight={700}
+        className={onRenameSection ? "cursor-pointer hover:fill-opacity-80" : undefined}
+        onClick={onRenameSection ? () => setRenaming({ key: s.key, y: hy, value: s.label }) : undefined}
+      >
         {s.label}
+        {onRenameSection && <tspan fillOpacity={0.6} dx={5} fontWeight={400}>✎</tspan>}
+        {onRenameSection && <title>Rename this section</title>}
       </text>,
     )
     y0 += 20
@@ -452,6 +474,29 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
           )}
           <g className="pointer-events-auto">{labels}</g>
         </svg>
+        {renaming && onRenameSection && (
+          <form
+            className="absolute left-0"
+            style={{ top: renaming.y, width: L + 40 }}
+            onSubmit={(e) => {
+              e.preventDefault()
+              const v = renaming.value.replace(/\s+/g, " ").trim().slice(0, 40)
+              if (v) onRenameSection(renaming.key, v)
+              setRenaming(null)
+            }}
+          >
+            <input
+              autoFocus
+              value={renaming.value}
+              maxLength={40}
+              aria-label="Section name"
+              onChange={(e) => setRenaming({ ...renaming, value: e.target.value })}
+              onBlur={(e) => { if (e.currentTarget.isConnected) e.currentTarget.form?.requestSubmit() }}
+              onKeyDown={(e) => { if (e.key === "Escape") setRenaming(null) }}
+              className="w-full rounded border border-amber-300/60 bg-[#161413] px-1.5 py-0.5 text-[11px] font-bold text-white focus:outline-none"
+            />
+          </form>
+        )}
       </div>
       <p className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
         Click a year on a row to set it, drag across years for a run. Active runs it to now. Check a row on the left to approve it for review. Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: already on your timeline. Hollow with a question mark: from the archive, not confirmed by you. Bright: new in this draft, or a change to review. The top row is your stories per year.
