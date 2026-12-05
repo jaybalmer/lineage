@@ -11,9 +11,9 @@
 //
 // Gate is the live membership tier (D1): when a membership lapses to free, the
 // whole block disappears and the stored fields are preserved. Free riders see
-// nothing here (and, on their own profile, no owner affordances). All three
-// blocks render nothing when empty for a visitor; the owner gets a quiet
-// "add" affordance instead so the page is never a dead end.
+// nothing here. Each block renders nothing when empty, for owner and visitor
+// alike: statement and milestones are edited from the Edit Profile modal, and
+// the owner gets an Edit link on the featured rail to /me/public-view.
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
@@ -26,17 +26,15 @@ import type { PublicStackPayload, ResolvedStackEntry } from "@/lib/public-timeli
 
 interface Props {
   person: Partial<Person> & { id?: string; display_name?: string }
-  /** Owner viewing their own profile: unlocks the "add" affordances. */
+  /** Owner viewing their own profile: shows the featured rail's Edit link. */
   isOwner: boolean
-  /** Opens the Edit Profile modal (owner affordance targets the Member page section). */
-  onEdit?: () => void
 }
 
 const ACCENT_HEX: Record<string, string> = {
   violet: "#8b5cf6", teal: "#0d9488", amber: "#f59e0b", emerald: "#10b981", cyan: "#06b6d4",
 }
 
-export function MemberCuratedSections({ person, isOwner, onEdit }: Props) {
+export function MemberCuratedSections({ person, isOwner }: Props) {
   const { catalog } = useLineageStore()
   const isPaid = !!memberBadgeFor(person.membership_tier)
 
@@ -66,8 +64,8 @@ export function MemberCuratedSections({ person, isOwner, onEdit }: Props) {
   const hasStatement = statement.length > 0
   const hasMilestones = milestones.length > 0
 
-  // Nothing to show and not the owner → render nothing (no empty scaffold).
-  if (!hasStatement && !hasMilestones && featured.length === 0 && !isOwner) return null
+  // Nothing to show: render nothing (no empty scaffold, no stray gap).
+  if (!hasStatement && !hasMilestones && featured.length === 0) return null
 
   const statementLines = statement.split("\n")
   const tagline = statementLines[0]
@@ -86,13 +84,6 @@ export function MemberCuratedSections({ person, isOwner, onEdit }: Props) {
             <p className="mt-3 text-sm font-light leading-relaxed text-white/75 whitespace-pre-wrap">{rest}</p>
           )}
         </section>
-      ) : isOwner ? (
-        <button
-          onClick={onEdit}
-          className="w-full rounded-2xl border border-dashed border-border-default px-6 py-5 text-left text-sm text-muted hover:text-foreground hover:border-blue-500/40 transition-colors"
-        >
-          + Add your statement <span className="text-muted">— a line that sums up your riding.</span>
-        </button>
       ) : null}
 
       {/* ── Milestones (T9) ── */}
@@ -112,22 +103,22 @@ export function MemberCuratedSections({ person, isOwner, onEdit }: Props) {
             ))}
           </ol>
         </section>
-      ) : isOwner ? (
-        <button
-          onClick={onEdit}
-          className="w-full rounded-2xl border border-dashed border-border-default px-6 py-4 text-left text-sm text-muted hover:text-foreground hover:border-blue-500/40 transition-colors"
-        >
-          + Add milestones <span className="text-muted">— the moments that shaped your riding.</span>
-        </button>
       ) : null}
 
       {/* ── Featured (T10) ── */}
       {featured.length > 0 && (
         <section>
-          <h3 className="text-[10px] font-semibold uppercase tracking-widest text-muted mb-3">
-            {isOwner ? "Your featured" : `${firstName}'s featured`}
-          </h3>
-          <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h3 className="text-[10px] font-semibold uppercase tracking-widest text-muted">
+              {isOwner ? "Your featured" : `${firstName}'s featured`}
+            </h3>
+            {isOwner && (
+              <Link href="/me/public-view" className="text-xs text-accent-strong hover:underline">
+                Edit
+              </Link>
+            )}
+          </div>
+          <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {featured.map((e) => (
               <FeaturedCard key={e.id} entry={e} catalog={catalog} />
             ))}

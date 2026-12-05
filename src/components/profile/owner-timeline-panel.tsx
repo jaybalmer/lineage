@@ -10,7 +10,6 @@ import { getPersonById } from "@/lib/mock-data"
 import { EditProfileModal } from "@/components/ui/edit-profile-modal"
 import { RiderCard } from "@/components/ui/rider-card"
 import { MemberCuratedSections } from "@/components/profile/member-curated-sections"
-import { DailyTokenChip } from "@/components/ui/daily-token-chip"
 import { AddClaimModal } from "@/components/ui/add-claim-modal"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { TimelinePlayer } from "@/components/ui/timeline-player"
@@ -18,13 +17,11 @@ import { BulkInvitePrompt } from "@/components/ui/bulk-invite-prompt"
 import { ClaimWelcomeOverlay } from "@/components/ui/claim-welcome-overlay"
 import { trackEvent } from "@/lib/analytics"
 import { NameMatchCard } from "@/components/profile/name-match-card"
-import { PeopleInTimeline } from "@/components/timeline/people-in-timeline"
 import Link from "next/link"
 import { supabase } from "@/lib/supabase"
 import { StackTimelineToggle } from "@/components/public-timeline/stack-timeline-toggle"
 import { readSeenIds, writeSeenIds, isRecentlyCreated } from "@/lib/seen-celebrations"
 import { groupRodeAtCompanions, countTimelineEntries } from "@/lib/companion-grouping"
-import { estimateShares } from "@/lib/equity-offer"
 import type { Claim, CelebrationPayload, Mention, PrivacyLevel, Story } from "@/types"
 import { PersonCredits, usePersonCredits } from "@/components/profile/person-credits"
 import { PersonIntroduction, usePersonIntroductions } from "@/components/profile/person-introduction"
@@ -278,11 +275,6 @@ export function OwnerTimelinePanel() {
   // baseline count (a user with 3 off-timeline stories must not false-fire).
   const [contributionsLoaded, setContributionsLoaded] = useState(false)
 
-  // Platform-wide weighted token total for the equity share estimate (A3).
-  // Mirrors the fetch on /account/membership; a pending or failed fetch leaves
-  // this null so the share line falls back to the encouraging prompt copy.
-  const [poolTotal, setPoolTotal] = useState<number | null>(null)
-
   // Owner's public Stack (/t/[slug]) availability — drives the Stack/Timeline
   // toggle. Read from the profiles row fetched below. Kept on the owner panel so
   // the unified /people/[id] still offers the cross-link to the curated Stack
@@ -306,18 +298,6 @@ export function OwnerTimelinePanel() {
       router.replace("/people")
     }
   }, [authReady, activePersonId, router])
-
-  // Equity pool total (A3). One public fetch, same pattern as
-  // /account/membership; failures are swallowed so the share line just falls
-  // back to the prompt copy.
-  useEffect(() => {
-    fetch("/api/equity/pool")
-      .then((r) => r.json())
-      .then((d) => {
-        if (typeof d.total_weighted_tokens === "number") setPoolTotal(d.total_weighted_tokens)
-      })
-      .catch(() => {})
-  }, [])
 
   // Fire welcome explosion once on first profile visit after signup
   useEffect(() => {
@@ -696,15 +676,6 @@ export function OwnerTimelinePanel() {
     ? catalog.places.find((p) => p.id === (person as { home_resort_id?: string }).home_resort_id)
     : null
 
-  // Equity share estimate (A3). estimateShares returns null when myWeighted is
-  // 0 (free rider, no tokens yet) or the pool total has not loaded, so the
-  // share line shows the encouraging prompt instead of a zero estimate.
-  const myWeighted =
-    membership.token_balance.founder * 2 +
-    membership.token_balance.member +
-    membership.token_balance.contribution
-  const shareEst = poolTotal !== null ? estimateShares(myWeighted, poolTotal) : null
-
   // BUG-046: never render the mock/demo profile for a non-auth visitor. They are
   // being redirected to /people by the effect above; until that lands (and while
   // auth is still resolving) show a bare shell instead of the seeded persona.
@@ -826,16 +797,11 @@ export function OwnerTimelinePanel() {
           />
         )}
 
-        {/* Curated member layer (statement, milestones, featured rail). Owner
-            view: empty blocks show a quiet "add" affordance that opens the
+        {/* Curated member layer (statement, milestones, featured rail). Empty
+            blocks render nothing; the featured rail carries an Edit link to
+            /me/public-view, and statement and milestones are edited in the
             Member page section of the Edit Profile modal. */}
-        {person && (
-          <MemberCuratedSections
-            person={person}
-            isOwner
-            onEdit={() => setEditingProfile(true)}
-          />
-        )}
+        {person && <MemberCuratedSections person={person} isOwner />}
 
         {/* Your path in the FNRad Archive and your graph across the Collective,
             the same cards visitors see. Each renders nothing until it knows
@@ -849,43 +815,6 @@ export function OwnerTimelinePanel() {
 
         {/* How the host introduced them (FNRad guests), the same card visitors see. */}
         {person && <PersonIntroduction introductions={introductions} name={person.display_name} className="mb-8" />}
-
-        {/* Equity share so far (own profile only: this page redirects anyone
-            who is not the signed-in user). A member or any rider who has earned
-            tokens sees a live estimate; a free rider with no tokens sees the
-            encouraging prompt. Replaces the old "{n} tokens · In the equity
-            pool" teaser so we never stack two token readouts (brief A3). */}
-        {isAuthUser(activePersonId) && (
-          <div className="flex items-center gap-4 mb-4 flex-wrap">
-            {shareEst ? (
-              <Link href="/equity"
-                className="flex items-center gap-1.5 text-muted hover:text-foreground transition-colors"
-                style={{ fontSize: 10, fontFamily: "var(--font-body)" }}>
-                <span style={{ color: "#f59e0b" }}>◆</span>
-                <span>Your share so far: ~{shareEst.shares.toLocaleString()} shares ({shareEst.pct.toFixed(2)}%)</span>
-              </Link>
-            ) : (
-              <p className="text-muted max-w-xl" style={{ fontSize: 10, fontFamily: "var(--font-body)", lineHeight: 1.6 }}>
-                Every entry counts toward the equity pool, even on the free tier. Add entries, post stories, and show up daily to start building your share.{" "}
-                <Link href="/equity" className="underline hover:text-foreground">How it works →</Link>
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Earned today (token-game-feel brief D2/D3): the owner's daily token
-            progress, shown for every tier including free. */}
-        {isAuthUser(activePersonId) && <DailyTokenChip className="mb-6" />}
-
-        {/* People in your timeline: the viewer's rode_with partners, always-on,
-            with inline "Help connect" for unclaimed riders (delivers batch B7). */}
-        {catalogLoaded && (
-          <PeopleInTimeline
-            claims={personClaims}
-            people={catalog.people}
-            onStoryAdded={(s) => setStories((prev) => [s, ...prev])}
-          />
-        )}
 
         {/* First-3-stories loop (FTUE conversion): owner-only progress nudge that
             sits with the Add-story affordance and disappears at 3 authored stories. */}
