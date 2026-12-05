@@ -4177,3 +4177,15 @@ Owner view of /people/[id] (OwnerTimelinePanel) now shows the FNRad Archive path
 - tsc: clean
 
 Test-mode path sections renamable inline (pencil) and by voice (rename_section in OPEN_TOOLS); on-screen renames passed to the guide as context; session-only. Not voice-tested.
+
+## 2026-12-04 - Personal page cleanup (#363)
+- type: feature
+- pr: 363
+- branch: feat/personal-page-cleanup
+- ids: none
+- scope: personal-page-cleanup
+- migration: none
+- status: merged
+- tsc: clean
+
+Rider page cleanup per briefs/personal-page-cleanup-brief-v1.md: empty statement/milestone owner prompts removed, Edit link on featured rail (to /me/public-view) with hidden scrollbar, Collective graph card is one link to the constellation, owner page drops the equity share line, Earned today chip and People in your timeline (component deleted), Introduction card reads "FNRad Introduction: {name}" with episode thumbnail (black FNRad mark fallback). Visitor view browser-verified; owner view not (no signed-in preview session). Follow-up not built: daily token milestone popup.
