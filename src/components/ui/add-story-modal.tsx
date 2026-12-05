@@ -77,8 +77,8 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
   // but the very first story of a brand-new member should land on their own
   // timeline rather than nowhere. When the author has zero stories, flip it on.
   // Any fetch failure leaves the false default, so the worst case is today's
-  // behaviour. Guard on defaults?.onTimeline === false so the people-in-timeline
-  // call site (which passes no onTimeline) never triggers this.
+  // behaviour. Guard on defaults?.onTimeline === false so a call site that passes no
+  // onTimeline never triggers this.
   const [firstStory, setFirstStory] = useState(false)
   useEffect(() => {
     if (isEditing || defaults?.onTimeline !== false || !isAuthUser(activePersonId)) return

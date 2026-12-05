@@ -33,6 +33,8 @@ export const FNRAD_EPISODES_HREF = "/fnrad/episodes"
 export const FNRAD_ARCHIVE_LOGO = { src: "/brand/fnrad-archive/fnrad-archive-logo-white.svg", width: 784, height: 485 } as const
 /** The small two-line mark (FNRad / ARCHIVE), for anything under about 120 px wide. */
 export const FNRAD_ARCHIVE_MARK = { src: "/brand/fnrad-archive/fnrad-archive-mark-white.svg", width: 784, height: 417 } as const
+/** The same mark in black, for light surfaces such as a .postcard. */
+export const FNRAD_ARCHIVE_MARK_BLACK = { src: "/brand/fnrad-archive/fnrad-archive-mark-black.svg", width: 784, height: 417 } as const
 
 /** The show's host, matched case-insensitively against person names. He is in
  *  every episode, so the archive constellation and the admin Sketches tab leave

@@ -8,7 +8,8 @@
 import { useEffect, useState } from "react"
 import { CommunityLink } from "@/components/ui/community-link"
 import { entityHref } from "@/lib/entity-links"
-import { episodeDisplayLabel } from "@/lib/fnrad"
+import { episodeThumbnailUrl } from "@/lib/episode-cards"
+import { episodeDisplayLabel, FNRAD_ARCHIVE_MARK_BLACK } from "@/lib/fnrad"
 import { formatTimestamp } from "@/lib/mentions"
 import { parseYouTubeId } from "@/lib/utils"
 import { useLineageStore } from "@/store/lineage-store"
@@ -46,32 +47,55 @@ function IntroductionItem({ intro, name }: { intro: Introduction; name: string }
   const episode = [ep?.show_name, episodeDisplayLabel(ep)].filter(Boolean).join(" ") || ep?.name
   const date = monthYear(ep?.start_date)
   const video = ep?.media_url ? parseYouTubeId(ep.media_url) : null
+  const thumb = episodeThumbnailUrl(ep?.media_url)
   const t = intro.timestamp_seconds
+  const watchHref = video ? `https://www.youtube.com/watch?v=${video}${t != null ? `&t=${t}s` : ""}` : null
   return (
     <div>
       <p className="text-sm text-foreground leading-relaxed whitespace-pre-line">{intro.excerpt}</p>
-      <p className="mt-3 text-xs text-muted">
-        {intro.speaker_name} {intro.subject_kind === "dedicated" ? "on" : "introducing"} {name}
-        {ep && episode && (
-          <>
-            ,{" "}
-            <CommunityLink href={entityHref(ep.id, "event", catalog)} className="underline underline-offset-2 hover:text-foreground">
-              {episode}
-            </CommunityLink>
-          </>
+      <div className="mt-3 flex items-center gap-3">
+        {thumb && watchHref ? (
+          // The Watch link below names the action, so the image is a second
+          // pointer to it kept out of the tab order and the accessibility tree.
+          <a href={watchHref} target="_blank" rel="noopener noreferrer" aria-hidden="true" tabIndex={-1} className="shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={thumb} alt="" loading="lazy" className="w-24 aspect-video rounded-md object-cover border border-border-default" />
+          </a>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={FNRAD_ARCHIVE_MARK_BLACK.src}
+            width={FNRAD_ARCHIVE_MARK_BLACK.width}
+            height={FNRAD_ARCHIVE_MARK_BLACK.height}
+            alt="The FNRad Archive"
+            className="h-8 w-auto shrink-0"
+          />
         )}
-        {date && `, ${date}`}
-      </p>
-      {video && (
-        <a
-          href={`https://www.youtube.com/watch?v=${video}${t != null ? `&t=${t}s` : ""}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block mt-1 text-xs font-medium text-accent-strong hover:underline"
-        >
-          {t != null ? `Watch at ${formatTimestamp(t)}` : "Open episode"} ↗
-        </a>
-      )}
+        <div className="min-w-0">
+          <p className="text-xs text-muted">
+            {intro.speaker_name} {intro.subject_kind === "dedicated" ? "on" : "introducing"} {name}
+            {ep && episode && (
+              <>
+                ,{" "}
+                <CommunityLink href={entityHref(ep.id, "event", catalog)} className="underline underline-offset-2 hover:text-foreground">
+                  {episode}
+                </CommunityLink>
+              </>
+            )}
+            {date && `, ${date}`}
+          </p>
+          {watchHref && (
+            <a
+              href={watchHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block mt-1 text-xs font-medium text-accent-strong hover:underline"
+            >
+              {t != null ? `Watch at ${formatTimestamp(t)}` : "Open episode"} ↗
+            </a>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -83,7 +107,9 @@ export function PersonIntroduction({ introductions, name, className = "" }: { in
   return (
     <section aria-label={`Introduction of ${name}`} className={className}>
       <div className="postcard bg-surface border border-border-default border-l-4 border-l-violet-700 rounded-xl p-5">
-        <h2 className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2">Introduction</h2>
+        {/* Every published introduction comes from the FNRad pipeline today. If a
+            second show publishes introductions, take the show name from the episode. */}
+        <h2 className="text-[10px] font-semibold text-muted uppercase tracking-widest mb-2">FNRad Introduction: {name}</h2>
         <IntroductionItem intro={first} name={name} />
         {more.length > 0 && (
           <>

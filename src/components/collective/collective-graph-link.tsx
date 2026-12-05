@@ -1,8 +1,8 @@
 "use client"
 
-// A rider's own graph in the Collective: every connected public story that names
-// them (FNRad, member stories, videos) as a constellation, and year by year on
-// the Path, with their claimed years under it. Asks GET /api/collective/summary
+// A rider's own graph in the Collective: one card that opens the constellation of
+// every connected public story that names them (FNRad, member stories, videos).
+// The Path is reached from inside the Collective (the explorer's Path tab). Asks GET /api/collective/summary
 // whether the node is in the Collective and renders nothing at all when it is
 // not, while loading, or on any failure, so a page reads as before otherwise.
 
@@ -61,14 +61,15 @@ export function CollectiveGraphLink({
   const heading = isOwner ? "Your graph across Linestry" : `${first}'s graph across Linestry`
   const counts = `${f(summary.stories)} ${summary.stories === 1 ? "story" : "stories"}`
   const breakdown = sourceLine(summary.sources, isOwner)
-  const track = (view: "sky" | "path") => trackEvent("content", "collective_entity_link_clicked", { type, view, owner: isOwner })
 
   return (
-    <div
-      className={`dark rounded-2xl border border-white/10 px-4 py-3.5 ${className ?? ""}`}
-      style={{ background: "#1C1917" }}
-    >
-      <div className="flex items-center gap-4">
+    <div className={className}>
+      <CommunityLink
+        href={collectiveHref("/collective", { type: t, id })}
+        onClick={() => trackEvent("content", "collective_entity_link_clicked", { type, view: "sky", owner: isOwner })}
+        className="dark group flex items-center gap-4 rounded-2xl border border-white/10 px-4 py-3.5 transition-colors hover:border-white/25"
+        style={{ background: "#1C1917" }}
+      >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center">
           <BrandMark size={30} dotColor="#FFFFFF" />
         </span>
@@ -79,23 +80,10 @@ export function CollectiveGraphLink({
             {breakdown ? `: ${breakdown}` : ""}
           </span>
         </span>
-      </div>
-      <div className="mt-3 flex gap-2">
-        <CommunityLink
-          href={collectiveHref("/collective", { type: t, id })}
-          onClick={() => track("sky")}
-          className="flex-1 rounded-lg border border-white/15 px-3 py-2 text-center text-xs font-medium text-white transition-colors hover:border-white/35 hover:bg-white/5"
-        >
-          Constellation
-        </CommunityLink>
-        <CommunityLink
-          href={collectiveHref("/collective", { type: t, id, view: "path" })}
-          onClick={() => track("path")}
-          className="flex-1 rounded-lg border border-white/15 px-3 py-2 text-center text-xs font-medium text-white transition-colors hover:border-white/35 hover:bg-white/5"
-        >
-          Path, year by year
-        </CommunityLink>
-      </div>
+        <span aria-hidden="true" className="text-white/60 transition-transform group-hover:translate-x-0.5">
+          &rarr;
+        </span>
+      </CommunityLink>
     </div>
   )
 }

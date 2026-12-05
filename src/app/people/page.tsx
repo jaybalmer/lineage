@@ -208,8 +208,8 @@ function RidersPageInner() {
   const isAuth = isAuthUser(activePersonId)
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<SortTab>(yearParam ? "origin" : "all")
-  // ?mine=1 pre-enables the My Riders filter (the "See all" link from the
-  // "People in your timeline" strip on My Timeline lands here).
+  // ?mine=1 pre-enables the My Riders filter, for any link that wants to open
+  // the directory on the viewer's own riders.
   const [myOnly, setMyOnly] = useState(searchParams.get("mine") === "1")
   const [addOpen, setAddOpen] = useState(false)
   // BUG-161: a signed-out add is a no-op, so gate at press time and prompt.
