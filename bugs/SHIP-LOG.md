@@ -4165,3 +4165,15 @@ Editors-only Test mode on /me/story-guide: typed subject, same podcast host, OPE
 - tsc: clean
 
 Owner view of /people/[id] (OwnerTimelinePanel) now shows the FNRad Archive path card it was missing. New CollectiveGraphLink card on owner + visitor views links to the rider's combined Collective graph (Constellation / Path). New GET /api/collective/summary gates it with per-source counts. Owner view not browser-verified (no signed-in preview session).
+
+## 2026-12-04 - Story Guide test mode: rename path sections (#362)
+- type: feature
+- pr: 362
+- branch: feat/story-guide-rename-sections
+- ids: none
+- scope: story-guide-test-rename-sections
+- migration: none
+- status: merged
+- tsc: clean
+
+Test-mode path sections renamable inline (pencil) and by voice (rename_section in OPEN_TOOLS); on-screen renames passed to the guide as context; session-only. Not voice-tested.
