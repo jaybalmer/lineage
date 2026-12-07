@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useTheme } from "@/lib/theme"
 import { FeedbackModal } from "@/components/ui/feedback-modal"
+import { trackFeedbackOpened } from "@/components/ui/feedback-button"
 import { signInHref } from "@/lib/safe-redirect"
 
 /**
@@ -88,7 +89,7 @@ export function GuestMenu() {
           {/* Send feedback */}
           <button
             type="button"
-            onClick={() => { setOpen(false); setBugOpen(true) }}
+            onClick={() => { setOpen(false); trackFeedbackOpened("dropdown"); setBugOpen(true) }}
             className="w-full flex items-center px-4 py-2.5 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
             style={{ fontSize: 11 }}
           >

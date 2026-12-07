@@ -217,9 +217,12 @@ export async function proxy(request: NextRequest) {
   // /[community]/timeline and /me/* (PB-009 Phase 2 owner inbox + settings)
   // require auth — all browse pages stay public.
   const path = request.nextUrl.pathname
+  // /me/story-guide is the one exception: the page shows its own invitation
+  // message to signed-out visitors instead of sending them through onboarding.
   const isProtected =
-    /^\/[^/]+\/timeline/.test(path) ||
-    path === "/me" || path.startsWith("/me/")
+    (/^\/[^/]+\/timeline/.test(path) ||
+    path === "/me" || path.startsWith("/me/")) &&
+    path !== "/me/story-guide"
 
   if (!user && isProtected) {
     // Stamp where they were headed so signup can return them there. Build the

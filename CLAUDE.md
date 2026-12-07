@@ -134,13 +134,14 @@ reads or writes `profiles`.
 | `analytics_events` | Diagnostics Phase 1 event log, surfaced at `/admin/activity` |
 | `email_suppressions` | Unsubscribe list. Notification sends must check `isEmailSuppressed` |
 | `story_guide_access`, `story_guide_sessions`, `story_guide_items` | Story Guide prototype (voice interview at `/me/story-guide`). Access is a per-user switch toggled from the `/admin` members table (not a `profiles` column). Sessions hold seconds, provider usage and the text transcript (never audio); items are the private draft, written to live tables only from the review screen at `/me/story-guide/review`, which saves through `POST /api/claims` and `POST /api/stories` and marks items `saved` with `saved_ref` (Phase 2, migration 20261204000001 adds the save and media columns). RLS on with no policies: server routes only. Added 2026-12-03 |
+| `story_guide_requests` | One row per member who pressed Request access on the Story Guide no-access card (`user_id`, `requested_at`). Shows a "Requested" badge in the `/admin` members table; the row is deleted when the switch is turned on, which sends the "Your Story Guide is ready" email. RLS on, no policies. Added 2026-12-07 |
 | `bug_reports` | In-app bug reports (note, expected, url, viewport, user_agent, posthog_session_url, reporter_id/email). Written by `POST /api/bug-report`; see migration-010-bug-reports.sql |
 
 `_backfill_visibility_20260617` is a leftover backfill scratch table, not part of the model.
 
 That list is the whole `public` schema as of 2026-08-04 (59 base tables including the
 backfill leftover, plus the two `_public` views), plus the two `fnrad_retelling*` tables
-added 2026-11-18 and the three `story_guide_*` tables added 2026-12-03. The `podcast_staging_*` tables (admin podcast pipeline) are not listed. If a table is not on it, it does not
+added 2026-11-18 and the three `story_guide_*` tables added 2026-12-03, plus `story_guide_requests` added 2026-12-07. The `podcast_staging_*` tables (admin podcast pipeline) are not listed. If a table is not on it, it does not
 exist.
 
 ### Adding a column
@@ -176,7 +177,7 @@ Auth is **not passwordless-only**. Three sign-in methods are surfaced at `/auth/
 Onboarding (`save-step.tsx`) offers Google + magic link only, so signup stays passwordless; password is a sign-in path for members who set one through the reset flow.
 - Callback: `/auth/callback` → `/auth/complete` (session establish; profile upsert and `welcome_pending` for new users only; session-claim migration).
 - Session refresh on every request via `src/proxy.ts` (Next 16's `proxy` file convention; replaces the old `middleware.ts`. Lives next to `src/app/`, NOT at the project root. The exported function is `proxy`, not `middleware`.)
-- **Proxy-gated routes** (`src/proxy.ts`): `/[community]/timeline/*` and `/me/*` redirect to `/onboarding` when signed out. All browse pages stay public.
+- **Proxy-gated routes** (`src/proxy.ts`): `/[community]/timeline/*` and `/me/*` redirect to `/onboarding` when signed out, except `/me/story-guide`, which renders its own invitation card (sign in or Request access) instead of redirecting. All browse pages stay public.
 - **`/admin/*` is gated separately, server-side**, by `src/app/admin/layout.tsx` calling `requireEditorPage()` (in `src/lib/auth.ts`): anonymous visitors redirect to `/auth/signin`, signed-in non-editors to `/`. "Editor" = `is_editor` OR founding tier, mirroring `requireEditor()`. One layout covers the whole `/admin/*` tree (dataset editor, results-scanner, tag-queue, activity, claims, asserters). There is **no** client-side password gate — the old shared password (`"outland"`) was removed; the per-page client checks are now fail-closed fallbacks only. Mutating `/api/admin/*` routes still enforce `requireEditor`/`requireModerator` independently.
 
 ### Distinguish auth users from mock/demo users

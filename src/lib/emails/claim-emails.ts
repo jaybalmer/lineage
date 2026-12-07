@@ -2,7 +2,7 @@ import { pluralize } from "@/lib/claim-request-helpers"
 import { emailHeaderHtml, emailFooterHtml, EMAIL_REPLY_TO } from "@/lib/emails/shared-header"
 import { listUnsubscribeHeaders, isEmailSuppressed } from "@/lib/email-suppression"
 
-function escapeHtml(str: string): string {
+export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -11,7 +11,7 @@ function escapeHtml(str: string): string {
     .replace(/'/g, "&#39;")
 }
 
-function shell(headline: string, body: string, cta?: { label: string; href: string }): string {
+export function shell(headline: string, body: string, cta?: { label: string; href: string }): string {
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>

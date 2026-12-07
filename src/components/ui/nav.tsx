@@ -1,5 +1,6 @@
 "use client"
 
+import { NavFeedbackButton } from "@/components/ui/feedback-button"
 import { useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -68,6 +69,7 @@ function AppNav({ path, isAuth, dropdownProps, communitySlug, communities }: {
         )}
         <CommunitySwitcher activeCommunitySlug={communitySlug} communities={communities} />
         <div className="flex-1" />
+        <NavFeedbackButton isAuth={isAuth} />
         {isAuth ? (
           <AvatarDropdown {...dropdownProps} />
         ) : (
