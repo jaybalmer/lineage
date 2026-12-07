@@ -4189,3 +4189,15 @@ Test-mode path sections renamable inline (pencil) and by voice (rename_section i
 - tsc: clean
 
 Rider page cleanup per briefs/personal-page-cleanup-brief-v1.md: empty statement/milestone owner prompts removed, Edit link on featured rail (to /me/public-view) with hidden scrollbar, Collective graph card is one link to the constellation, owner page drops the equity share line, Earned today chip and People in your timeline (component deleted), Introduction card reads "FNRad Introduction: {name}" with episode thumbnail (black FNRad mark fallback). Visitor view browser-verified; owner view not (no signed-in preview session). Follow-up not built: daily token milestone popup.
+
+## 2026-12-07 - Story Guide first testers A + B (#364)
+- type: feature
+- pr: 364
+- branch: feat/story-guide-access-feedback
+- ids: none
+- scope: story-guide-first-testers-ab
+- migration: 20261207000001_story_guide_requests (SAFE, applied + verified)
+- status: pending
+- tsc: clean
+
+Pieces A + B of features/story-guide-first-testers-brief-v2.md. /me/story-guide exempt from the proxy signed-out redirect and shows an invitation card (Sign in / Request access); story_guide_requests + POST /api/story-guide/request + admin email; Requested badge on /admin; ready email on switch-on; nav Feedback button + "Tell us how it went" on the guide. Pending: merge held for Jay because it changes the proxy auth gate. Signed-in request flow not browser-verified.
