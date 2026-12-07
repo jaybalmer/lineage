@@ -23,6 +23,7 @@ export async function GET() {
   if (authErr) return NextResponse.json({ error: authErr.message }, { status: 500 })
 
   const emailById = Object.fromEntries(users.map((u) => [u.id, u.email ?? ""]))
+  const lastSignInById = Object.fromEntries(users.map((u) => [u.id, u.last_sign_in_at ?? null]))
 
   // Acquisition ("Came from"), joined in JS like the email join above rather than a
   // PostgREST embed, matching this file's existing pattern. A member with no row
@@ -39,6 +40,7 @@ export async function GET() {
     return {
       ...p,
       email: emailById[p.id] ?? "",
+      last_sign_in_at: lastSignInById[p.id] ?? null,
       first_source: a?.first_source ?? null,
       first_campaign: a?.first_campaign ?? null,
       first_ref: a?.first_ref ?? null,

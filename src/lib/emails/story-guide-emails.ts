@@ -10,7 +10,7 @@ export async function sendStoryGuideRequestAdminAlert(args: {
   email: string
   origin: string
 }): Promise<void> {
-  const link = `${args.origin}/admin`
+  const link = `${args.origin}/admin/users`
   const subject = `Story Guide access requested by ${args.name}`
   await sendClaimEmail({
     to: ADMIN_NOTIFY_EMAIL,
@@ -41,3 +41,20 @@ export async function sendStoryGuideReadyEmail(args: { to: string; origin: strin
     text: `Thanks for asking. The Story Guide is now switched on for your account.\n\nIt is an AI chatbot that asks about your snowboarding, one question at a time, and turns your answers into a private draft that is yours to publish.\n\nOpen the Story Guide:\n${link}\n\nthe Linestry team\n`,
   })
 }
+
+/** Invite email for a person gifted the Story Guide (Piece D). Replaces the claim-approved wording. */
+export function storyGuideInviteHtml(args: { personName: string; link: string }): string {
+  return shell(
+    "You are invited to try the Linestry Story Guide",
+    `<p style="margin:0 0 14px;">You are invited to talk with the Story Guide, an AI chatbot that is curious about your snowboarding. It only knows what you tell it, so the stories are yours to share and it will dig in from there.</p>
+     <p style="margin:0 0 14px;">Everything lands in a private draft, and it is yours to publish as you please. Your profile on Linestry, <strong style="color:#e5e5e5;">${escapeHtml(args.personName)}</strong>, comes with you when you sign in.</p>
+     <p style="margin:0;font-size:12px;">If the button does not work, open this link: <a href="${args.link}" style="color:#60a5fa;word-break:break-all;">${escapeHtml(args.link)}</a></p>`,
+    { label: "Open the Story Guide", href: args.link },
+  )
+}
+
+export function storyGuideInviteText(args: { personName: string; link: string }): string {
+  return `You are invited to talk with the Story Guide, an AI chatbot that is curious about your snowboarding. It only knows what you tell it, so the stories are yours to share and it will dig in from there.\n\nEverything lands in a private draft, and it is yours to publish as you please. Your profile on Linestry, ${args.personName}, comes with you when you sign in.\n\nOpen the Story Guide:\n${args.link}\n\nthe Linestry team\n`
+}
+
+export const STORY_GUIDE_INVITE_SUBJECT = "You are invited to try the Linestry Story Guide"

@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { Nav } from "@/components/ui/nav"
 import { createServerSupabaseClient } from "@/lib/supabase-server"
 import { getServiceClient } from "@/lib/auth"
-import { hasStoryGuideAccess } from "@/lib/story-guide-access"
+import { resolveStoryGuideAccess } from "@/lib/story-guide-access"
 import { StoryGuideSession } from "@/components/story-guide/story-guide-session"
 import { StoryGuideNoAccess } from "@/components/story-guide/story-guide-no-access"
 
@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Story Guide · Linestry", robots: { 
 export default async function StoryGuidePage() {
   const supabase = await createServerSupabaseClient()
   const { data: { user } } = await supabase.auth.getUser()
-  const allowed = user ? await hasStoryGuideAccess(user.id) : false
+  const allowed = user ? await resolveStoryGuideAccess(user) : false
   const db = getServiceClient()
   const { data: profile } = user && allowed
     ? await db.from("profiles").select("display_name, is_editor").eq("id", user.id).maybeSingle()
