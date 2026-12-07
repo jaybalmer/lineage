@@ -3,7 +3,7 @@ import { getServiceClient } from "@/lib/auth"
 import { requireStoryGuide } from "@/lib/story-guide-access"
 import { buildInstructions, buildOpenInstructions, cleanSubject, gapsForInstructions, mentionsForInstructions, summariseDraft } from "@/lib/story-guide/prompt"
 import { GUIDE_TOOLS, OPEN_TOOLS } from "@/lib/story-guide/tools"
-import { countedSeconds, loadDraft, loadHistory, loadMentions, remainingToday } from "@/lib/story-guide/server"
+import { countMentions, countedSeconds, loadDraft, loadHistory, loadMentions, remainingToday } from "@/lib/story-guide/server"
 import { liveNote, mergeHistory } from "@/lib/story-guide/history"
 import { GUIDE_MODEL, GUIDE_VOICE, SESSION_CAP_SECONDS, TRANSCRIBE_MODEL, TURN_EAGERNESS } from "@/lib/story-guide/types"
 
@@ -17,12 +17,13 @@ export async function GET() {
   const { user, response } = await requireStoryGuide()
   if (response) return response
   const db = getServiceClient()
-  const [items, remaining, existing, mentions] = await Promise.all([
+  const [items, remaining, existing, mentions, archiveTotal] = await Promise.all([
     loadDraft(db, user.id),
     remainingToday(db, user.id),
     // The owner's own claims, so review can flag what is already on their timeline.
     db.from("claims").select("object_id, predicate").eq("subject_id", user.id).limit(2000),
     loadMentions(db, user.id),
+    countMentions(db, user.id),
   ])
   const history = await loadHistory(db, user.id, mentions)
   return NextResponse.json({
@@ -32,6 +33,7 @@ export async function GET() {
     session_cap_seconds: SESSION_CAP_SECONDS,
     existing: existing.data ?? [],
     mentions,
+    archive_total: archiveTotal,
   })
 }
 

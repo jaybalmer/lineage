@@ -24,14 +24,14 @@ export default async function StoryGuideReviewPage() {
   const { data: profile } = await getServiceClient().from("profiles").select("display_name").eq("id", user.id).maybeSingle()
 
   return (
-    <div className="min-h-screen bg-[#0f0d0c] text-white">
+    <div className="min-h-screen bg-background text-foreground">
       <Nav />
       <main className="mx-auto max-w-4xl px-4 pb-16 pt-6">
         <div className="flex items-baseline justify-between gap-3">
           <h1 className="text-2xl font-extrabold" style={{ fontFamily: "var(--font-display)" }}>
             Review your draft
           </h1>
-          <Link href="/me/story-guide" className="text-sm text-white/60 hover:text-white">
+          <Link href="/me/story-guide" className="text-sm text-muted hover:text-foreground">
             Back to the Story Guide
           </Link>
         </div>

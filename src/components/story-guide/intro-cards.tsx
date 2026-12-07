@@ -79,16 +79,16 @@ export function IntroCards({ onClose, onStart, startLabel = "Start" }: {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4" role="dialog" aria-modal="true" aria-labelledby="sg-intro-title">
-      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#161413] p-6 text-white shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 text-foreground shadow-2xl">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-widest text-white/45">Story Guide · {step + 1} of {CARDS.length}</span>
-          <button type="button" onClick={skip} className="text-xs text-white/50 hover:text-white">Skip</button>
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-muted">Story Guide · {step + 1} of {CARDS.length}</span>
+          <button type="button" onClick={skip} className="text-xs text-muted hover:text-foreground">Skip</button>
         </div>
         <h2 id="sg-intro-title" className="mt-3 text-xl font-extrabold" style={{ fontFamily: "var(--font-display)" }}>{card.title}</h2>
-        <p className="mt-2 text-[15px] leading-relaxed text-white/80">{card.body}</p>
+        <p className="mt-2 text-[15px] leading-relaxed text-foreground">{card.body}</p>
         <div className="mt-5 flex items-center gap-1.5" aria-hidden="true">
           {CARDS.map((_, k) => (
-            <span key={k} className={k === step ? "h-1.5 w-5 rounded-full bg-[#3B82F6]" : "h-1.5 w-1.5 rounded-full bg-white/20"} />
+            <span key={k} className={k === step ? "h-1.5 w-5 rounded-full bg-[#2563EB]" : "h-1.5 w-1.5 rounded-full bg-surface-active"} />
           ))}
         </div>
         <div className="mt-5 flex items-center justify-between">
@@ -96,16 +96,16 @@ export function IntroCards({ onClose, onStart, startLabel = "Start" }: {
             type="button"
             onClick={() => go(step - 1)}
             disabled={step === 0}
-            className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10 disabled:invisible"
+            className="rounded-lg border border-border-default px-4 py-2 text-sm text-foreground hover:bg-surface-hover disabled:invisible"
           >
             Back
           </button>
           {last ? (
-            <button type="button" onClick={finish} className="rounded-lg bg-[#3B82F6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#2563EB]">
+            <button type="button" onClick={finish} className="rounded-lg bg-[#2563EB] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8]">
               {onStart ? startLabel : "Done"}
             </button>
           ) : (
-            <button type="button" onClick={() => go(step + 1)} className="rounded-lg bg-[#3B82F6] px-5 py-2 text-sm font-semibold text-white hover:bg-[#2563EB]">
+            <button type="button" onClick={() => go(step + 1)} className="rounded-lg bg-[#2563EB] px-5 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8]">
               Next
             </button>
           )}

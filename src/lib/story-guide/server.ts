@@ -136,6 +136,18 @@ export async function loadMentions(db: SupabaseClient, userId: string): Promise<
   }))
 }
 
+/** Exact count of the person's published archive mentions (the Sources count
+ *  on the episode page). loadMentions is capped at 40 rows; this is not. */
+export async function countMentions(db: SupabaseClient, userId: string): Promise<number> {
+  const { count } = await db
+    .from("mentions")
+    .select("id", { count: "exact", head: true })
+    .eq("subject_type", "person")
+    .eq("subject_id", userId)
+    .eq("status", "published")
+  return count ?? 0
+}
+
 /**
  * The person's live history as items (Part B, brief B1): their claims, the
  * rode_with claims others recorded with them, their stories and their archive

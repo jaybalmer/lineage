@@ -25,9 +25,11 @@ import {
   emptyUsage, estimateCostUsd, phase2Defaults,
   type DraftItem, type GuideUsage, type ItemKind, type ItemPatch, type MatchType, type TranscriptLine,
 } from "@/lib/story-guide/types"
-import { DEFAULT_SECTION_LABELS, SessionPath, approvable, colorOf, type SectionKey } from "./session-path"
+import { DEFAULT_SECTION_LABELS, SECTION_KEYS, SessionPath, approvable, colorOf, type SectionKey } from "./session-path"
 import { StoryMedia, hasMedia } from "./story-media"
-import { ArchiveMentions } from "./archive-mentions"
+import { CoverTile, EPISODE_TOPIC, EpisodeTitle, SlimHeader, type SourceCounts } from "./episode-header"
+import { EpisodeSources, profileSummary } from "./episode-sources"
+import { useTheme } from "@/lib/theme"
 import Link from "next/link"
 import { FeedbackTextLink } from "@/components/ui/feedback-button"
 import { APPROVE_HINT_KEY, EDIT_HINT_KEY, INTRO_SEEN_KEY, IntroCards, readFlag, setFlag } from "./intro-cards"
@@ -55,10 +57,24 @@ function useDraft() {
   return { state, ref, dispatch }
 }
 
+/** Connections filter chips (D13): node type index, as in KIND_INDEX in graph.ts.
+ *  Stories show under All only. */
+type NodeFilter = "all" | 0 | 1 | 2 | 3 | 4
+const FILTER_CHIPS: { value: Exclude<NodeFilter, "all">; label: string; kind: ItemKind }[] = [
+  { value: 0, label: "People", kind: "person" },
+  { value: 1, label: "Places", kind: "place" },
+  { value: 2, label: "Brands", kind: "org" },
+  { value: 3, label: "Events", kind: "event" },
+  { value: 4, label: "Boards", kind: "board" },
+]
+/** The Timeline section an item kind sits in. */
+const sectionOf = (k: ItemKind): SectionKey => (k === "now" ? "story" : k)
+
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s % 60)).padStart(2, "0")}`
 
 export function StoryGuideSession({ me, canTest = false }: { me: { id: string; name: string }; canTest?: boolean }) {
   const { catalog, catalogLoaded } = useLineageStore()
+  const { theme } = useTheme()
   // Piece E: intro cards (first time on each browser, D5) and two one-time hints.
   const [introOpen, setIntroOpen] = useState(false)
   const [editHintDone, setEditHintDone] = useState(true)
@@ -108,6 +124,10 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
   const [tray, setTray] = useState<{ itemId: string; options: TrayBoard[] } | null>(null)
   const trayRef = useRef<{ itemId: string; options: TrayBoard[] } | null>(null)
   const [mentions, setMentions] = useState<ArchiveMention[]>([])
+  const [archiveTotal, setArchiveTotal] = useState(0)
+  /** Connections type filter (D13) and collapsed Timeline sections (D14), for this page view only. */
+  const [filter, setFilter] = useState<NodeFilter>("all")
+  const [collapsed, setCollapsed] = useState<Set<SectionKey>>(() => new Set())
   const [endedSession, setEndedSession] = useState<string | null>(null)
 
   const voiceRef = useRef<RealtimeVoice | null>(null)
@@ -154,7 +174,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
     let alive = true
     fetch("/api/story-guide/session")
       .then((r) => r.json())
-      .then((d: { items?: DraftItem[]; history?: DraftItem[]; remaining_seconds?: number; mentions?: ArchiveMention[]; error?: string }) => {
+      .then((d: { items?: DraftItem[]; history?: DraftItem[]; remaining_seconds?: number; mentions?: ArchiveMention[]; archive_total?: number; error?: string }) => {
         if (!alive) return
         if (d.error) {
           setError(d.error)
@@ -165,6 +185,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         // live items they change. Same merge as the server, so handles line up.
         dispatch({ type: "load", items: mergeHistory(d.history ?? [], d.items ?? []) })
         setMentions(d.mentions ?? [])
+        setArchiveTotal(d.archive_total ?? d.mentions?.length ?? 0)
         setRemaining(d.remaining_seconds ?? 0)
         setPhase("ready")
       })
@@ -823,29 +844,77 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
   const liveCount = draft.items.filter((i) => i.status !== "removed").length
   const hasDraft = liveCount > 0
   const draftCount = draft.items.filter((i) => i.status === "draft" || i.status === "saved").length
-  const hasHistory = draft.items.some((i) => i.status === "live")
   const toReview = draft.items.some((i) => i.status === "draft") || draft.items.some(hasChange)
   const card = selectedItem ? draft.items.find((i) => i.id === selectedItem && i.status !== "removed") ?? null : null
 
+  // Sources (A2): the exact archive count, and the live timeline by type.
+  const profile = useMemo(() => profileSummary(draft.items), [draft.items])
+  const sources: SourceCounts | null = testSubject ? null : { archive: archiveTotal, profile: profile.total }
+  const topic = testSubject ?? EPISODE_TOPIC
+
+  // Connections filter (D13): the type plus your own node; layout refits on change.
+  const visibleSet = useMemo(
+    () => (filter === "all" ? graph.nodeSet : graph.nodeSet.filter((i) => i === 0 || graph.index.nodes[i][0] === filter)),
+    [filter, graph],
+  )
+  const chipCounts = useMemo(() => {
+    const c = [0, 0, 0, 0, 0, 0]
+    for (const i of graph.nodeSet) if (i !== 0) c[graph.index.nodes[i][0]] = (c[graph.index.nodes[i][0]] ?? 0) + 1
+    return c
+  }, [graph])
+
+  // When the guide touches an item, or the member picks one, make sure it can
+  // be seen: the filter goes back to All if its type is filtered out (D13),
+  // and its Timeline section re-opens if collapsed (D14).
+  // Runs on a new highlight only, so picking a chip is never undone by an
+  // older highlight.
+  const highlightedKind = highlighted ? draft.items.find((i) => i.id === highlighted)?.kind : undefined
+  const graphRef = useRef(graph)
+  useEffect(() => {
+    graphRef.current = graph
+  }, [graph])
+  useEffect(() => {
+    if (!highlighted) return
+    const g = graphRef.current
+    const node = g.nodeOf.get(highlighted)
+    const type = node !== undefined && node !== 0 ? g.index.nodes[node][0] : null
+    if (type !== null) setFilter((f) => (f !== "all" && f !== type ? "all" : f))
+    if (highlightedKind) {
+      const key = sectionOf(highlightedKind)
+      setCollapsed((c) => {
+        if (!c.has(key)) return c
+        const next = new Set(c)
+        next.delete(key)
+        return next
+      })
+    }
+  }, [highlighted, highlightedKind, draft.touchedAt])
+  const presentSections = SECTION_KEYS.filter((k) => draft.items.some((i) => i.status !== "removed" && sectionOf(i.kind) === k))
+  const allCollapsed = presentSections.length > 0 && presentSections.every((k) => collapsed.has(k))
+
   if (phase === "loading" || !catalogLoaded) {
-    return <div className="py-24 text-center text-sm text-white/50">Getting the archive ready…</div>
+    return <div className="py-24 text-center text-sm text-muted">Getting the archive ready…</div>
   }
   if (phase === "error") {
-    return <div className="py-24 text-center text-sm text-red-300">{error}</div>
+    return <div className="py-24 text-center text-sm text-sg-bad">{error}</div>
   }
 
   const isLive = phase === "live" || phase === "ending"
   const sessionLength = extended ? capSeconds : Math.min(SESSION_TARGET_SECONDS, capSeconds)
   const timeLeft = Math.max(0, sessionLength - elapsed)
 
+  const preSession = phase === "ready" || phase === "miccheck" || phase === "connecting"
   return (
     <div className="space-y-4">
-      {/* Start, mic check, end screen */}
-      {(phase === "ready" || phase === "miccheck" || phase === "connecting") && (
+      {/* The episode page (Part A): the full header before a session, one row during and after. */}
+      {!preSession && <SlimHeader name={me.name} topic={topic} sources={sources} />}
+      {preSession && (
         <StartPanel
+          name={me.name}
+          topic={topic}
+          sources={sources}
           phase={phase}
           hasDraft={draftCount > 0}
-          hasHistory={hasHistory}
           toReview={toReview}
           remaining={remaining}
           level={level}
@@ -856,16 +925,16 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           canTest={canTest}
           testSubject={testSubject}
           onStartTest={(subj) => { testRef.current = subj; setTestSubject(subj); setSectionLabels({}); void beginMicCheck() }}
-          onHowItWorks={openIntro}
         />
       )}
+      {phase === "ready" && !testSubject && <EpisodeSources mentions={mentions} archiveTotal={archiveTotal} profile={profile} />}
       {phase === "ended" && summary && testSubject && (
-        <div className="rounded-2xl border border-amber-400/30 bg-[#161413] p-6 text-white">
+        <div className="rounded-2xl border border-amber-400/30 bg-surface p-6 text-foreground">
           <h2 className="text-lg font-bold">Test episode ended</h2>
-          <p className="mt-1 text-sm text-white/60">
+          <p className="mt-1 text-sm text-muted">
             &ldquo;{testSubject}&rdquo;, {(summary.seconds / 60).toFixed(1)} minutes, {summary.total} {summary.total === 1 ? "item" : "items"}, about ${summary.cost.toFixed(2)}. Nothing from a test episode goes to your timeline or your review.
           </p>
-          <button onClick={() => window.location.reload()} className="mt-4 rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB]">
+          <button onClick={() => window.location.reload()} className="mt-4 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8]">
             Back to Story Guide
           </button>
         </div>
@@ -889,28 +958,31 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
       {/* Chat panel: first thing on screen during a session (Piece E). The
           label stays for the whole session, so the AI disclosure never goes (D6). */}
       {isLive && (
-        <div className="sticky top-2 z-20 rounded-2xl border border-white/10 bg-[#26221F]/95 p-4 shadow-xl backdrop-blur">
+        <div className="sticky top-2 z-20 rounded-2xl border border-border-default bg-surface/95 p-4 shadow-xl backdrop-blur">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-[#93c5fd]">Story Guide · AI chatbot</span>
-            <button type="button" onClick={openIntro} className="text-[11px] text-white/45 hover:text-white">How this works</button>
+            <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-accent-strong">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-600" />
+              In session · Story Guide · AI chatbot
+            </span>
+            <button type="button" onClick={openIntro} className="text-[11px] text-muted hover:text-foreground">How this works</button>
           </div>
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-[15px] font-semibold text-white">
+              <p className="text-[15px] font-semibold text-foreground">
                 {phase === "ending" ? "Wrapping up…" : guideLine || "Your guide is about to say hello…"}
               </p>
-              <p className="min-h-[1.25rem] truncate text-sm text-white/55">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
+              <p className="min-h-[1.25rem] truncate text-sm text-muted">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
               {waiting && phase === "live" && <ReplyCue state={waiting} />}
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : waiting === "thinking" ? "thinking" : "on"} />
-              <span className="text-xs tabular-nums text-white/50" title={extended ? "Time left (extended to 30 minutes)" : "Time left in this 15-minute session"}>
+              <span className="text-xs tabular-nums text-muted" title={extended ? "Time left (extended to 30 minutes)" : "Time left in this 15-minute session"}>
                 {fmtClock(timeLeft)} left{extended ? " · extended" : ""}
               </span>
-              <button onClick={togglePause} disabled={phase === "ending"} className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40">
+              <button onClick={togglePause} disabled={phase === "ending"} className="rounded-lg border border-border-default px-3 py-1.5 text-sm text-foreground hover:bg-surface-hover disabled:opacity-40">
                 {paused ? "Resume" : "Pause"}
               </button>
-              <button onClick={pressEnd} className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-[#161413] hover:bg-white/90">
+              <button onClick={pressEnd} className="rounded-lg bg-foreground px-3 py-1.5 text-sm font-semibold text-background hover:opacity-90">
                 {phase === "ending" ? "End now" : "End"}
               </button>
             </div>
@@ -940,14 +1012,14 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               disabled={phase !== "live"}
               placeholder="Or type a reply: a name, a spelling, a correction…"
               aria-label="Type a reply to the guide"
-              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#3B82F6] disabled:opacity-40"
+              className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted focus:border-[#3B82F6] disabled:opacity-40"
             />
-            <button type="submit" disabled={!typed.trim() || phase !== "live"} className="rounded-lg bg-[#3B82F6] px-3 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
+            <button type="submit" disabled={!typed.trim() || phase !== "live"} className="rounded-lg bg-[#2563EB] px-3 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40">
               Send
             </button>
           </form>
           <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="text-[11px] text-white/40">It can mishear: fix anything by saying so, typing above, or tapping it on the path.</span>
+            <span className="text-[11px] text-muted">It can mishear: fix anything by saying so, typing above, or tapping it on the path.</span>
             <FeedbackTextLink includeAccount className="shrink-0" />
           </div>
         </div>
@@ -956,11 +1028,23 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
       {/* Split screen */}
       {(hasDraft || isLive) && (
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#161413]">
+          <section aria-labelledby="sg-connections" className="flex min-w-0 flex-col rounded-2xl border border-border-default bg-surface p-3">
+            <div className="px-1">
+              <h2 id="sg-connections" className="text-base font-bold text-foreground" style={{ fontFamily: "var(--font-display)" }}>Connections</h2>
+              <p className="text-xs text-muted">Everyone and everything your stories link to. It grows as you talk.</p>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5 px-1" role="group" aria-label="Show connections by type">
+              <FilterChip label="All" count={graph.nodeSet.length - 1} pressed={filter === "all"} onClick={() => setFilter("all")} />
+              {FILTER_CHIPS.map((c) => (
+                <FilterChip key={c.label} label={c.label} count={chipCounts[c.value]} color={colorOf(c.kind)} pressed={filter === c.value} onClick={() => setFilter(c.value)} />
+              ))}
+            </div>
+            <div className="mt-2 overflow-hidden rounded-xl">
             <ArchiveConstellation
               alt={`Your Story Guide constellation: ${liveCount} items`}
+              tone={theme}
               index={graph.index}
-              nodeSet={graph.nodeSet}
+              nodeSet={visibleSet}
               neighbours={graph.neighbours}
               selected={selectedNode}
               onSelect={(i) => {
@@ -969,16 +1053,33 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               }}
               onBackground={() => setSelectedItem(null)}
               mobile={mobile}
-              resetKey={liveCount}
-              baseCount={graph.nodeSet.length}
+              resetKey={liveCount * 10 + (filter === "all" ? 9 : filter)}
+              baseCount={visibleSet.length}
             />
-          </div>
-          <div className="min-h-[360px] overflow-y-auto rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
+            </div>
+          </section>
+          <section aria-labelledby="sg-timeline" className="flex min-w-0 flex-col rounded-2xl border border-border-default bg-surface p-3">
+            <div className="flex items-start justify-between gap-3 px-1">
+              <div>
+                <h2 id="sg-timeline" className="text-base font-bold text-foreground" style={{ fontFamily: "var(--font-display)" }}>Timeline</h2>
+                <p className="text-xs text-muted">The same items laid out by year. Tap a row to fix it or set its years.</p>
+              </div>
+              {presentSections.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(presentSections))}
+                  className="shrink-0 rounded-lg border border-border-default px-2.5 py-1 text-xs text-foreground hover:bg-surface-hover"
+                >
+                  {allCollapsed ? "Expand all" : "Collapse all"}
+                </button>
+              )}
+            </div>
+          <div className="mt-2 min-h-[360px] overflow-y-auto md:h-[562px]">
             {!editHintDone && hasDraft && (
-              <p className="mb-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-[12px] text-white/70">Tap any entry to edit it: fix a spelling, set the years, or remove it.</p>
+              <p className="mb-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-muted">Tap any entry to edit it: fix a spelling, set the years, or remove it.</p>
             )}
             {editHintDone && !approveHintDone && draft.items.some(approvable) && (
-              <p className="mb-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-[12px] text-white/70">Check the box on a row to approve it. Only approved rows go on your timeline when you review.</p>
+              <p className="mb-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-muted">Check the box on a row to approve it. Only approved rows go on your timeline when you review.</p>
             )}
             <SessionPath
               sectionLabels={testSubject ? sectionLabels : undefined}
@@ -986,6 +1087,13 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                 setSectionLabels((m) => ({ ...m, [key]: label }))
                 voiceRef.current?.context(`The guest renamed the ${DEFAULT_SECTION_LABELS[key]} section on screen to "${label}". Those are still ${key} items; call them ${label} from now on.`)
               } : undefined}
+              collapsed={collapsed}
+              onToggleSection={(key) => setCollapsed((c) => {
+                const next = new Set(c)
+                if (next.has(key)) next.delete(key)
+                else next.add(key)
+                return next
+              })}
               items={draft.items}
               touched={highlighted}
               me={me.name}
@@ -1021,6 +1129,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               }}
             />
           </div>
+          </section>
         </div>
       )}
 
@@ -1040,16 +1149,16 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
 
       {/* The board tray: every matching catalog board, picture or not (D10) */}
       {tray && isLive && (
-        <div className="rounded-2xl border border-emerald-500/30 bg-[#161413] p-3">
+        <div className="rounded-2xl border border-emerald-500/30 bg-surface p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-white">Which board was it? Say the number or tap it.</p>
+            <p className="text-sm font-semibold text-foreground">Which board was it? Say the number or tap it.</p>
             <button
               type="button"
               onClick={() => {
                 const r = pickBoard(0)
                 voiceRef.current?.note(`They closed the board tray without picking. ${r.note}`)
               }}
-              className="text-xs text-white/50 hover:text-white"
+              className="text-xs text-muted hover:text-foreground"
             >
               None of these
             </button>
@@ -1063,19 +1172,19 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                   const r = pickBoard(k + 1)
                   voiceRef.current?.note(`They tapped option ${k + 1}: ${r.picked ?? "a board"} (model year ${r.model_year ?? "unknown"}). ${r.note}`)
                 }}
-                className="flex flex-col overflow-hidden rounded-xl border border-white/10 bg-black/30 text-left hover:border-emerald-400/60"
+                className="flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-2 text-left hover:border-emerald-400/60"
               >
                 {b.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={b.image_url} alt="" className="h-24 w-full object-cover" />
                 ) : (
-                  <div className="flex h-24 w-full items-center justify-center bg-emerald-500/10 px-2 text-center text-xs font-semibold text-emerald-200">
+                  <div className="flex h-24 w-full items-center justify-center bg-emerald-500/10 px-2 text-center text-xs font-semibold text-sg-ok">
                     {b.brand} {b.model}
                   </div>
                 )}
-                <span className="px-2 py-1.5 text-xs text-white/80">
-                  <span className="mr-1 font-bold text-white">{k + 1}.</span>
-                  {b.model} <span className="text-white/50">{seasonOf(b.model_year)}</span>
+                <span className="px-2 py-1.5 text-xs text-foreground">
+                  <span className="mr-1 font-bold text-foreground">{k + 1}.</span>
+                  {b.model} <span className="text-muted">{seasonOf(b.model_year)}</span>
                 </span>
               </button>
             ))}
@@ -1083,8 +1192,6 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         </div>
       )}
 
-      {/* Archive mentions sit at the bottom, under the views (Jay, Dec 4). */}
-      {phase === "ready" && mentions.length > 0 && <ArchiveMentions mentions={mentions} compact />}
       {introOpen && (
         <IntroCards
           onClose={() => setIntroOpen(false)}
@@ -1120,75 +1227,101 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
 
 // ── pieces ──────────────────────────────────────────────────────────────────
 
+/** A Connections filter chip (D13): a real toggle button with its entity dot and count. */
+function FilterChip({ label, count, color, pressed, onClick }: { label: string; count: number; color?: string; pressed: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
+        pressed ? "border-accent bg-accent-tint text-foreground" : "border-border-default text-foreground hover:bg-surface-hover",
+      )}
+    >
+      {color && <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: color }} />}
+      {label}
+      <span className="tabular-nums text-muted">{count}</span>
+    </button>
+  )
+}
+
+/** The episode header before a session (A3): cover tile, title and notes,
+ *  the description, Start, fine print; then the mic check once started. */
 function StartPanel(props: {
-  phase: Phase; hasDraft: boolean; hasHistory: boolean; toReview: boolean; remaining: number; level: number; heard: boolean; error: string | null
-  onStart: () => void; onContinue: () => void; onHowItWorks: () => void
+  name: string; topic: string; sources: SourceCounts | null
+  phase: Phase; hasDraft: boolean; toReview: boolean; remaining: number; level: number; heard: boolean; error: string | null
+  onStart: () => void; onContinue: () => void
   canTest?: boolean; testSubject?: string | null; onStartTest?: (subject: string) => void
 }) {
-  const { phase, hasDraft, hasHistory, toReview, remaining, level, heard, error } = props
+  const { phase, hasDraft, toReview, remaining, level, heard, error } = props
   const out = remaining < 60
   const [subject, setSubject] = useState("")
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
-      {phase === "ready" && (
-        <div className="space-y-3">
-          <p className="max-w-xl text-sm text-white/70">
-            {hasDraft
-              ? "Your draft from last time is below. Keep going and the Story Guide picks up from the gaps."
-              : hasHistory
-                ? "Talk with the Story Guide, an AI chatbot, about the gaps in your timeline below."
-                : "Talk about your snowboarding with the Story Guide, an AI chatbot."}
-          </p>
-          <div className="flex items-center gap-3 pt-1">
-            <button onClick={props.onStart} disabled={out} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
-              {hasDraft ? "Keep going" : "Start"}
-            </button>
-            {toReview && (
-              <Link href="/me/story-guide/review" className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
-                Review and save
-              </Link>
-            )}
-            <span className="text-xs text-white/45">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
-            <button type="button" onClick={props.onHowItWorks} className="ml-auto text-xs text-white/55 underline-offset-2 hover:text-white hover:underline">
-              How this works
-            </button>
-          </div>
-          {error && <p className="text-sm text-red-300">{error}</p>}
-          {props.canTest && (
-            <div className="mt-2 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">Test mode (editors)</p>
-              <p className="mt-1 text-xs text-white/55">
-                A clean-slate episode about any subject, same podcast host, with no snowboard archive behind it. Starts from a blank screen, and nothing from it reaches your timeline or review.
-              </p>
-              <form
-                className="mt-3 flex flex-wrap items-center gap-2"
-                onSubmit={(e) => { e.preventDefault(); const s = subject.trim(); if (s && !out) props.onStartTest?.(s) }}
-              >
-                <input
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  maxLength={200}
-                  placeholder="What is this episode about? e.g. my years cooking in Montreal"
-                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-amber-300/60 focus:outline-none"
-                />
-                <button type="submit" disabled={!subject.trim() || out} className="rounded-lg border border-amber-300/50 px-4 py-2 text-sm font-semibold text-amber-200 hover:bg-amber-300/10 disabled:opacity-40">
-                  Start test episode
-                </button>
-              </form>
+    <div className="space-y-4">
+      <section className="pb-2">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+          <CoverTile />
+          <EpisodeTitle name={props.name} topic={props.topic} sources={props.sources} />
+        </div>
+        <p className="mt-5 max-w-3xl text-[15px] leading-relaxed text-foreground">
+          Have a chat with the Linestry Guide to capture your snowboarding connections and stories. It is like being a guest on a private podcast, and what you say can be used to easily fill in your Linestry.
+        </p>
+        {phase === "ready" && (
+          <>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button onClick={props.onStart} disabled={out} className="flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40">
+                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+                {hasDraft ? "Keep going" : "Start the chat"}
+              </button>
+              {toReview && (
+                <Link href="/me/story-guide/review" className="rounded-lg border border-border-default px-4 py-2.5 text-sm text-foreground hover:bg-surface-hover">
+                  Review and save
+                </Link>
+              )}
+              <span className="text-xs text-muted">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
             </div>
-          )}
+            <p className="mt-3 text-xs text-muted">About 15 minutes. Audio is not saved. Nothing goes on your timeline until you approve it.</p>
+          </>
+        )}
+        {error && <p className="mt-3 text-sm text-sg-bad">{error}</p>}
+      </section>
+      {phase === "ready" && props.canTest && (
+        <div className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-sg-warn">Test mode (editors)</p>
+          <p className="mt-1 text-xs text-muted">
+            A clean-slate episode about any subject, same podcast host, with no snowboard archive behind it. Starts from a blank screen, and nothing from it reaches your timeline or review.
+          </p>
+          <form
+            className="mt-3 flex flex-wrap items-center gap-2"
+            onSubmit={(e) => { e.preventDefault(); const s = subject.trim(); if (s && !out) props.onStartTest?.(s) }}
+          >
+            <input
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              maxLength={200}
+              placeholder="What is this episode about? e.g. my years cooking in Montreal"
+              className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-foreground placeholder:text-muted focus:border-amber-500 focus:outline-none"
+            />
+            <button type="submit" disabled={!subject.trim() || out} className="rounded-lg border border-amber-500/60 px-4 py-2 text-sm font-semibold text-sg-warn hover:bg-amber-400/10 disabled:opacity-40">
+              Start test episode
+            </button>
+          </form>
         </div>
       )}
       {(phase === "miccheck" || phase === "connecting") && (
-        <div className="space-y-4">
-          <p className="text-sm text-white/80">{heard ? "Sounds good." : "Say hello so we can check your mic."}</p>
-          <div className="h-2 w-64 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-[#4ade80] transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
+        <div className="space-y-4 rounded-2xl border border-border-default bg-surface p-6">
+          <p className="text-sm text-foreground">{heard ? "Sounds good." : "Say hello so we can check your mic."}</p>
+          <div className="h-2 w-64 max-w-full overflow-hidden rounded-full bg-surface-active">
+            <div className="h-full rounded-full bg-green-500 transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
           </div>
           <button
             onClick={props.onContinue}
             disabled={phase === "connecting"}
-            className={cn("rounded-lg px-4 py-2 text-sm font-semibold", heard ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]" : "border border-white/20 text-white/80 hover:bg-white/10", "disabled:opacity-50")}
+            className={cn("rounded-lg px-4 py-2 text-sm font-semibold", heard ? "bg-[#2563EB] text-white hover:bg-[#1D4ED8]" : "border border-border-default text-foreground hover:bg-surface-hover", "disabled:opacity-50")}
           >
             {phase === "connecting" ? "Connecting…" : heard ? "Start talking with Linestry" : "My mic is fine, start"}
           </button>
@@ -1210,41 +1343,41 @@ function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
 }) {
   const mins = summary.seconds / 60
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#161413] p-6 text-white">
+    <div className="rounded-2xl border border-border-default bg-surface p-6 text-foreground">
       <h2 className="text-lg font-bold">Session ended</h2>
-      <p className="mt-1 text-sm text-white/60">Everything is in your private draft. Nothing has been added to the site.</p>
+      <p className="mt-1 text-sm text-muted">Everything is in your private draft. Nothing has been added to the site.</p>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-        <div><dt className="text-white/45">Minutes</dt><dd className="text-xl font-semibold tabular-nums">{mins.toFixed(1)}</dd></div>
-        <div><dt className="text-white/45">Items</dt><dd className="text-xl font-semibold tabular-nums">{summary.total}</dd></div>
-        <div><dt className="text-white/45">Needs a year</dt><dd className="text-xl font-semibold tabular-nums">{summary.undated}</dd></div>
+        <div><dt className="text-muted">Minutes</dt><dd className="text-xl font-semibold tabular-nums">{mins.toFixed(1)}</dd></div>
+        <div><dt className="text-muted">Items</dt><dd className="text-xl font-semibold tabular-nums">{summary.total}</dd></div>
+        <div><dt className="text-muted">Needs a year</dt><dd className="text-xl font-semibold tabular-nums">{summary.undated}</dd></div>
         <div>
-          <dt className="text-white/45">Estimated cost</dt>
+          <dt className="text-muted">Estimated cost</dt>
           <dd className="text-xl font-semibold tabular-nums">${summary.cost.toFixed(3)}</dd>
-          <dd className="text-[11px] text-white/40">{mins > 0 ? `about $${(summary.cost / mins).toFixed(3)} per minute, an estimate` : "an estimate"}</dd>
+          <dd className="text-[11px] text-muted">{mins > 0 ? `about $${(summary.cost / mins).toFixed(3)} per minute, an estimate` : "an estimate"}</dd>
         </div>
       </dl>
       {summary.total > 0 && (
-        <p className="mt-3 text-xs text-white/55">
+        <p className="mt-3 text-xs text-muted">
           {Object.entries(summary.counts).map(([k, n]) => `${n} ${KIND_LABEL[k] ?? k}`).join(" · ")}
         </p>
       )}
       {summary.changes > 0 && (
-        <p className="mt-1 text-xs text-white/55">
+        <p className="mt-1 text-xs text-muted">
           {summary.changes} {summary.changes === 1 ? "change" : "changes"} to your timeline, waiting for your review.
         </p>
       )}
       {stories.length > 0 && (
-        <div className="mt-5 border-t border-white/10 pt-4">
+        <div className="mt-5 border-t border-border-default pt-4">
           <h3 className="text-sm font-semibold">Any photos, videos or links that go with these?</h3>
-          <p className="mt-0.5 text-xs text-white/50">Add them now or later at review. They go up with the story when you save it.</p>
+          <p className="mt-0.5 text-xs text-muted">Add them now or later at review. They go up with the story when you save it.</p>
           <ul className="mt-3 space-y-4">
             {stories.map((st) => (
               <li key={st.id}>
-                <p className="text-sm text-white">
+                <p className="text-sm text-foreground">
                   {st.name}
-                  {st.start_year ? <span className="text-white/45"> · {st.start_year}</span> : null}
-                  {st.status === "saved" && <span className="ml-2 text-[11px] text-[#4ade80]">✓ saved</span>}
-                  {!hasMedia(st) && st.status !== "saved" && <span className="ml-2 rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50">add a photo</span>}
+                  {st.start_year ? <span className="text-muted"> · {st.start_year}</span> : null}
+                  {st.status === "saved" && <span className="ml-2 text-[11px] text-sg-ok">✓ saved</span>}
+                  {!hasMedia(st) && st.status !== "saved" && <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">add a photo</span>}
                 </p>
                 <StoryMedia item={st} meId={meId} onPatch={(p) => onPatch(st.id, p)} disabled={st.status === "saved"} />
               </li>
@@ -1253,11 +1386,11 @@ function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
         </div>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Link href="/me/story-guide/review" className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB]">
+        <Link href="/me/story-guide/review" className="rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D4ED8]">
           Review and save
         </Link>
         {remaining >= 60 && (
-          <button onClick={onKeepGoing} className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white hover:bg-white/10">
+          <button onClick={onKeepGoing} className="rounded-lg border border-border-default px-4 py-2 text-sm text-foreground hover:bg-surface-hover">
             Keep going
           </button>
         )}
@@ -1270,7 +1403,7 @@ function EndPanel({ summary, remaining, onKeepGoing, stories, meId, onPatch }: {
  *  word, so they know a reply is coming. */
 function ReplyCue({ state }: { state: "pause" | "thinking" }) {
   return (
-    <p className="flex items-center gap-2 text-sm text-[#a78bfa]" role="status" aria-live="polite">
+    <p className="flex items-center gap-2 text-sm text-sg-voice" role="status" aria-live="polite">
       <span className="inline-flex items-end gap-1" aria-hidden="true">
         {[0, 160, 320].map((d) => (
           <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#a78bfa]" style={{ animationDelay: `${d}ms` }} />
@@ -1305,20 +1438,20 @@ function ItemCard({ item, matched, onClose, onSave, onRemove }: {
   if (item.status === "saved") {
     return (
       <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
-        <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#26221F] p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-          <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-wide text-white/50">
+        <div className="w-full max-w-sm rounded-2xl border border-border-default bg-surface p-5 text-foreground shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-wide text-muted">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorOf(item.kind) }} />
             {item.kind}
           </div>
-          <p className="text-base font-semibold"><span className="text-[#4ade80]">✓</span> {item.name}</p>
-          <p className="mt-1 text-xs text-white/55">
+          <p className="text-base font-semibold"><span className="text-sg-ok">✓</span> {item.name}</p>
+          <p className="mt-1 text-xs text-muted">
             Saved to your timeline{item.start_year ? `, ${item.start_year}${item.end_year && item.end_year !== item.start_year ? ` to ${item.end_year}` : ""}` : ""}.
             {matched ? ` Linked to ${matched}.` : ""} Change it on your timeline.
           </p>
-          {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-black/20 p-2 text-xs text-white/70">{item.body}</p>}
+          {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-surface-2 p-2 text-xs text-muted">{item.body}</p>}
           <div className="mt-4 flex justify-end gap-2">
-            <Link href="/me/timeline" className="rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/10">Open my timeline</Link>
-            <button onClick={onClose} className="rounded-lg bg-white/10 px-3 py-1.5 text-sm text-white hover:bg-white/15">Close</button>
+            <Link href="/me/timeline" className="rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-hover">Open my timeline</Link>
+            <button onClick={onClose} className="rounded-lg bg-surface-hover px-3 py-1.5 text-sm text-foreground hover:bg-surface-hover">Close</button>
           </div>
         </div>
       </div>
@@ -1326,33 +1459,33 @@ function ItemCard({ item, matched, onClose, onSave, onRemove }: {
   }
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#26221F] p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center gap-2 text-xs uppercase tracking-wide text-white/50">
+      <div className="w-full max-w-sm rounded-2xl border border-border-default bg-surface p-5 text-foreground shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center gap-2 text-xs uppercase tracking-wide text-muted">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorOf(item.kind) }} />
           {item.kind}
           {item.predicate ? ` · ${item.predicate.replace(/_/g, " ")}` : ""}
         </div>
-        <label className="block text-xs text-white/50">Name</label>
-        <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
-        <p className="mt-1 text-[11px] text-white/45">{matched ? `Matched to ${matched}${item.match_confirmed ? "" : " (not confirmed yet)"}` : "Not matched to the archive yet"}</p>
+        <label className="block text-xs text-muted">Name</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
+        <p className="mt-1 text-[11px] text-muted">{matched ? `Matched to ${matched}${item.match_confirmed ? "" : " (not confirmed yet)"}` : "Not matched to the archive yet"}</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div>
-            <label className="block text-xs text-white/50">From year</label>
-            <input inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="e.g. 1989" className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
+            <label className="block text-xs text-muted">From year</label>
+            <input inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="e.g. 1989" className="mt-1 w-full rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
           </div>
           <div>
-            <label className="block text-xs text-white/50">To year</label>
-            <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="optional" className="mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
+            <label className="block text-xs text-muted">To year</label>
+            <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="optional" className="mt-1 w-full rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]" />
           </div>
         </div>
-        {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-black/20 p-2 text-xs text-white/70">{item.body}</p>}
+        {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-surface-2 p-2 text-xs text-muted">{item.body}</p>}
         <div className="mt-4 flex items-center justify-between">
-          <button onClick={onRemove} className="text-sm text-red-300 hover:text-red-200">Remove</button>
+          <button onClick={onRemove} className="text-sm text-sg-bad hover:opacity-80">Remove</button>
           <div className="flex gap-2">
-            <button onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/10">Cancel</button>
+            <button onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-hover">Cancel</button>
             <button
               onClick={() => onSave({ name: name.trim() || item.name, start_year: yr(start), end_year: yr(end) })}
-              className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]"
+              className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1D4ED8]"
             >
               Save
             </button>
@@ -1380,55 +1513,55 @@ function LiveCard({ item, matched, onClose, onSave }: { item: DraftItem; matched
   const source = item.live?.source
   const b = item.live?.before
   const changed = hasChange(item)
-  const input = "mt-1 w-full rounded-lg border border-white/15 bg-black/20 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]"
+  const input = "mt-1 w-full rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm outline-none focus:border-[#3B82F6]"
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#26221F] p-5 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-wide text-white/50">
+      <div className="w-full max-w-sm rounded-2xl border border-border-default bg-surface p-5 text-foreground shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-wide text-muted">
           <span className="h-2.5 w-2.5 rounded-full" style={{ background: colorOf(item.kind) }} />
           {item.kind}
           {item.predicate ? ` · ${item.predicate.replace(/_/g, " ")}` : ""}
         </div>
-        <p className="text-xs text-white/55">
+        <p className="text-xs text-muted">
           {source === "self" && "Already on your timeline. A change here waits in your draft until you approve it at review."}
           {source === "tag" && (item.match_confirmed && !b?.match_confirmed ? "Someone else added this. You have confirmed it; it is approved at review." : item.match_confirmed ? "Someone else added this, and you confirmed it." : "Someone else added this to your timeline. Is it right?")}
           {source === "mention" && "An archive mention from a podcast episode. It is not on your timeline. Tell the guide the story to add it."}
         </p>
         {fields.has("name") ? (
           <>
-            <label className="mt-3 block text-xs text-white/50">Title</label>
+            <label className="mt-3 block text-xs text-muted">Title</label>
             <input value={name} onChange={(e) => setName(e.target.value)} className={input} />
           </>
         ) : (
           <p className="mt-2 text-base font-semibold">{item.name}</p>
         )}
-        {!story && matched && <p className="mt-1 text-[11px] text-white/45">Linked to {matched}</p>}
+        {!story && matched && <p className="mt-1 text-[11px] text-muted">Linked to {matched}</p>}
         {fields.has("start_year") ? (
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-xs text-white/50">{story ? "Year" : "From year"}</label>
+              <label className="block text-xs text-muted">{story ? "Year" : "From year"}</label>
               <input inputMode="numeric" value={start} onChange={(e) => setStart(e.target.value)} placeholder="e.g. 1989" className={input} />
             </div>
             {fields.has("end_year") && (
               <div>
-                <label className="block text-xs text-white/50">To year</label>
+                <label className="block text-xs text-muted">To year</label>
                 <input inputMode="numeric" value={end} onChange={(e) => setEnd(e.target.value)} placeholder="still going" className={input} />
               </div>
             )}
           </div>
         ) : (
-          <p className="mt-1 text-xs text-white/55">{item.start_year ? `${item.start_year}${item.end_year && item.end_year !== item.start_year ? ` to ${item.end_year}` : ""}` : "No year"}</p>
+          <p className="mt-1 text-xs text-muted">{item.start_year ? `${item.start_year}${item.end_year && item.end_year !== item.start_year ? ` to ${item.end_year}` : ""}` : "No year"}</p>
         )}
         {changed && b && (b.start_year !== item.start_year || b.end_year !== item.end_year) && (
-          <p className="mt-2 text-[11px] text-amber-300/80">
+          <p className="mt-2 text-[11px] text-sg-warn">
             On your timeline: {b.start_year ?? "no year"}{b.end_year ? ` to ${b.end_year}` : ""}. Waiting for review: {item.start_year ?? "no year"}{item.end_year ? ` to ${item.end_year}` : ""}.
           </p>
         )}
-        {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-black/20 p-2 text-xs text-white/70">{item.body}</p>}
+        {item.body && <p className="mt-3 max-h-32 overflow-y-auto rounded-lg bg-surface-2 p-2 text-xs text-muted">{item.body}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-white/70 hover:bg-white/10">Close</button>
+          <button onClick={onClose} className="rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-hover">Close</button>
           {fields.has("match_confirmed") && !item.match_confirmed && (
-            <button onClick={() => onSave({ match_confirmed: true })} className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]">
+            <button onClick={() => onSave({ match_confirmed: true })} className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1D4ED8]">
               Yes, that is right
             </button>
           )}
@@ -1441,7 +1574,7 @@ function LiveCard({ item, matched, onClose, onSave }: { item: DraftItem; matched
                 if (story && !p.start_year) p.start_year = item.start_year
                 onSave(p)
               }}
-              className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]"
+              className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1D4ED8]"
             >
               Save as a change
             </button>
@@ -1468,8 +1601,8 @@ function NamesToCheck({ items, catalog, onFix }: {
   )
   if (!items.length) return null
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#161413] p-3">
-      <p className="text-xs text-white/55">Names to check. Tap one to fix the spelling; the guide picks it up.</p>
+    <div className="rounded-2xl border border-border-default bg-surface p-3">
+      <p className="text-xs text-muted">Names to check. Tap one to fix the spelling; the guide picks it up.</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {items.map((i) => (
           <button
@@ -1479,10 +1612,10 @@ function NamesToCheck({ items, catalog, onFix }: {
               setOpen(open === i.id ? null : i.id)
               setText(i.name)
             }}
-            className={cn("rounded-full border px-2.5 py-1 text-xs", open === i.id ? "border-[#3B82F6] text-white" : "border-white/15 text-white/75 hover:border-white/30")}
+            className={cn("rounded-full border px-2.5 py-1 text-xs", open === i.id ? "border-[#3B82F6] text-foreground" : "border-border-default text-foreground hover:border-muted")}
           >
             <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ background: colorOf(i.kind) }} />
-            {i.name} <span className="text-white/40">✎</span>
+            {i.name} <span className="text-muted">✎</span>
           </button>
         ))}
       </div>
@@ -1502,15 +1635,15 @@ function NamesToCheck({ items, catalog, onFix }: {
               value={text}
               onChange={(e) => setText(e.target.value)}
               aria-label={`Spelling of ${current.name}`}
-              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-1.5 text-sm text-white outline-none focus:border-[#3B82F6]"
+              className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-1.5 text-sm text-foreground outline-none focus:border-[#3B82F6]"
             />
-            <button type="submit" className="rounded-lg bg-[#3B82F6] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#2563EB]">
+            <button type="submit" className="rounded-lg bg-[#2563EB] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1D4ED8]">
               Save
             </button>
           </div>
           {candidates.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="text-white/45">In the archive:</span>
+              <span className="text-muted">In the archive:</span>
               {candidates.map((c) => (
                 <button
                   key={c.id}
@@ -1519,7 +1652,7 @@ function NamesToCheck({ items, catalog, onFix }: {
                     onFix(current.id, { name: c.name, matched_type: c.type, matched_id: c.id, match_confirmed: true })
                     setOpen(null)
                   }}
-                  className="rounded-full border border-emerald-400/40 px-2 py-0.5 text-emerald-200 hover:bg-emerald-400/10"
+                  className="rounded-full border border-emerald-400/40 px-2 py-0.5 text-sg-ok hover:bg-emerald-400/10"
                   title={c.detail}
                 >
                   {c.name}

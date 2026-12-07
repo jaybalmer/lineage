@@ -48,6 +48,20 @@ type Props = {
   /** Desktop: stars shown at the fitted zoom. nodeSet holds more, ranked; zooming
    *  in reveals them (zoom for detail, instead of a thread-count slider). */
   baseCount: number
+  /** "dark" (default) is the Archive and Collective look. "light" draws for a
+   *  light panel: frame-weight stars, ink labels and strokes, halos in the
+   *  panel surface (Story Guide, which follows the member's theme). */
+  tone?: "dark" | "light"
+}
+
+/** Colors for a tone. Dark is exactly the original literals. */
+function paletteFor(tone: "dark" | "light" = "dark") {
+  const light = tone === "light"
+  return {
+    color: (t: number) => ENTITY_COLORS[TYPE_KIND[t] ?? "story"][light ? "frame" : "glow"],
+    ink: light ? "#1C1917" : "#ffffff",
+    halo: light ? "#F6F6F5" : "#1C1917",
+  }
 }
 
 type SimNode = SimulationNodeDatum & { i: number; r: number }
@@ -66,7 +80,8 @@ export default function ArchiveConstellation(props: Props) {
 
 // ── desktop: the wide sky ───────────────────────────────────────────────────
 
-function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackground, resetKey, baseCount, mobile, height: H }: Props & { height: number }) {
+function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackground, resetKey, baseCount, mobile, tone, height: H }: Props & { height: number }) {
+  const pal = paletteFor(tone)
   const wrapRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null)
@@ -217,7 +232,7 @@ function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackgr
                 y1={(l.source as SimNode).y}
                 x2={(l.target as SimNode).x}
                 y2={(l.target as SimNode).y}
-                stroke="#ffffff"
+                stroke={pal.ink}
                 strokeOpacity={lit ? (on ? 0.55 : 0.03) : 0.12}
                 strokeWidth={Math.min(4, 0.5 + l.w / 12) / Math.sqrt(k)}
               />
@@ -249,8 +264,8 @@ function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackgr
                 <circle r={n.r + 6} fill="transparent" />
                 <circle
                   r={n.r}
-                  fill={typeColor(node[0])}
-                  stroke={isSel ? "#ffffff" : "none"}
+                  fill={pal.color(node[0])}
+                  stroke={isSel ? pal.ink : "none"}
                   strokeWidth={2 / k}
                 />
                 {showLabel && (
@@ -258,9 +273,9 @@ function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackgr
                     y={-n.r - 4 / k}
                     textAnchor="middle"
                     fontSize={11 / Math.sqrt(k)}
-                    fill="#ffffff"
+                    fill={pal.ink}
                     fillOpacity={0.85}
-                    style={{ paintOrder: "stroke", stroke: "#1C1917", strokeWidth: 3 / k }}
+                    style={{ paintOrder: "stroke", stroke: pal.halo, strokeWidth: 3 / k }}
                   >
                     {node[2]}
                   </text>
@@ -283,7 +298,8 @@ function WideSky({ alt, index, nodeSet, neighbours, selected, onSelect, onBackgr
 
 // ── mobile: focused mode ────────────────────────────────────────────────────
 
-function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground }: Props) {
+function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground, tone }: Props) {
+  const pal = paletteFor(tone)
   const wrapRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(360)
   useEffect(() => {
@@ -324,7 +340,7 @@ function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground 
               y1={cy}
               x2={cx + Math.cos(a) * R}
               y2={cy + Math.sin(a) * R}
-              stroke="#ffffff"
+              stroke={pal.ink}
               strokeOpacity={0.12 + (w / maxW) * 0.35}
               strokeWidth={1 + (w / maxW) * 2.5}
             />
@@ -343,7 +359,7 @@ function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground 
             }
           }}
         >
-          <circle cx={cx} cy={cy} r={22} fill={typeColor(centre[0])} stroke="#ffffff" strokeWidth={2} />
+          <circle cx={cx} cy={cy} r={22} fill={pal.color(centre[0])} stroke={pal.ink} strokeWidth={2} />
         </g>
         <text
           x={cx}
@@ -351,8 +367,8 @@ function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground 
           textAnchor="middle"
           fontSize={14}
           fontWeight={700}
-          fill="#ffffff"
-          style={{ paintOrder: "stroke", stroke: "#1C1917", strokeWidth: 4 }}
+          fill={pal.ink}
+          style={{ paintOrder: "stroke", stroke: pal.halo, strokeWidth: 4 }}
         >
           {centre[2]}
         </text>
@@ -380,15 +396,15 @@ function FocusedRing({ alt, index, neighbours, selected, onSelect, onBackground 
             >
               {/* 44px touch target */}
               <circle cx={x} cy={y} r={22} fill="transparent" />
-              <circle cx={x} cy={y} r={r} fill={typeColor(node[0])} />
+              <circle cx={x} cy={y} r={r} fill={pal.color(node[0])} />
               <text
                 x={x}
                 y={below ? y + r + 13 : y - r - 6}
                 textAnchor="middle"
                 fontSize={11}
-                fill="#ffffff"
+                fill={pal.ink}
                 fillOpacity={0.85}
-                style={{ paintOrder: "stroke", stroke: "#1C1917", strokeWidth: 3 }}
+                style={{ paintOrder: "stroke", stroke: pal.halo, strokeWidth: 3 }}
               >
                 {node[2].length > 18 ? `${node[2].slice(0, 17)}…` : node[2]}
               </text>

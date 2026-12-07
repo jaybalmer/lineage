@@ -40,12 +40,12 @@ const STATE_LABEL: Record<ItemState, string> = {
   note: "Note",
 }
 const STATE_TONE: Record<ItemState, string> = {
-  ready: "bg-emerald-500/15 text-emerald-300",
-  saved: "bg-white/10 text-white/60",
-  on_timeline: "bg-white/10 text-white/60",
-  needs_match: "bg-amber-500/15 text-amber-300",
-  needs_year: "bg-amber-500/15 text-amber-300",
-  note: "bg-white/10 text-white/60",
+  ready: "bg-emerald-500/15 text-sg-ok",
+  saved: "bg-surface-hover text-muted",
+  on_timeline: "bg-surface-hover text-muted",
+  needs_match: "bg-amber-500/15 text-sg-warn",
+  needs_year: "bg-amber-500/15 text-sg-warn",
+  note: "bg-surface-hover text-muted",
 }
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -225,16 +225,16 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
     setSaving(false)
   }
 
-  if (loading) return <p className="py-16 text-center text-sm text-white/50">Loading your draft…</p>
-  if (error) return <p className="py-16 text-center text-sm text-red-300">{error}</p>
+  if (loading) return <p className="py-16 text-center text-sm text-muted">Loading your draft…</p>
+  if (error) return <p className="py-16 text-center text-sm text-sg-bad">{error}</p>
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-white/10 bg-[#161413] p-4">
-        <p className="text-sm text-white/85">
+      <div className="rounded-2xl border border-border-default bg-surface p-4">
+        <p className="text-sm text-foreground">
           Nothing from the Story Guide is on your timeline until you save it here. Check each item, fix anything it got wrong, then save.
         </p>
-        <p className="mt-2 text-xs text-white/55">
+        <p className="mt-2 text-xs text-muted">
           {count("ready")} ready · {count("on_timeline")} already on your timeline · {count("needs_match")} need a match · {count("needs_year")} stories need a year
           {count("saved") ? ` · ${count("saved")} saved` : ""}
           {changes.length ? ` · ${changes.length} ${changes.length === 1 ? "change" : "changes"} to your timeline` : ""}
@@ -245,17 +245,17 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
             onClick={() => {
               for (const i of live) if (states.get(i.id) === "ready" && !selected.has(i.id)) patch(i.id, { approved: true })
             }}
-            className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/80 hover:bg-white/5"
+            className="rounded-lg border border-border-default px-3 py-1.5 text-xs text-foreground hover:bg-surface-hover"
           >
             Approve all ready
           </button>
           <button type="button" onClick={() => {
             for (const i of live) if (selected.has(i.id)) patch(i.id, { approved: false })
-          }} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">
+          }} className="rounded-lg border border-border-default px-3 py-1.5 text-xs text-muted hover:bg-surface-hover">
             Clear
           </button>
           {tidy.length > 0 && (
-            <button type="button" onClick={() => setTidyOpen((o) => !o)} className="rounded-lg border border-amber-400/40 px-3 py-1.5 text-xs text-amber-200 hover:bg-amber-400/10">
+            <button type="button" onClick={() => setTidyOpen((o) => !o)} className="rounded-lg border border-amber-400/40 px-3 py-1.5 text-xs text-sg-warn hover:bg-amber-400/10">
               Tidy duplicates ({tidy.length})
             </button>
           )}
@@ -263,13 +263,13 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
             type="button"
             disabled={saving || !(chosen.length + chosenChanges.length)}
             onClick={() => void save()}
-            className="ml-auto rounded-lg bg-[#3B82F6] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+            className="ml-auto rounded-lg bg-[#2563EB] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
           >
             {saving ? "Saving…" : `Save ${chosen.length + chosenChanges.length} to my timeline`}
           </button>
         </div>
         {done && (
-          <p className={cn("mt-3 text-sm", done.failed ? "text-amber-300" : "text-emerald-300")}>
+          <p className={cn("mt-3 text-sm", done.failed ? "text-sg-warn" : "text-sg-ok")}>
             Saved {done.claims} {done.claims === 1 ? "timeline entry" : "timeline entries"} and {done.stories} {done.stories === 1 ? "story" : "stories"}
             {done.changes ? `, and updated ${done.changes} already on your timeline` : ""}.
             {done.failed ? ` ${done.failed} did not save; see the notes below.` : ""}{" "}
@@ -281,25 +281,25 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
       </div>
 
       {tidyOpen && tidy.length > 0 && (
-        <div className="rounded-2xl border border-amber-400/30 bg-[#161413] p-4">
-          <p className="text-sm text-white/85">These look like repeats. Tidying takes them out of your draft; nothing on your timeline changes, and you can undo it.</p>
-          <ul className="mt-3 space-y-1.5 text-xs text-white/75">
+        <div className="rounded-2xl border border-amber-400/30 bg-surface p-4">
+          <p className="text-sm text-foreground">These look like repeats. Tidying takes them out of your draft; nothing on your timeline changes, and you can undo it.</p>
+          <ul className="mt-3 space-y-1.5 text-xs text-foreground">
             {tidy.map((a) => (
               <li key={a.item.id}>
                 {a.type === "remove" ? (
                   <>
-                    Remove <span className="text-white">&ldquo;{a.item.name}&rdquo;</span>
-                    {a.item.start_year ? ` (${a.item.start_year})` : ""}: same as <span className="text-white">&ldquo;{a.keep.name}&rdquo;</span>
-                    <span className="text-white/45">{a.keep.status === "live" ? ", already on your timeline" : a.keep.status === "saved" ? ", already saved" : ", in your draft"}</span>
+                    Remove <span className="text-foreground">&ldquo;{a.item.name}&rdquo;</span>
+                    {a.item.start_year ? ` (${a.item.start_year})` : ""}: same as <span className="text-foreground">&ldquo;{a.keep.name}&rdquo;</span>
+                    <span className="text-muted">{a.keep.status === "live" ? ", already on your timeline" : a.keep.status === "saved" ? ", already saved" : ", in your draft"}</span>
                   </>
                 ) : a.names.length ? (
                   <>
-                    Split <span className="text-white">&ldquo;{a.item.name}&rdquo;</span> into {a.names.join(", ")}
-                    {a.existing.length ? <span className="text-white/45"> ({a.existing.join(", ")} already there)</span> : null}
+                    Split <span className="text-foreground">&ldquo;{a.item.name}&rdquo;</span> into {a.names.join(", ")}
+                    {a.existing.length ? <span className="text-muted"> ({a.existing.join(", ")} already there)</span> : null}
                   </>
                 ) : (
                   <>
-                    Remove <span className="text-white">&ldquo;{a.item.name}&rdquo;</span>: {a.existing.join(", ")} already there
+                    Remove <span className="text-foreground">&ldquo;{a.item.name}&rdquo;</span>: {a.existing.join(", ")} already there
                   </>
                 )}
               </li>
@@ -309,16 +309,16 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
             <button type="button" onClick={() => runTidy(tidy)} className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-semibold text-[#161413] hover:bg-amber-300">
               Tidy {tidy.length} {tidy.length === 1 ? "item" : "items"}
             </button>
-            <button type="button" onClick={() => setTidyOpen(false)} className="rounded-lg px-3 py-1.5 text-xs text-white/60 hover:bg-white/5">
+            <button type="button" onClick={() => setTidyOpen(false)} className="rounded-lg px-3 py-1.5 text-xs text-muted hover:bg-surface-hover">
               Not now
             </button>
           </div>
         </div>
       )}
       {tidyUndo && (
-        <p className="text-xs text-white/60">
+        <p className="text-xs text-muted">
           Tidied your draft.{" "}
-          <button type="button" onClick={undoTidy} className="underline hover:text-white">
+          <button type="button" onClick={undoTidy} className="underline hover:text-foreground">
             Undo
           </button>
         </p>
@@ -326,8 +326,8 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
 
       {changes.length > 0 && (
         <section>
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-white/45">Changes to your timeline</h2>
-          <div className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/10 bg-[#161413]">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Changes to your timeline</h2>
+          <div className="divide-y divide-border-default overflow-hidden rounded-2xl border border-border-default bg-surface">
             {changes.map((i) => (
               <div key={i.id} className="flex gap-3 px-4 py-3">
                 <input
@@ -342,22 +342,22 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(i.kind) }} />
-                    <span className="font-semibold text-white">{i.live?.before.name ?? i.name}</span>
-                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                    <span className="font-semibold text-foreground">{i.live?.before.name ?? i.name}</span>
+                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-accent-strong">
                       {i.live?.source === "tag" ? "Confirm" : "Change"}
                     </span>
-                    {i.predicate && <span className="text-[11px] text-white/45">{PREDICATE_LABELS[i.predicate as Predicate] ?? i.predicate}</span>}
-                    <button type="button" onClick={() => discardChange(i)} className="ml-auto text-xs text-white/40 hover:text-red-300">
+                    {i.predicate && <span className="text-[11px] text-muted">{PREDICATE_LABELS[i.predicate as Predicate] ?? i.predicate}</span>}
+                    <button type="button" onClick={() => discardChange(i)} className="ml-auto text-xs text-muted hover:opacity-80">
                       Discard
                     </button>
                   </div>
-                  <ul className="mt-1 space-y-0.5 text-xs text-white/70">
+                  <ul className="mt-1 space-y-0.5 text-xs text-muted">
                     {describeChange(i).map((d) => <li key={d}>{d}</li>)}
                   </ul>
-                  <p className="mt-1 text-[11px] text-white/40">
+                  <p className="mt-1 text-[11px] text-muted">
                     {i.live?.source === "tag" ? "Approves the tag someone else added. Nothing new is created." : "Updates the entry already on your timeline. Nothing new is created."}
                   </p>
-                  {results[i.id] && !results[i.id].ok && <p className="mt-1 text-xs text-red-300">{(results[i.id] as { error: string }).error}</p>}
+                  {results[i.id] && !results[i.id].ok && <p className="mt-1 text-xs text-sg-bad">{(results[i.id] as { error: string }).error}</p>}
                 </div>
               </div>
             ))}
@@ -370,8 +370,8 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
         if (!rows.length) return null
         return (
           <section key={s.label}>
-            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-white/45">{s.label}</h2>
-            <div className="divide-y divide-white/5 overflow-hidden rounded-2xl border border-white/10 bg-[#161413]">
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">{s.label}</h2>
+            <div className="divide-y divide-border-default overflow-hidden rounded-2xl border border-border-default bg-surface">
               {rows.map((i) => (
                 <ReviewRow
                   key={i.id}
@@ -390,7 +390,7 @@ export function StoryGuideReview({ me }: { me: { id: string; name: string } }) {
           </section>
         )
       })}
-      {!live.length && !changes.length && <p className="py-10 text-center text-sm text-white/50">Your draft is empty. Start a session to build it.</p>}
+      {!live.length && !changes.length && <p className="py-10 text-center text-sm text-muted">Your draft is empty. Start a session to build it.</p>}
       {mentions.length > 0 && <ArchiveMentions mentions={mentions} />}
     </div>
   )
@@ -436,7 +436,7 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
   const match = catalog ? matchedName(catalog, item.matched_type, item.matched_id) : null
   const dropped = story ? planStory(item, all, meId).dropped : []
   const predicate = item.predicate ?? DEFAULT_PREDICATE[item.kind]
-  const yearInput = "w-16 rounded-md border border-white/10 bg-black/30 px-1.5 py-1 text-xs text-white focus:border-[#3B82F6]/60 focus:outline-none disabled:opacity-50"
+  const yearInput = "w-16 rounded-md border border-border-default bg-surface-2 px-1.5 py-1 text-xs text-foreground focus:border-[#3B82F6]/60 focus:outline-none disabled:opacity-50"
 
   return (
     <div className={cn("flex gap-3 px-4 py-3", saved && "opacity-60")}>
@@ -451,22 +451,22 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(item.kind) }} />
-          <span className="font-semibold text-white">{item.name}</span>
+          <span className="font-semibold text-foreground">{item.name}</span>
           <span className={cn("rounded px-1.5 py-0.5 text-[10px] font-semibold", STATE_TONE[state])}>{STATE_LABEL[state]}</span>
-          {story && !hasMedia(item) && !saved && <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px] text-white/50">add a photo</span>}
+          {story && !hasMedia(item) && !saved && <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">add a photo</span>}
           {!saved && (
-            <button type="button" onClick={() => onPatch({ status: "removed" })} className="ml-auto text-xs text-white/40 hover:text-red-300">
+            <button type="button" onClick={() => onPatch({ status: "removed" })} className="ml-auto text-xs text-muted hover:opacity-80">
               Remove
             </button>
           )}
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-white/60">
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted">
           {!story && (
             <span>
               {match ? (
                 <>
-                  Linked to <span className="text-white/85">{match}</span>
+                  Linked to <span className="text-foreground">{match}</span>
                 </>
               ) : item.matched_id ? (
                 "Linked to a catalog entry"
@@ -508,14 +508,14 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
                 />
               </>
             )}
-            {item.approximate && item.start_year ? <span className="text-white/40">about</span> : null}
+            {item.approximate && item.start_year ? <span className="text-muted">about</span> : null}
           </label>
           {!story && PREDICATE_CHOICES[item.kind] && PREDICATE_CHOICES[item.kind].length > 1 && (
             <select
               value={predicate}
               disabled={saved}
               onChange={(e) => onPatch({ predicate: e.target.value })}
-              className="rounded-md border border-white/10 bg-black/30 px-1.5 py-1 text-xs text-white"
+              className="rounded-md border border-border-default bg-surface-2 px-1.5 py-1 text-xs text-foreground"
               aria-label="How you were connected"
             >
               {PREDICATE_CHOICES[item.kind].map((p) => (
@@ -529,7 +529,7 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
             value={item.visibility}
             disabled={saved}
             onChange={(e) => onPatch({ visibility: e.target.value as Visibility })}
-            className="rounded-md border border-white/10 bg-black/30 px-1.5 py-1 text-xs text-white"
+            className="rounded-md border border-border-default bg-surface-2 px-1.5 py-1 text-xs text-foreground"
             aria-label="Who can see it"
           >
             <option value="public">Public</option>
@@ -544,15 +544,15 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
           )}
         </div>
 
-        {story && item.body && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-white/55">{item.body}</p>}
+        {story && item.body && <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted">{item.body}</p>}
         {story && dropped.length > 0 && !saved && (
-          <p className="mt-1 text-[11px] text-amber-300/80">Links to {dropped.join(", ")} will be left off until {dropped.length > 1 ? "they are" : "it is"} matched.</p>
+          <p className="mt-1 text-[11px] text-sg-warn">Links to {dropped.join(", ")} will be left off until {dropped.length > 1 ? "they are" : "it is"} matched.</p>
         )}
-        {state === "needs_year" && <p className="mt-1 text-[11px] text-amber-300/80">Stories need at least a year to save. It stays in your draft until then.</p>}
-        {state === "on_timeline" && <p className="mt-1 text-[11px] text-white/45">You already have this on your timeline. Tick it only if this is a separate entry.</p>}
+        {state === "needs_year" && <p className="mt-1 text-[11px] text-sg-warn">Stories need at least a year to save. It stays in your draft until then.</p>}
+        {state === "on_timeline" && <p className="mt-1 text-[11px] text-muted">You already have this on your timeline. Tick it only if this is a separate entry.</p>}
         {state === "needs_match" && !saved && catalog && <FindMatch item={item} catalog={catalog} onPick={(type, id) => onPatch({ matched_type: type, matched_id: id, match_confirmed: true })} onRename={(name) => onPatch({ name })} />}
         {story && !saved && <StoryMedia item={item} meId={meId} onPatch={onPatch} />}
-        {result && !result.ok && <p className="mt-1 text-xs text-red-300">{result.error}</p>}
+        {result && !result.ok && <p className="mt-1 text-xs text-sg-bad">{result.error}</p>}
       </div>
     </div>
   )
@@ -564,28 +564,28 @@ function FindMatch({ item, catalog, onPick, onRename }: { item: DraftItem; catal
   const candidates = useMemo(() => (q.trim().length >= 2 ? findCandidates(catalog, type, q, 5) : []), [catalog, type, q])
   return (
     <div className="mt-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2">
-      <p className="text-[11px] text-white/60">Fix the spelling or find it in the catalog, or leave it in your draft for now. Nothing new is created here.</p>
+      <p className="text-[11px] text-muted">Fix the spelling or find it in the catalog, or leave it in your draft for now. Nothing new is created here.</p>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        className="mt-1.5 w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-xs text-white focus:outline-none"
+        className="mt-1.5 w-full rounded-md border border-border-default bg-surface-2 px-2 py-1 text-xs text-foreground focus:outline-none"
         aria-label="Search the catalog"
       />
       {candidates.length > 0 ? (
         <ul className="mt-1.5 space-y-1">
           {candidates.map((c) => (
             <li key={c.id}>
-              <button type="button" onClick={() => onPick(type, c.id)} className="w-full rounded-md px-2 py-1 text-left text-xs hover:bg-white/5">
-                <span className="text-white">{c.name}</span> <span className="text-white/45">{c.detail}</span>
+              <button type="button" onClick={() => onPick(type, c.id)} className="w-full rounded-md px-2 py-1 text-left text-xs hover:bg-surface-hover">
+                <span className="text-foreground">{c.name}</span> <span className="text-muted">{c.detail}</span>
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-1.5 text-[11px] text-white/40">{q.trim().length >= 2 ? "No catalog match. It stays in your draft as a catalog gap." : ""}</p>
+        <p className="mt-1.5 text-[11px] text-muted">{q.trim().length >= 2 ? "No catalog match. It stays in your draft as a catalog gap." : ""}</p>
       )}
       {q.trim().length >= 2 && q.trim() !== item.name && (
-        <button type="button" onClick={() => onRename(q.trim())} className="mt-1.5 text-[11px] text-sky-300 hover:underline">
+        <button type="button" onClick={() => onRename(q.trim())} className="mt-1.5 text-[11px] text-accent-strong hover:underline">
           Use &ldquo;{q.trim()}&rdquo; as the spelling
         </button>
       )}
