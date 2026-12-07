@@ -40,20 +40,20 @@ export function StoryMedia({ item, meId, onPatch, disabled }: { item: DraftItem;
     if (urls.length) onPatch({ photos: [...item.photos, ...urls].slice(0, MAX_PHOTOS) })
   }
 
-  const field = "w-full rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-xs text-white placeholder:text-white/30 focus:border-[#3B82F6]/60 focus:outline-none disabled:opacity-50"
+  const field = "w-full rounded-lg border border-border-default bg-surface-2 px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted focus:border-[#3B82F6]/60 focus:outline-none disabled:opacity-50"
 
   return (
     <div className="mt-2 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {item.photos.map((url) => (
-          <div key={url} className="group relative h-14 w-14 overflow-hidden rounded-lg border border-white/10">
+          <div key={url} className="group relative h-14 w-14 overflow-hidden rounded-lg border border-border-default">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={url} alt="" className="h-full w-full object-cover" />
             {!disabled && (
               <button
                 type="button"
                 onClick={() => onPatch({ photos: item.photos.filter((u) => u !== url) })}
-                className="absolute right-0.5 top-0.5 hidden rounded bg-black/70 px-1 text-[10px] text-white group-hover:block"
+                className="absolute right-0.5 top-0.5 hidden rounded bg-black/70 px-1 text-[10px] text-foreground group-hover:block"
                 aria-label="Remove photo"
               >
                 ✕
@@ -62,7 +62,7 @@ export function StoryMedia({ item, meId, onPatch, disabled }: { item: DraftItem;
           </div>
         ))}
         {item.photos.length < MAX_PHOTOS && !disabled && (
-          <label className="flex h-14 cursor-pointer items-center justify-center rounded-lg border border-dashed border-white/20 px-3 text-xs text-white/60 hover:border-white/40 hover:text-white/85">
+          <label className="flex h-14 cursor-pointer items-center justify-center rounded-lg border border-dashed border-border-default px-3 text-xs text-muted hover:border-muted hover:text-foreground">
             {uploading ? "Uploading…" : "+ Add a photo"}
             <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => void upload(e.target.files)} />
           </label>
@@ -88,7 +88,7 @@ export function StoryMedia({ item, meId, onPatch, disabled }: { item: DraftItem;
           aria-label="Link URL"
         />
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-sg-bad">{error}</p>}
     </div>
   )
 }

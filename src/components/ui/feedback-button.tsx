@@ -46,7 +46,7 @@ export function FeedbackTextLink({ includeAccount, className }: { includeAccount
       <button
         type="button"
         onClick={() => { trackFeedbackOpened("story_guide"); setOpen(true) }}
-        className={cn("text-xs text-white/50 underline-offset-2 hover:text-white hover:underline", className)}
+        className={cn("text-xs text-muted underline-offset-2 hover:text-foreground hover:underline", className)}
       >
         Tell us how it went
       </button>

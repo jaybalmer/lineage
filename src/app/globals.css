@@ -24,6 +24,17 @@
   --entity-brand: #4338ca;   --entity-brand-glow: #818cf8;
   --entity-place: #15803d;   --entity-place-glow: #4ade80;
   --entity-rider: #be123c;   --entity-rider-glow: #fb7185;
+
+  /* Theme-following entity ink: the frame weight on light, the glow weight on
+     dark. For surfaces that follow the member's theme (the Story Guide). */
+  --entity-story-ink: #6d28d9; --entity-event-ink: #b45309; --entity-board-ink: #0284c7;
+  --entity-brand-ink: #4338ca; --entity-place-ink: #15803d; --entity-rider-ink: #be123c;
+
+  /* Status marks on theme-following surfaces (Story Guide): 700 weights on light. */
+  --sg-ok: #15803d;
+  --sg-warn: #b45309;
+  --sg-bad: #b91c1c;
+  --sg-voice: #6d28d9;
 }
 
 /* Dark theme — warm charcoal */
@@ -40,6 +51,14 @@
   --accent: #3B82F6;
   --accent-strong: #60A5FA;
   --accent-tint: #1E293B;
+
+  --entity-story-ink: #a78bfa; --entity-event-ink: #fbbf24; --entity-board-ink: #38bdf8;
+  --entity-brand-ink: #818cf8; --entity-place-ink: #4ade80; --entity-rider-ink: #fb7185;
+
+  --sg-ok: #4ade80;
+  --sg-warn: #fcd34d;
+  --sg-bad: #fca5a5;
+  --sg-voice: #a78bfa;
 }
 
 @theme inline {
@@ -55,6 +74,10 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-tint: var(--accent-tint);
+  --color-sg-ok: var(--sg-ok);
+  --color-sg-warn: var(--sg-warn);
+  --color-sg-bad: var(--sg-bad);
+  --color-sg-voice: var(--sg-voice);
 }
 
 body {

@@ -28,18 +28,21 @@ export default async function StoryGuidePage() {
     : { data: null }
 
   return (
-    <div className="min-h-screen bg-[#0f0d0c] text-white">
+    <div className="min-h-screen bg-background text-foreground">
       <Nav />
       <main className="mx-auto max-w-7xl px-4 pb-16 pt-6">
-        <h1 className="text-2xl font-extrabold" style={{ fontFamily: "var(--font-display)" }}>
-          Story Guide
-        </h1>
         {user && allowed ? (
-          <div className="mt-4">
+          <div>
+            {/* The episode title is drawn by the session, beside its cover tile. */}
             <StoryGuideSession me={{ id: user.id, name: (profile?.display_name as string | undefined)?.trim() || "You" }} canTest={profile?.is_editor === true} />
           </div>
         ) : (
-          <StoryGuideNoAccess email={user ? user.email ?? "" : null} requested={Boolean(request)} />
+          <>
+            <h1 className="text-2xl font-extrabold" style={{ fontFamily: "var(--font-display)" }}>
+              Story Guide
+            </h1>
+            <StoryGuideNoAccess email={user ? user.email ?? "" : null} requested={Boolean(request)} />
+          </>
         )}
       </main>
     </div>

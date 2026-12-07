@@ -16,7 +16,7 @@
 // hollow dashed dot is the year its links suggest.
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ENTITY_COLORS, type EntityKind } from "@/lib/entity-colors"
+import type { EntityKind } from "@/lib/entity-colors"
 import { normalise } from "@/lib/story-guide/match"
 import { suggestYears } from "@/lib/story-guide/gaps"
 import { editableFields, hasChange } from "@/lib/story-guide/history"
@@ -42,7 +42,16 @@ const isActive = (i: DraftItem) => Boolean(i.start_year && i.end_year && i.end_y
 export const KIND_COLOR: Record<ItemKind, EntityKind> = {
   person: "rider", place: "place", org: "brand", event: "event", board: "board", story: "story", now: "story",
 }
-export const colorOf = (k: ItemKind) => ENTITY_COLORS[KIND_COLOR[k]].glow
+/** The entity color for a kind, following the theme: the frame weight on
+ *  light, the glow weight on dark (CSS variables in globals.css). Works in
+ *  SVG fill and stroke and in inline styles. */
+export const colorOf = (k: ItemKind) => `var(--entity-${KIND_COLOR[k]}-ink)`
+/** Theme ink for the SVG: text, strokes and the panel ground. */
+const INK = "var(--foreground)"
+const GROUND = "var(--surface)"
+const OK = "var(--sg-ok)"
+const WARN = "var(--sg-warn)"
+const BAD = "var(--sg-bad)"
 
 const SECTIONS: { key: SectionKey; label: string; kinds: ItemKind[] }[] = [
   { key: "person", label: "People", kinds: ["person"] },
@@ -97,7 +106,7 @@ function rowName(items: DraftItem[]): string {
 
 const tag = (i: DraftItem) => (onTimeline(i) ? " (on your timeline)" : unconfirmed(i) ? " (from the archive, not confirmed)" : i.status === "live" ? " (change to review)" : "")
 
-export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggleActive, onToggleApproved, sectionLabels, onRenameSection }: {
+export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggleActive, onToggleApproved, sectionLabels, onRenameSection, collapsed, onToggleSection }: {
   items: DraftItem[]
   touched: string | null
   me: string
@@ -112,6 +121,10 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
   sectionLabels?: Partial<Record<SectionKey, string>>
   /** When set, a section name can be clicked and renamed. */
   onRenameSection?: (key: SectionKey, label: string) => void
+  /** Collapsed sections (D14): the header only, no rows. Held by the caller. */
+  collapsed?: ReadonlySet<SectionKey>
+  /** Open or close one section. */
+  onToggleSection?: (key: SectionKey) => void
 }) {
   const [renaming, setRenaming] = useState<{ key: SectionKey; y: number; value: string } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -159,7 +172,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
   }, [sectionLabels, items])
 
   if (!model.total) {
-    return <p className="px-4 py-16 text-center text-sm text-white/40">Your path builds here as you talk.</p>
+    return <p className="px-4 py-16 text-center text-sm text-muted">Your path builds here as you talk.</p>
   }
 
   // 18px on the left for the approve check column.
@@ -178,27 +191,60 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
   let y0 = 64
   const body: React.ReactNode[] = []
   const labels: React.ReactNode[] = []
+  const headers: React.ReactNode[] = []
   const guides = new Map<number, number>()
 
   for (const s of model.sections) {
     const hy = y0
-    labels.push(
-      <text
-        key={`h${s.key}`}
-        x={0}
-        y={y0 + 13}
-        fill="#ffffff"
-        fillOpacity={0.45}
-        fontWeight={700}
-        className={onRenameSection ? "cursor-pointer hover:fill-opacity-80" : undefined}
-        onClick={onRenameSection ? () => setRenaming({ key: s.key, y: hy, value: s.label }) : undefined}
-      >
-        {s.label}
-        {onRenameSection && <tspan fillOpacity={0.6} dx={5} fontWeight={400}>✎</tspan>}
-        {onRenameSection && <title>Rename this section</title>}
-      </text>,
+    const shut = collapsed?.has(s.key) ?? false
+    const needYear = s.rows.filter((r) => r.undated.length > 0).length
+    const summary = `${s.rows.length}${needYear ? ` · ${needYear} ${needYear === 1 ? "needs" : "need"} a year` : ""}`
+    // Section headers are HTML over the chart, so the toggle is a real,
+    // keyboard-reachable button (D14). In test mode the chevron toggles and the
+    // label still renames (D15); otherwise the whole header row toggles.
+    const chevron = (
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={shut ? "" : "rotate-90"}>
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    )
+    const dot = <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(s.kinds[0]) }} />
+    const sum = <span className="font-light text-muted">{summary}</span>
+    headers.push(
+      <div key={`h${s.key}`} className="absolute left-0 z-10 flex h-5 items-center text-[11px]" style={{ top: hy }}>
+        {onRenameSection ? (
+          <>
+            {onToggleSection && (
+              <button type="button" aria-expanded={!shut} aria-label={`${shut ? "Expand" : "Collapse"} ${s.label}`} onClick={() => onToggleSection(s.key)} className="mr-1 flex h-5 w-5 items-center justify-center rounded text-muted hover:bg-surface-hover hover:text-foreground">
+                {chevron}
+              </button>
+            )}
+            <button type="button" onClick={() => setRenaming({ key: s.key, y: hy, value: s.label })} title="Rename this section" className="flex items-center gap-1.5 font-bold text-muted hover:text-foreground">
+              {dot}
+              {s.label} <span className="font-normal opacity-60">✎</span>
+            </button>
+            <span className="ml-2">{sum}</span>
+          </>
+        ) : (
+          <button
+            type="button"
+            aria-expanded={!shut}
+            onClick={() => onToggleSection?.(s.key)}
+            disabled={!onToggleSection}
+            className="flex items-center gap-1.5 rounded px-0.5 font-bold text-muted hover:text-foreground disabled:cursor-default"
+          >
+            {onToggleSection && chevron}
+            {dot}
+            <span>{s.label}</span>
+            {sum}
+          </button>
+        )}
+      </div>,
     )
     y0 += 20
+    if (shut) {
+      y0 += 4
+      continue
+    }
     for (const r of s.rows) {
       const cy = y0 + rh / 2
       const color = colorOf(r.kind)
@@ -213,14 +259,14 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
           y={cy + 1}
           textAnchor="end"
           dominantBaseline="middle"
-          fill="#ffffff"
+          fill={INK}
           fillOpacity={on ? 1 : rowSaved || rowDoubt ? 0.45 : r.dated.length ? 0.85 : 0.55}
           fontWeight={on ? 700 : 300}
           className="cursor-pointer"
           onClick={() => onSelect(r.items[0].id)}
         >
-          {!CHECK && rowSaved && <tspan fill="#4ade80" fillOpacity={0.9}>✓ </tspan>}
-          {!CHECK && rowDoubt && <tspan fill="#fbbf24" fillOpacity={0.9}>? </tspan>}
+          {!CHECK && rowSaved && <tspan fill={OK} fillOpacity={0.9}>✓ </tspan>}
+          {!CHECK && rowDoubt && <tspan fill={WARN} fillOpacity={0.9}>? </tspan>}
           {name}
           <title>{`${r.items.map((i) => i.name).join(" · ")}${rowSaved ? " (on your timeline)" : rowDoubt ? " (from the archive, not confirmed by you)" : ""}`}</title>
         </text>,
@@ -241,21 +287,21 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
               onClick={() => onToggleApproved?.(ask.map((i) => i.id), !all)}
             >
               <rect x={bx - 3} y={cy - 9} width={18} height={18} fill="transparent" />
-              <rect x={bx} y={cy - 6} width={12} height={12} rx={3} fill={all ? "#22c55e" : "none"} stroke={all ? "#22c55e" : no ? "#f87171" : "#ffffff"} strokeOpacity={all ? 1 : no ? 0.7 : 0.45} strokeWidth={1.5} />
-              {all && <path d={`M${bx + 2.5} ${cy} l2.5 2.5 l4.5 -5`} fill="none" stroke="#161413" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
-              {no && <path d={`M${bx + 3} ${cy - 3} l6 6 M${bx + 9} ${cy - 3} l-6 6`} stroke="#f87171" strokeOpacity={0.8} strokeWidth={1.5} strokeLinecap="round" />}
+              <rect x={bx} y={cy - 6} width={12} height={12} rx={3} fill={all ? OK : "none"} stroke={all ? OK : no ? BAD : INK} strokeOpacity={all ? 1 : no ? 0.7 : 0.45} strokeWidth={1.5} />
+              {all && <path d={`M${bx + 2.5} ${cy} l2.5 2.5 l4.5 -5`} fill="none" stroke={GROUND} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />}
+              {no && <path d={`M${bx + 3} ${cy - 3} l6 6 M${bx + 9} ${cy - 3} l-6 6`} stroke={BAD} strokeOpacity={0.8} strokeWidth={1.5} strokeLinecap="round" />}
               <title>{all ? "Approved: review will save it. Click to unapprove." : no ? "Not approved: review will leave it. Click to approve." : "Click to approve, so review saves it."}</title>
             </g>,
           )
         } else if (rowSaved) {
           labels.push(
-            <text key={`c${r.key}`} x={bx + 6} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill="#4ade80" fillOpacity={0.9} fontWeight={700}>
+            <text key={`c${r.key}`} x={bx + 6} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill={OK} fillOpacity={0.9} fontWeight={700}>
               ✓<title>Already on your timeline</title>
             </text>,
           )
         } else if (rowDoubt) {
           labels.push(
-            <text key={`c${r.key}`} x={bx + 6} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill="#fbbf24" fillOpacity={0.9} fontWeight={700}>
+            <text key={`c${r.key}`} x={bx + 6} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill={WARN} fillOpacity={0.9} fontWeight={700}>
               ?<title>From the archive, not confirmed by you</title>
             </text>,
           )
@@ -286,7 +332,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
               y={y0}
               width={(b - a + 1) * cw}
               height={rh}
-              fill="#ffffff"
+              fill={INK}
               fillOpacity={hv !== null || dg ? 0.04 : 0}
               className="cursor-crosshair"
               style={{ touchAction: "none" }}
@@ -319,9 +365,9 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
           )}
           {dg && (
             <g className="pointer-events-none">
-              <rect x={X(Math.min(dg.from, dg.to)) - cw / 2} y={cy - 6} width={(Math.abs(dg.to - dg.from) + 1) * cw} height={12} rx={3} fill={color} fillOpacity={0.5} stroke="#ffffff" strokeWidth={1.5} />
-              <text x={X(Math.min(dg.from, dg.to))} y={cy - 9} textAnchor="middle" fill="#ffffff" fontWeight={700} fontSize={10}>{Math.min(dg.from, dg.to)}</text>
-              {dg.to !== dg.from && <text x={X(Math.max(dg.from, dg.to))} y={cy - 9} textAnchor="middle" fill="#ffffff" fontWeight={700} fontSize={10}>{Math.max(dg.from, dg.to)}</text>}
+              <rect x={X(Math.min(dg.from, dg.to)) - cw / 2} y={cy - 6} width={(Math.abs(dg.to - dg.from) + 1) * cw} height={12} rx={3} fill={color} fillOpacity={0.5} stroke={INK} strokeWidth={1.5} />
+              <text x={X(Math.min(dg.from, dg.to))} y={cy - 9} textAnchor="middle" fill={INK} fontWeight={700} fontSize={10}>{Math.min(dg.from, dg.to)}</text>
+              {dg.to !== dg.from && <text x={X(Math.max(dg.from, dg.to))} y={cy - 9} textAnchor="middle" fill={INK} fontWeight={700} fontSize={10}>{Math.max(dg.from, dg.to)}</text>}
             </g>
           )}
           {guess !== undefined && guess >= a && guess <= b && hv === null && (
@@ -329,8 +375,8 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
           )}
           {hv !== null && (
             <g className="pointer-events-none">
-              <circle cx={X(hv)} cy={cy} r={5} fill={color} fillOpacity={0.6} stroke="#ffffff" strokeWidth={1.5} />
-              <text x={X(hv)} y={cy - 9} textAnchor="middle" fill="#ffffff" fontWeight={700} fontSize={10}>{hv}</text>
+              <circle cx={X(hv)} cy={cy} r={5} fill={color} fillOpacity={0.6} stroke={INK} strokeWidth={1.5} />
+              <text x={X(hv)} y={cy - 9} textAnchor="middle" fill={INK} fontWeight={700} fontSize={10}>{hv}</text>
             </g>
           )}
           {pts.length > 1 && <line x1={X(Math.min(...pts))} x2={X(Math.max(...pts))} y1={cy} y2={cy} stroke={color} strokeWidth={2} opacity={0.4} />}
@@ -348,7 +394,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
                 rx={3}
                 fill={color}
                 fillOpacity={i.id === touched ? 0.5 : onTimeline(i) || unconfirmed(i) ? 0.12 : 0.28}
-                stroke={i.id === touched ? "#ffffff" : color}
+                stroke={i.id === touched ? INK : color}
                 strokeOpacity={i.id === touched ? 1 : 0.6}
                 strokeDasharray={(i.approximate || unconfirmed(i)) && i.id !== touched ? "3 3" : undefined}
                 opacity={dg ? 0.25 : 1}
@@ -370,7 +416,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
                 r={i.id === touched ? 6.5 : 5}
                 fill={unconfirmed(i) ? "none" : color}
                 fillOpacity={onTimeline(i) && i.id !== touched ? 0.35 : 1}
-                stroke={i.id === touched ? "#ffffff" : unconfirmed(i) ? color : "#1C1917"}
+                stroke={i.id === touched ? INK : unconfirmed(i) ? color : GROUND}
                 strokeWidth={2}
                 strokeDasharray={unconfirmed(i) && i.id !== touched ? "2 2" : undefined}
                 opacity={dg ? 0.25 : 1}
@@ -386,7 +432,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
               x={W - RIGHT + 8}
               y={cy + 1}
               dominantBaseline="middle"
-              fill="#ffffff"
+              fill={INK}
               fillOpacity={r.undated.some((i) => i.id === touched) ? 0.95 : 0.4}
               fontWeight={r.undated.some((i) => i.id === touched) ? 700 : 300}
               className="cursor-pointer"
@@ -402,7 +448,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
             return (
               <g className="cursor-pointer" role="switch" aria-checked={on} aria-label={`${activeItem.name} still going`} onClick={() => onToggleActive?.(activeItem.id, !on)}>
                 <rect x={px} y={cy - 8} width={46} height={16} rx={8} fill={on ? color : "none"} fillOpacity={on ? 0.85 : 0} stroke={color} strokeOpacity={on ? 1 : 0.5} />
-                <text x={px + 23} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill={on ? "#161413" : "#ffffff"} fillOpacity={on ? 1 : 0.55} fontWeight={on ? 700 : 300} fontSize={10}>
+                <text x={px + 23} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fill={on ? GROUND : INK} fillOpacity={on ? 1 : 0.55} fontWeight={on ? 700 : 300} fontSize={10}>
                   Active
                 </text>
                 <title>{on ? `Still going: runs to ${MAX_YEAR}. Click to end it at ${activeItem.start_year}.` : `Click if ${activeItem.name} is still going: it runs to ${MAX_YEAR}.`}</title>
@@ -423,7 +469,7 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
 
   return (
     <div ref={wrapRef} className="w-full">
-      <p className="px-1 pb-2 text-xs text-white/50">
+      <p className="px-1 pb-2 text-xs text-muted">
         {model.undated > 0
           ? `${model.undated} of ${model.total} still need a year. ${onSetYears ? "Click a row at a year to place it, or drag for a run of years; a dashed dot is the year its links suggest." : "Tap any one to add it."}`
           : `All ${model.total} have a year.`}
@@ -436,47 +482,48 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
             {years
               .filter((y) => y % yearStep === 0 && X(y) - L >= 14)
               .map((y) => (
-                <text key={`yl${y}`} x={X(y)} y={12} textAnchor="middle" fill="#ffffff" fillOpacity={0.45}>
+                <text key={`yl${y}`} x={X(y)} y={12} textAnchor="middle" fill={INK} fillOpacity={0.45}>
                   {y}
                 </text>
               ))}
-            <line x1={X(a)} x2={X(b)} y1={44} y2={44} stroke={ENTITY_COLORS.rider.glow} strokeWidth={2} />
+            <line x1={X(a)} x2={X(b)} y1={44} y2={44} stroke={colorOf("person")} strokeWidth={2} />
             {years.map((y) => {
               const v = model.ownStories.get(y) ?? 0
               if (!v) return null
               const bh = 4 + (v / mx) * 20
-              return <rect key={`b${y}`} x={X(y) - cw / 2 + 1.5} y={44 - bh} width={cw - 3} height={bh} rx={3} fill={ENTITY_COLORS.rider.glow}><title>{`${y}: ${v} ${v > 1 ? "stories" : "story"}`}</title></rect>
+              return <rect key={`b${y}`} x={X(y) - cw / 2 + 1.5} y={44 - bh} width={cw - 3} height={bh} rx={3} fill={colorOf("person")}><title>{`${y}: ${v} ${v > 1 ? "stories" : "story"}`}</title></rect>
             })}
-            <text x={W - RIGHT + 8} y={40} fill="#ffffff" fillOpacity={0.4}>
+            <text x={W - RIGHT + 8} y={40} fill={INK} fillOpacity={0.4}>
               no year
             </text>
             {onToggleActive && (
-              <text x={W - 29} y={40} textAnchor="middle" fill="#ffffff" fillOpacity={0.4}>
+              <text x={W - 29} y={40} textAnchor="middle" fill={INK} fillOpacity={0.4}>
                 to now
               </text>
             )}
             {[...guides].map(([y, cy]) => (
-              <line key={`g${y}`} x1={X(y)} x2={X(y)} y1={46} y2={cy} stroke="#ffffff" strokeOpacity={0.07} />
+              <line key={`g${y}`} x1={X(y)} x2={X(y)} y1={46} y2={cy} stroke={INK} strokeOpacity={0.07} />
             ))}
             {body}
           </svg>
         </div>
         {/* Pinned names, same coordinates as the chart, over its left margin. */}
         <svg width={L + 8} height={H} viewBox={`-8 0 ${L + 8} ${H}`} aria-hidden="true" style={{ fontFamily: FONT, fontSize: 11 }} className="pointer-events-none absolute left-0 top-0 select-none">
-          <rect x={-8} y={0} width={L + 2} height={H} fill="#161413" opacity={0.95} />
-          <text x={L - 10} y={42} textAnchor="end" fill="#ffffff" fontWeight={700} fontSize={13}>
+          <rect x={-8} y={0} width={L + 2} height={H} fill={GROUND} opacity={0.95} />
+          <text x={L - 10} y={42} textAnchor="end" fill={INK} fontWeight={700} fontSize={13}>
             {meName}
           </text>
           {CHECK > 0 && (
-            <text x={2} y={58} textAnchor="middle" fill="#ffffff" fillOpacity={0.4} fontSize={9}>
+            <text x={2} y={58} textAnchor="middle" fill={INK} fillOpacity={0.4} fontSize={9}>
               OK
             </text>
           )}
           <g className="pointer-events-auto">{labels}</g>
         </svg>
+        {headers}
         {renaming && onRenameSection && (
           <form
-            className="absolute left-0"
+            className="absolute left-0 z-20"
             style={{ top: renaming.y, width: L + 40 }}
             onSubmit={(e) => {
               e.preventDefault()
@@ -493,13 +540,13 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
               onChange={(e) => setRenaming({ ...renaming, value: e.target.value })}
               onBlur={(e) => { if (e.currentTarget.isConnected) e.currentTarget.form?.requestSubmit() }}
               onKeyDown={(e) => { if (e.key === "Escape") setRenaming(null) }}
-              className="w-full rounded border border-amber-300/60 bg-[#161413] px-1.5 py-0.5 text-[11px] font-bold text-white focus:outline-none"
+              className="w-full rounded border border-amber-300/60 bg-surface px-1.5 py-0.5 text-[11px] font-bold text-foreground focus:outline-none"
             />
           </form>
         )}
       </div>
-      <details className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
-        <summary className="cursor-pointer select-none text-white/50 hover:text-white">Path key</summary>
+      <details className="px-1 pt-1 text-[11px] leading-relaxed text-muted">
+        <summary className="cursor-pointer select-none text-muted hover:text-foreground">Path key</summary>
         <p className="pt-1">Click a year on a row to set it, drag across years for a run. Active runs it to now. Check a row on the left to approve it for review. Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: already on your timeline. Hollow with a question mark: from the archive, not confirmed by you. Bright: new in this draft, or a change to review. The top row is your stories per year.</p>
       </details>
     </div>

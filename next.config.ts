@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/revenue", destination: "/equity", permanent: true },
       { source: "/revenue/distributions", destination: "/equity", permanent: true },
+      // Short link to share the Story Guide (Jay, Dec 7). Temporary (307), so
+      // it can become the page's own address later without stale browser caches.
+      { source: "/story-guide", destination: "/me/story-guide", permanent: false },
     ];
   },
   async headers() {
