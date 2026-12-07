@@ -50,6 +50,11 @@ export async function PATCH(
       return NextResponse.json({ error: "status must be draft or published" }, { status: 400 })
     }
     patch.status = b.status
+    // An editor re-publishing a row the member refuted ("Not me") clears the refute.
+    if (b.status === "published") {
+      patch.refuted_by = null
+      patch.refuted_at = null
+    }
   }
   if ("subject_type" in b) {
     if (!MENTION_SUBJECT_TYPES.includes(b.subject_type as MentionSubjectType)) {

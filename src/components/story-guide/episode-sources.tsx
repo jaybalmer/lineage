@@ -2,11 +2,14 @@
 
 // "Sources for this episode" (episode page brief, A4): what the guide builds
 // on before the chat starts. The FNRad archive card lists the member's
-// published podcast mentions (read-only in Part A; Part B adds "That's me" and
-// "Not me"); the Linestry profile card counts what is already on their
-// timeline, by type.
+// published podcast mentions with "That's me" and "Not me" (Part B, via
+// POST /api/me/mentions/[id]); the Linestry profile card counts what is
+// already on their timeline, by type.
 
 import { useState } from "react"
+import { SearchPicker } from "@/components/ui/search-picker"
+import { useLineageStore } from "@/store/lineage-store"
+import { cn } from "@/lib/utils"
 import { editableFields } from "@/lib/story-guide/history"
 import type { ArchiveMention } from "@/lib/story-guide/server"
 import type { DraftItem, ItemKind } from "@/lib/story-guide/types"
@@ -43,12 +46,78 @@ export function profileSummary(items: DraftItem[]): ProfileSummary {
 
 const FIRST_ROWS = 4
 
-export function EpisodeSources({ mentions, archiveTotal, profile }: { mentions: ArchiveMention[]; archiveTotal: number; profile: ProfileSummary }) {
+type RowState = {
+  state: "open" | "confirmed" | "refuted"
+  busy?: boolean
+  error?: string
+  /** After "Name who it is". */
+  handed?: { kind: "sent" | "already_there"; name: string }
+}
+
+type ActionResult = { mention?: { confirmed: boolean; refuted: boolean }; handed_on?: "sent" | "already_there" | null; handed_to?: string; error?: string }
+
+async function post(id: string, body: Record<string, unknown>): Promise<ActionResult> {
+  const r = await fetch(`/api/me/mentions/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null)
+  const d = ((await r?.json().catch(() => null)) ?? {}) as ActionResult
+  if (!r?.ok) return { error: d.error ?? "That did not go through. Try again." }
+  return d
+}
+
+export function EpisodeSources({ mentions, archiveTotal, profile, meId, disabled, onRefuted, onRestored }: {
+  mentions: ArchiveMention[]
+  archiveTotal: number
+  profile: ProfileSummary
+  meId: string
+  /** True while a session is live (the card is only shown when ready anyway). */
+  disabled?: boolean
+  /** A mention came off their record: drop it from the draft views. */
+  onRefuted: (id: string) => void
+  /** An undone refute: the mention is back; refetch the session. */
+  onRestored: () => void
+}) {
   const [all, setAll] = useState(false)
+  const [rows, setRows] = useState<Record<string, RowState>>(() =>
+    Object.fromEntries(mentions.map((m) => [m.id, { state: m.confirmed ? "confirmed" : "open" } as RowState])),
+  )
+  const [naming, setNaming] = useState<string | null>(null)
+  const { catalog, catalogLoaded } = useLineageStore()
+  const stateOf = (id: string): RowState => rows[id] ?? { state: "open" }
+  const patchRow = (id: string, p: Partial<RowState>) => setRows((r) => ({ ...r, [id]: { ...(r[id] ?? { state: "open" }), ...p } }))
+
+  // Optimistic, with rollback and an inline error on failure (B4).
+  const act = async (id: string, action: "confirm" | "refute" | "undo") => {
+    const before = stateOf(id)
+    const next: RowState["state"] = action === "confirm" ? "confirmed" : action === "refute" ? "refuted" : "open"
+    patchRow(id, { state: next, busy: true, error: undefined, ...(action === "undo" ? { handed: undefined } : {}) })
+    const d = await post(id, { action })
+    if (d.error) {
+      patchRow(id, { ...before, busy: false, error: d.error })
+      return
+    }
+    patchRow(id, { busy: false })
+    if (action === "refute") onRefuted(id)
+    if (action === "undo" && before.state === "refuted") onRestored()
+  }
+
+  const nameWho = async (id: string, personId: string) => {
+    setNaming(null)
+    patchRow(id, { busy: true, error: undefined })
+    const d = await post(id, { action: "refute", person_id: personId })
+    if (d.error) {
+      patchRow(id, { busy: false, error: d.error })
+      return
+    }
+    patchRow(id, { busy: false, handed: d.handed_on ? { kind: d.handed_on, name: d.handed_to ?? "them" } : undefined })
+  }
+
+  const people = catalog.people.filter((p) => p.id !== meId).map((p) => ({ id: p.id, label: p.display_name }))
+  const states = mentions.map((m) => stateOf(m.id).state)
+  const confirmedN = states.filter((x) => x === "confirmed").length
+  const refutedN = states.filter((x) => x === "refuted").length
   const showArchive = archiveTotal > 0 && mentions.length > 0
   const showProfile = profile.total > 0
   if (!showArchive && !showProfile) return null
-  const rows = all ? mentions : mentions.slice(0, FIRST_ROWS)
+  const shown = all ? mentions : mentions.slice(0, FIRST_ROWS)
   return (
     <section aria-labelledby="sources-heading">
       <h2 id="sources-heading" className="text-lg font-bold text-foreground" style={{ fontFamily: "var(--font-display)" }}>
@@ -59,12 +128,18 @@ export function EpisodeSources({ mentions, archiveTotal, profile }: { mentions: 
           <section id="sources-archive" className="scroll-mt-20 rounded-2xl border border-border-default bg-surface p-4 md:col-span-1">
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="text-sm font-semibold text-foreground">FNRad archive</h3>
-              <span className="text-xs text-muted">{archiveTotal} {archiveTotal === 1 ? "mention" : "mentions"}</span>
+              <span className="text-right text-xs text-muted">
+                {archiveTotal} {archiveTotal === 1 ? "mention" : "mentions"}, {confirmedN} confirmed, {refutedN} not you
+              </span>
             </div>
-            <p className="mt-0.5 text-xs text-muted">Times your name came up on the podcast.</p>
+            <p className="mt-0.5 text-xs text-muted">
+              Times your name came up on the podcast. Confirm the ones that are you. &ldquo;Not me&rdquo; takes a mention off your record everywhere: this chat, the FNRad archive and your Linestry.
+            </p>
             <ul className="mt-3 divide-y divide-border-default">
-              {rows.map((m) => (
-                <li key={m.id} className="py-2.5 first:pt-0 last:pb-0">
+              {shown.map((m) => {
+                const st = stateOf(m.id)
+                return (
+                <li key={m.id} className={cn("py-2.5 first:pt-0 last:pb-0", st.state === "refuted" && "opacity-60")}>
                   <p className="text-xs text-muted">
                     {m.episode}
                     {m.seconds !== null ? `, at ${clock(m.seconds)}` : ""}
@@ -72,8 +147,66 @@ export function EpisodeSources({ mentions, archiveTotal, profile }: { mentions: 
                   </p>
                   {m.story_title && <p className="mt-0.5 text-sm font-medium text-foreground">{m.story_title}</p>}
                   {m.excerpt && <p className="mt-0.5 text-xs leading-relaxed text-foreground">{m.excerpt}</p>}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {st.state === "open" ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={disabled || st.busy}
+                          onClick={() => act(m.id, "confirm")}
+                          className="flex h-11 items-center gap-1.5 rounded-lg border border-border-default bg-background px-3 text-sm font-medium text-foreground hover:bg-surface-hover disabled:opacity-40"
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
+                          That&rsquo;s me
+                        </button>
+                        <button
+                          type="button"
+                          disabled={disabled || st.busy}
+                          onClick={() => act(m.id, "refute")}
+                          className="h-11 rounded-lg border border-border-default px-3 text-sm text-muted hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+                        >
+                          Not me
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className={cn("text-sm", st.state === "confirmed" ? "font-medium text-sg-ok" : "text-muted")}>
+                          {st.state === "confirmed" ? "Confirmed" : "Not you, back to unclaimed"}
+                        </span>
+                        {st.state === "refuted" && !st.handed && (
+                          <button type="button" disabled={disabled || st.busy} onClick={() => setNaming(naming === m.id ? null : m.id)} className="h-11 rounded-lg border border-border-default px-3 text-sm text-foreground hover:bg-surface-hover disabled:opacity-40">
+                            Name who it is
+                          </button>
+                        )}
+                        {st.handed && (
+                          <span className="text-sm text-foreground">
+                            {st.handed.kind === "sent" ? `Sent on to ${st.handed.name}` : `${st.handed.name} is already on this one`}
+                          </span>
+                        )}
+                        <button type="button" disabled={disabled || st.busy} onClick={() => act(m.id, "undo")} className="h-11 px-2 text-sm text-accent-strong underline-offset-2 hover:underline disabled:opacity-40">
+                          Undo
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {naming === m.id && (
+                    <div className="mt-2 max-w-sm">
+                      <p className="mb-1.5 text-xs text-muted">Pick a rider already on Linestry. This is optional.</p>
+                      <SearchPicker
+                        items={people}
+                        selected={[]}
+                        single
+                        onToggle={(pid) => void nameWho(m.id, pid)}
+                        getLabel={(p) => p.label}
+                        placeholder="Search riders"
+                        loading={!catalogLoaded}
+                      />
+                    </div>
+                  )}
+                  {st.error && <p className="mt-1.5 text-xs text-sg-bad" role="alert">{st.error}</p>}
                 </li>
-              ))}
+                )
+              })}
             </ul>
             {mentions.length > FIRST_ROWS && (
               <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 text-xs font-medium text-accent-strong underline-offset-2 hover:underline">

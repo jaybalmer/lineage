@@ -134,8 +134,13 @@ export function EpisodeView({ instance }: { instance: Event }) {
       body: JSON.stringify({ ids, status }),
     }).catch(() => null)
     if (!res?.ok) return
-    const idSet = new Set(ids)
+    // Only the rows the server changed: publishing skips rows the member
+    // refuted ("Not me").
+    const changed = (await res.json().catch(() => null)) as Mention[] | null
+    const idSet = new Set(Array.isArray(changed) ? changed.map((m) => m.id) : ids)
     setMentions((all) => all.map((m) => (idSet.has(m.id) ? { ...m, status } : m)))
+    const skipped = Number(res.headers.get("X-Skipped-Refuted") ?? 0)
+    if (skipped > 0) alert(`${skipped} ${skipped === 1 ? "mention was" : "mentions were"} left as draft: the person said "Not me". Re-publish one from its editor if that was wrong.`)
   }
 
   async function removeMention(mention: Mention) {

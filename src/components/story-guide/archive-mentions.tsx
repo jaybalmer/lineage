@@ -1,9 +1,8 @@
 "use client"
 
 // Published podcast mentions of the person (brief Phase 2 "Existing
-// mentions"). Read-only for now: mention self-management has not shipped, so
-// the person can see what the archive already says but cannot confirm, fix or
-// refute it here yet.
+// mentions"), on the review screen. Read-only here: confirming and "Not me"
+// live on the episode page's FNRad archive card.
 
 import type { ArchiveMention } from "@/lib/story-guide/server"
 
@@ -15,7 +14,7 @@ export function ArchiveMentions({ mentions, compact }: { mentions: ArchiveMentio
     <div className="rounded-2xl border border-border-default bg-surface p-4">
       <p className="text-sm font-semibold text-foreground">The archive already mentions you</p>
       <p className="mt-0.5 text-xs text-muted">
-        From podcast episodes in the archive. Is this you? Confirming or fixing these comes in a later version; for now they are shown so you and the guide can build on them.
+        From podcast episodes in the archive. Confirm them, or say &ldquo;Not me&rdquo;, on the Story Guide page.
       </p>
       <ul className={compact ? "mt-2 max-h-40 space-y-1.5 overflow-y-auto" : "mt-3 space-y-2"}>
         {mentions.map((m) => (

@@ -34,7 +34,7 @@ ${opts.gaps ?? "- Ask what they would most like to add to their snowboard timeli
   const archive = opts.mentions
     ? `
 # What the archive already has on them
-These are moments from podcast episodes in the archive where ${name} is mentioned. They are not in their draft. Use them to prompt stories ("The archive has you on FNRad talking about getting boards allowed at Sunshine. What happened there?"), one at a time, when it fits the thread. Only say what is written here; do not add details. If they say it was not them or it is wrong, accept it, do not record it, and move on: they can fix the archive later.
+These are moments from podcast episodes in the archive where ${name} is mentioned. They are not in their draft. Use them to prompt stories ("The archive has you on FNRad talking about getting boards allowed at Sunshine. What happened there?"), one at a time, when it fits the thread. Only say what is written here; do not add details. Lines marked "confirmed" are ones they have said are them. If they say one was not them or it is wrong, accept it, do not record it, and move on: they can press "Not me" on the episode page to take it off their record. Never record or change a mention yourself.
 ${opts.mentions}
 `
     : ""
@@ -113,11 +113,11 @@ ${resume}${archive}`
 }
 
 /** Published podcast mentions as lines for the instructions (at most 12). */
-export function mentionsForInstructions(mentions: { episode: string; excerpt: string | null; story_title: string | null; year: number | null }[]): string | null {
+export function mentionsForInstructions(mentions: { episode: string; excerpt: string | null; story_title: string | null; year: number | null; confirmed?: boolean }[]): string | null {
   if (!mentions.length) return null
   return mentions
     .slice(0, 12)
-    .map((m) => `- ${m.episode}${m.year ? ` (${m.year})` : ""}: ${[m.story_title, m.excerpt].filter(Boolean).join(". ").slice(0, 280)}`)
+    .map((m) => `- ${m.confirmed ? "(confirmed) " : ""}${m.episode}${m.year ? ` (${m.year})` : ""}: ${[m.story_title, m.excerpt].filter(Boolean).join(". ").slice(0, 280)}`)
     .join("\n")
 }
 

@@ -106,17 +106,17 @@ export async function loadDraft(db: SupabaseClient, userId: string): Promise<Dra
   return ((data ?? []) as DraftItem[]).map((i) => ({ ...i, links: Array.isArray(i.links) ? i.links : [], photos: Array.isArray(i.photos) ? i.photos : [] }))
 }
 
-export type ArchiveMention = { id: string; episode: string; excerpt: string | null; story_title: string | null; year: number | null; seconds: number | null }
+export type ArchiveMention = { id: string; episode: string; excerpt: string | null; story_title: string | null; year: number | null; seconds: number | null; confirmed: boolean }
 
 /**
  * Published podcast mentions of this person (brief Phase 2 "Existing
- * mentions"). Read-only: mention self-management has not shipped, so the
- * person can see them but not confirm, fix or refute them yet.
+ * mentions"). The person confirms or refutes them on the episode page
+ * (POST /api/me/mentions/[id]); a refuted row is draft, so it drops out here.
  */
 export async function loadMentions(db: SupabaseClient, userId: string): Promise<ArchiveMention[]> {
   const { data } = await db
     .from("mentions")
-    .select("id, excerpt, story_title, story_start_year, timestamp_seconds, episode_event_id")
+    .select("id, excerpt, story_title, story_start_year, timestamp_seconds, episode_event_id, confirmed_at")
     .eq("subject_type", "person")
     .eq("subject_id", userId)
     .eq("status", "published")
@@ -133,6 +133,7 @@ export async function loadMentions(db: SupabaseClient, userId: string): Promise<
     story_title: (r.story_title as string | null) ?? null,
     year: (r.story_start_year as number | null) ?? null,
     seconds: (r.timestamp_seconds as number | null) ?? null,
+    confirmed: Boolean(r.confirmed_at),
   }))
 }
 

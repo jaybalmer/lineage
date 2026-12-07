@@ -40,7 +40,7 @@ export type RawStory = {
   on_timeline: boolean | null
 }
 
-export type RawMention = { id: string; episode: string; story_title: string | null; excerpt: string | null; year: number | null }
+export type RawMention = { id: string; episode: string; story_title: string | null; excerpt: string | null; year: number | null; confirmed?: boolean }
 
 /** The four-digit year at the start of a claim or story date ("1986-03" is 1986). */
 export const yearOf = (d: string | null | undefined): number | null => {
@@ -162,7 +162,7 @@ export function buildHistory(input: { meId: string; claims: RawClaim[]; stories:
 
   const mentions = input.mentions
     .map((m) =>
-      liveItem(`mention:${m.id}`, "mention", false, {
+      liveItem(`mention:${m.id}`, "mention", Boolean(m.confirmed), {
         kind: "story",
         name: m.story_title?.trim() || `Mentioned on ${m.episode}`,
         start_year: m.year,
@@ -233,7 +233,7 @@ export function refuseEdit(i: DraftItem, fields: string[]): string | null {
   const ok = editableFields(i)
   const bad = fields.filter((f) => !ok.has(f))
   if (!bad.length) return null
-  if (i.live.source === "mention") return "That is an archive mention, not something on their timeline. If they tell it, record it as a new story item. If it is wrong, accept that and move on."
+  if (i.live.source === "mention") return "That is an archive mention, not something on their timeline. If they tell it, record it as a new story item. If it is wrong, accept that and move on: they can press Not me on the episode page."
   if (i.live.source === "tag") return "Someone else added that one, so only they can change it. If the guest says it is right, call update_item with match_confirmed true. If it is wrong, accept it and move on: they can decline it in their tags inbox."
   return "That is already on their timeline. Only its years (and a story's title and text) can be changed here. If this is a different thing, add a new item."
 }
@@ -350,7 +350,7 @@ export function historyGapQuestions(items: DraftItem[], max = 4): string[] {
 /** How a line in the guide's summary describes where an item stands. */
 export function liveNote(i: DraftItem): string {
   if (!i.live) return ""
-  if (i.live.source === "mention") return ", archive mention (not on their timeline, unconfirmed)"
+  if (i.live.source === "mention") return i.match_confirmed ? ", archive mention they confirmed is them (not on their timeline yet)" : ", archive mention (not on their timeline, unconfirmed)"
   if (i.live.source === "tag") return i.match_confirmed ? ", added by someone else, confirmed" : ", added by someone else, NOT confirmed yet"
   return hasChange(i) ? ", on their timeline, with a change waiting for their review" : ", on their timeline"
 }
