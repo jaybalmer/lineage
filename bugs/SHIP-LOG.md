@@ -4237,3 +4237,15 @@ Piece E of features/story-guide-first-testers-brief-v2.md. Four intro cards (onc
 - tsc: clean
 
 Piece F of features/story-guide-first-testers-brief-v2.md. GET /api/feed/joins (non-archived members, plus-aliased test emails excluded, claimed flag from merge_log or approved claim_requests, published mention count) + JoinCard merged into the feed All filter by join time in both sorts. Feed is global, so joins are too; private-profile members not excluded (D7 flag). Browser-verified on the feed.
+
+## 2026-12-07 - Story Guide episode page, Part A (#368)
+- type: feature
+- pr: 368
+- branch: feat/story-guide-episode-page-a
+- ids: none
+- scope: story-guide-episode-page-a
+- migration: none
+- status: merged
+- tsc: clean
+
+Part A of briefs/story-guide-episode-page-brief-v1.md. Guide follows the member's theme (theme-following --entity-*-ink and --sg-* tokens; colorOf returns a CSS var), episode header with cover tile and Guest/Topic/Host/Sources, Sources cards (exact archive_total on the session GET), slim live header, Connections filter chips, collapsible Timeline sections, ArchiveConstellation tone prop (default dark unchanged). Plus /story-guide 307 short link to /me/story-guide (Jay, mid-session). Browser-verified on a temp page with a stubbed session GET in both themes and at 375px; live voice session and signed-in review page not exercised.
