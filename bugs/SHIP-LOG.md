@@ -4285,3 +4285,15 @@ Jay approved the merge (squash 6558332). Supersedes the pending entry above. Pos
 - tsc: clean
 
 Follow-up 1 of briefs/story-guide-episode-page-brief-v1.md: MentionRow (timeline context) shows That's me / Not me / Undo on the signed-in member's own published mentions, via the existing POST /api/me/mentions/[id]. Merge held for Jay (widens where members can take mentions down). Verified on a stubbed temp page; real endpoint on a rider page not exercised.
+
+## 2026-12-07 - Rider page That's me / Not me merged (#370)
+- type: feature
+- pr: 370
+- branch: feat/rider-page-not-me
+- ids: none
+- scope: story-guide-episode-page-followup-1
+- migration: none
+- status: merged
+- tsc: clean
+
+Jay approved the merge (squash cbbf30c). Supersedes the pending entry above.
