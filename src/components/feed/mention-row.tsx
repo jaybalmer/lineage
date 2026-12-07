@@ -11,6 +11,9 @@
 //                       additionally get the draft badge, edit, and remove.
 //   context="timeline"  a person's timeline. The EPISODE leads ("Mentioned on
 //                       FNRad #142"), because the reader already knows who.
+//                       A mention of the signed-in member gets a small check
+//                       ("That's me") and "Not me" (episode page brief,
+//                       follow-up 1), through POST /api/me/mentions/[id].
 //
 // Compact row, deliberately NOT a .postcard: mentions are third-party pointers,
 // not authored moments, and should read lighter than a story card.
@@ -84,7 +87,12 @@ export function MentionRow({
 }) {
   const [expanded, setExpanded] = useState(false)
   const catalog = useLineageStore((s) => s.catalog)
+  const activePersonId = useLineageStore((s) => s.activePersonId)
   const personHref = usePersonHref()
+  // Owner actions: a published timeline mention of the signed-in member.
+  const isOwn =
+    context === "timeline" && mention.subject_type === "person" && mention.status === "published" &&
+    Boolean(activePersonId) && mention.subject_id === activePersonId
 
   // Sync to the group's Expand all / Collapse all during render (not in an
   // effect) to stay clear of react-hooks/set-state-in-effect, matching the
@@ -175,6 +183,8 @@ export function MentionRow({
           )}
         </button>
 
+        {isOwn && <OwnMentionActions mention={mention} />}
+
         {context === "episode" && isEditor && (
           <div className="flex items-center gap-2 flex-shrink-0">
             {onEdit && (
@@ -236,6 +246,80 @@ export function MentionRow({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+type OwnState = "open" | "confirmed" | "refuted"
+
+/**
+ * "That's me" and "Not me" on your own mention, kept small so the row still
+ * reads as a pointer. Not me takes it off your record everywhere (the row goes
+ * to draft); naming who it really is happens on the Story Guide page.
+ * Optimistic, with rollback and a short error on failure.
+ */
+function OwnMentionActions({ mention }: { mention: Mention }) {
+  const [state, setState] = useState<OwnState>(mention.confirmed_at ? "confirmed" : "open")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const act = async (action: "confirm" | "refute" | "undo") => {
+    const before = state
+    setState(action === "confirm" ? "confirmed" : action === "refute" ? "refuted" : "open")
+    setBusy(true)
+    setError(null)
+    const res = await fetch(`/api/me/mentions/${mention.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    }).catch(() => null)
+    setBusy(false)
+    if (!res?.ok) {
+      const d = (await res?.json().catch(() => null)) as { error?: string } | null
+      setState(before)
+      setError(d?.error ?? "That did not go through.")
+    }
+  }
+
+  const small = "text-[11px] transition-colors disabled:opacity-40"
+  return (
+    <div className="flex flex-shrink-0 flex-col items-end gap-1">
+      <div className="flex items-center gap-2">
+        {state === "open" && (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => act("confirm")}
+              title="This is me"
+              className={`${small} inline-flex items-center gap-1 text-muted hover:text-foreground`}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 13l4 4L19 7" /></svg>
+              That&rsquo;s me
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => act("refute")}
+              title="Not me: takes this off your record everywhere"
+              className={`${small} text-muted hover:text-foreground`}
+            >
+              Not me
+            </button>
+          </>
+        )}
+        {state !== "open" && (
+          <>
+            <span className={`text-[11px] ${state === "confirmed" ? "text-sg-ok" : "text-muted"}`}>
+              {state === "confirmed" ? "✓ Confirmed" : "Not you, back to unclaimed"}
+            </span>
+            <button type="button" disabled={busy} onClick={() => act("undo")} className={`${small} text-accent-strong hover:underline`}>
+              Undo
+            </button>
+          </>
+        )}
+      </div>
+      {error && <span className="text-[11px] text-sg-bad" role="alert">{error}</span>}
     </div>
   )
 }
