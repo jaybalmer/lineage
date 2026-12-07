@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Nav } from "@/components/ui/nav"
 import { useLineageStore } from "@/store/lineage-store"
 import { cn, formatSmartDate } from "@/lib/utils"
+import { InvitedTab } from "./invited-tab"
 
 type UserRow = {
   id: string
@@ -14,6 +15,7 @@ type UserRow = {
   created_at: string | null
   is_archived: boolean | null
   archived_at: string | null
+  last_sign_in_at: string | null
   first_source: string | null
   first_campaign: string | null
   first_ref: string | null
@@ -36,6 +38,39 @@ export default function AdminUsersPage() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ id: string; text: string; ok: boolean } | null>(null)
+  const [tab, setTab] = useState<"members" | "invited">("members")
+  // Story Guide switch + Requested badge (same endpoint as the /admin table).
+  const [sgIds, setSgIds] = useState<Set<string>>(new Set())
+  const [sgRequested, setSgRequested] = useState<Set<string>>(new Set())
+
+  const loadStoryGuide = useCallback(() => {
+    return fetch("/api/admin/story-guide-access")
+      .then((r) => r.json())
+      .then((d: { user_ids?: string[]; requested_ids?: string[] }) => {
+        setSgIds(new Set(d.user_ids ?? []))
+        setSgRequested(new Set(d.requested_ids ?? []))
+      })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    void loadStoryGuide()
+  }, [loadStoryGuide])
+
+  async function toggleStoryGuide(u: UserRow) {
+    const on = sgIds.has(u.id)
+    setBusyId(u.id)
+    const res = await fetch("/api/admin/story-guide-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: u.id, enabled: !on }),
+    })
+    const data = await res.json().catch(() => ({ error: "Error" }))
+    setBusyId(null)
+    setMsg({ id: u.id, text: data.ok ? (on ? "✓ Story Guide off" : "✓ Story Guide on") : (data.error ?? "Error"), ok: !!data.ok })
+    setTimeout(() => setMsg(null), 3000)
+    if (data.ok) void loadStoryGuide()
+  }
 
   const fetchUsers = useCallback(async (): Promise<{ error?: string; members?: UserRow[] }> => {
     const res = await fetch("/api/admin/users")
@@ -126,7 +161,7 @@ export default function AdminUsersPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Nav />
-      <div className="max-w-4xl mx-auto px-4 py-8">
+      <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-1">
@@ -149,6 +184,28 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
+        {/* Tabs */}
+        <div className="flex items-center gap-1 mb-4 border-b border-border-default">
+          {(["members", "invited"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cn(
+                "px-3 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors",
+                tab === t ? "border-accent text-foreground" : "border-transparent text-muted hover:text-foreground",
+              )}
+            >
+              {t === "members" ? "Members" : "Invited"}
+              {t === "members" && sgRequested.size > 0 && (
+                <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[9px] font-bold" title="Story Guide requests waiting">
+                  {sgRequested.size}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {tab === "invited" ? <InvitedTab /> : (<>
         {/* Controls */}
         <div className="flex items-center gap-3 mb-4 flex-wrap">
           <input
@@ -199,6 +256,8 @@ export default function AdminUsersPage() {
                   <th className={thCls}>Tier</th>
                   <th className={thCls}>Came from</th>
                   <th className={thCls}>Joined</th>
+                  <th className={thCls}>Last sign-in</th>
+                  <th className={thCls}>Story Guide</th>
                   <th className={cn(thCls, "text-right")}>Actions</th>
                 </tr>
               </thead>
@@ -245,6 +304,31 @@ export default function AdminUsersPage() {
                       <td className={cn(cellCls, "text-muted text-xs")}>
                         {u.created_at ? formatSmartDate(u.created_at.slice(0, 10)) : "—"}
                       </td>
+                      <td className={cn(cellCls, "text-muted text-xs")}>
+                        {u.last_sign_in_at ? formatSmartDate(u.last_sign_in_at.slice(0, 10)) : "Never"}
+                      </td>
+                      <td className={cellCls}>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => toggleStoryGuide(u)}
+                            disabled={busyId === u.id}
+                            title={sgIds.has(u.id) ? "Switch the Story Guide off" : "Switch the Story Guide on"}
+                            className={cn(
+                              "px-2 py-0.5 rounded border text-[10px] transition-colors disabled:opacity-40 whitespace-nowrap",
+                              sgIds.has(u.id)
+                                ? "border-violet-700/50 text-violet-400 hover:bg-red-900/20 hover:text-red-400 hover:border-red-700/50"
+                                : "border-border-default text-muted hover:border-violet-700/50 hover:text-violet-400"
+                            )}
+                          >
+                            {sgIds.has(u.id) ? "✓ On" : "+ Switch on"}
+                          </button>
+                          {sgRequested.has(u.id) && !sgIds.has(u.id) && (
+                            <span title="Asked for the Story Guide. Switching it on emails them that it is ready." className="px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-semibold">
+                              Requested
+                            </span>
+                          )}
+                        </div>
+                      </td>
                       <td className={cn(cellCls, "text-right")}>
                         {rowMsg ? (
                           <span className={cn("text-xs", rowMsg.ok ? "text-green-400" : "text-red-400")}>{rowMsg.text}</span>
@@ -289,7 +373,7 @@ export default function AdminUsersPage() {
                 })}
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="px-3 py-10 text-center text-sm text-muted">
+                    <td colSpan={7} className="px-3 py-10 text-center text-sm text-muted">
                       No users match.
                     </td>
                   </tr>
@@ -302,6 +386,7 @@ export default function AdminUsersPage() {
         <p className="mt-4 text-[10px] text-muted">
           Archiving hides a user from the people directory, connections, compare, entity rosters, and the community feed. It does not sign them out or block them. Reversible at any time.
         </p>
+        </>)}
       </div>
     </div>
   )

@@ -7,6 +7,7 @@ import {
   sendClaimEmail,
 } from "@/lib/emails/claim-emails"
 import { promoteGhostToAccount } from "@/lib/promote-ghost"
+import { STORY_GUIDE_INVITE_SUBJECT, storyGuideInviteHtml, storyGuideInviteText } from "@/lib/emails/story-guide-emails"
 
 export type NodeInviteResult =
   // accountId is set when the node was folded straight into an existing account.
@@ -38,9 +39,12 @@ export async function applyNodeInvite(
     email: string
     origin: string
     approvedClaim?: { id: string; adminId: string }
+    /** Story Guide gift ticked (first testers brief, Piece D): the link returns
+     *  to /me/story-guide and the email uses the guide invite wording. */
+    storyGuide?: boolean
   },
 ): Promise<NodeInviteResult> {
-  const { nodeId, email, origin, approvedClaim } = args
+  const { nodeId, email, origin, approvedClaim, storyGuide } = args
 
   const { data: node } = await db
     .from("people")
@@ -64,7 +68,11 @@ export async function applyNodeInvite(
     const { data: linkData, error: linkErr } = await db.auth.admin.generateLink({
       type: "magiclink",
       email,
-      options: { redirectTo: `${origin}/auth/complete` },
+      options: {
+        redirectTo: storyGuide && !approvedClaim
+          ? `${origin}/auth/complete?returnTo=${encodeURIComponent("/me/story-guide")}`
+          : `${origin}/auth/complete`,
+      },
     })
     const account = linkData?.user
     if (approvedClaim && !linkErr && account?.email_confirmed_at) {
@@ -100,12 +108,21 @@ export async function applyNodeInvite(
 
     const link = linkData?.properties?.action_link
     if (!linkErr && link) {
-      void sendClaimEmail({
-        to: email,
-        subject: `Your claim on ${personName} was approved`,
-        html: claimInviteHtml({ personName, link }),
-        text: claimInviteText({ personName, link }),
-      })
+      void sendClaimEmail(
+        storyGuide && !approvedClaim
+          ? {
+              to: email,
+              subject: STORY_GUIDE_INVITE_SUBJECT,
+              html: storyGuideInviteHtml({ personName, link }),
+              text: storyGuideInviteText({ personName, link }),
+            }
+          : {
+              to: email,
+              subject: `Your claim on ${personName} was approved`,
+              html: claimInviteHtml({ personName, link }),
+              text: claimInviteText({ personName, link }),
+            },
+      )
     } else {
       console.error("[applyNodeInvite] generateLink failed:", linkErr?.message ?? linkErr)
     }

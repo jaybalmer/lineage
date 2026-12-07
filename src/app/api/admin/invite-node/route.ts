@@ -4,6 +4,7 @@ import { verificationTierFor, vouchesRequiredForTier } from "@/lib/claim-request
 import { applyNodeInvite } from "@/lib/node-invite"
 import { personHasBoundAccount } from "@/lib/invite-tracking-server"
 import { trackServerEvent } from "@/lib/track-server"
+import { setStoryGuideGift } from "@/lib/story-guide-gifts"
 import type { Person } from "@/types"
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
@@ -57,7 +58,8 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 })
   }
-  const body = (raw ?? {}) as { node_id?: unknown; email?: unknown }
+  const body = (raw ?? {}) as { node_id?: unknown; email?: unknown; gift_story_guide?: unknown }
+  const giftStoryGuide = body.gift_story_guide === true
   const nodeId = typeof body.node_id === "string" ? body.node_id.trim() : ""
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : ""
   if (!nodeId) {
@@ -149,7 +151,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const invite = await applyNodeInvite(db, { nodeId, email, origin })
+  // Gift before the link goes out, so the guide is ready the moment they land.
+  if (giftStoryGuide) {
+    const gift = await setStoryGuideGift(db, { email, personId: nodeId, enabled: true, grantedBy: user.id, origin })
+    if (gift.error) return NextResponse.json({ error: `Could not gift the Story Guide: ${gift.error}` }, { status: 500 })
+  }
+
+  const invite = await applyNodeInvite(db, { nodeId, email, origin, storyGuide: giftStoryGuide })
   if (!invite.ok) {
     return NextResponse.json({ error: "Node not found" }, { status: 404 })
   }
@@ -158,6 +166,7 @@ export async function POST(req: NextRequest) {
     node_id: nodeId,
     surface: "editor",
     resend: !!existingClaim,
+    story_guide: giftStoryGuide,
   }, { actorId: user.id })
 
   return NextResponse.json({ ok: true, invited_email: email, person_name: invite.personName })

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireEditor, getServiceClient } from "@/lib/auth"
-import { sendStoryGuideReadyEmail } from "@/lib/emails/story-guide-emails"
+import { grantStoryGuideAccess } from "@/lib/story-guide-access"
 
 // GET /api/admin/story-guide-access: user ids with the Story Guide switched on,
 // plus the ids that asked for it and are still waiting (requested_ids).
@@ -29,20 +29,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "user_id (uuid) and enabled (boolean) required" }, { status: 400 })
   }
   const db = getServiceClient()
-  const { error } = body.enabled
-    ? await db.from("story_guide_access").upsert({ user_id: userId, granted_by: user.id }, { onConflict: "user_id", ignoreDuplicates: true })
-    : await db.from("story_guide_access").delete().eq("user_id", userId)
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
-
-  // Switching it on fulfils any open request: clear the row and, when there was
-  // one, send the "Your Story Guide is ready" email (decision D4).
   if (body.enabled) {
-    const { data: cleared } = await db.from("story_guide_requests").delete().eq("user_id", userId).select("user_id")
-    if (cleared && cleared.length > 0) {
-      const { data: authUser } = await db.auth.admin.getUserById(userId)
-      const to = authUser?.user?.email
-      if (to) await sendStoryGuideReadyEmail({ to, origin: req.headers.get("origin") ?? req.nextUrl.origin })
-    }
+    const { error } = await grantStoryGuideAccess(db, { userId, grantedBy: user.id, origin: req.headers.get("origin") ?? req.nextUrl.origin })
+    if (error) return NextResponse.json({ error }, { status: 400 })
+    return NextResponse.json({ ok: true })
   }
+  const { error } = await db.from("story_guide_access").delete().eq("user_id", userId)
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ ok: true })
 }
