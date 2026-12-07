@@ -25,11 +25,12 @@ import {
   emptyUsage, estimateCostUsd, phase2Defaults,
   type DraftItem, type GuideUsage, type ItemKind, type ItemPatch, type MatchType, type TranscriptLine,
 } from "@/lib/story-guide/types"
-import { DEFAULT_SECTION_LABELS, SessionPath, colorOf, type SectionKey } from "./session-path"
+import { DEFAULT_SECTION_LABELS, SessionPath, approvable, colorOf, type SectionKey } from "./session-path"
 import { StoryMedia, hasMedia } from "./story-media"
 import { ArchiveMentions } from "./archive-mentions"
 import Link from "next/link"
 import { FeedbackTextLink } from "@/components/ui/feedback-button"
+import { APPROVE_HINT_KEY, EDIT_HINT_KEY, INTRO_SEEN_KEY, IntroCards, readFlag, setFlag } from "./intro-cards"
 import type { ArchiveMention } from "@/lib/story-guide/server"
 
 type Phase = "loading" | "ready" | "miccheck" | "connecting" | "live" | "ending" | "ended" | "error"
@@ -58,6 +59,23 @@ const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s % 
 
 export function StoryGuideSession({ me, canTest = false }: { me: { id: string; name: string }; canTest?: boolean }) {
   const { catalog, catalogLoaded } = useLineageStore()
+  // Piece E: intro cards (first time on each browser, D5) and two one-time hints.
+  const [introOpen, setIntroOpen] = useState(false)
+  const [editHintDone, setEditHintDone] = useState(true)
+  const [approveHintDone, setApproveHintDone] = useState(true)
+  useEffect(() => {
+    trackEvent("content", "story_guide_viewed", {})
+    // Read once on mount: localStorage is not there during the server render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!readFlag(INTRO_SEEN_KEY)) setIntroOpen(true)
+    setEditHintDone(readFlag(EDIT_HINT_KEY))
+    setApproveHintDone(readFlag(APPROVE_HINT_KEY))
+  }, [])
+  const markEdited = useCallback(() => {
+    setFlag(EDIT_HINT_KEY)
+    setEditHintDone(true)
+  }, [])
+  const openIntro = useCallback(() => setIntroOpen(true), [])
   const catalogRef = useRef(catalog)
   useEffect(() => {
     catalogRef.current = catalog
@@ -709,7 +727,8 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
     } catch {
       v.close()
       voiceRef.current = null
-      setError("Linestry needs your microphone. Allow it in your browser and try again.")
+      setError("Linestry needs your microphone. Allow it in your browser and try again. Click the lock or microphone icon in the address bar, set Microphone to Allow, then press Start.")
+      trackEvent("content", "story_guide_mic_denied", {})
     }
   }, [makeVoice])
 
@@ -837,6 +856,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           canTest={canTest}
           testSubject={testSubject}
           onStartTest={(subj) => { testRef.current = subj; setTestSubject(subj); setSectionLabels({}); void beginMicCheck() }}
+          onHowItWorks={openIntro}
         />
       )}
       {phase === "ended" && summary && testSubject && (
@@ -866,6 +886,73 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         </div>
       )}
 
+      {/* Chat panel: first thing on screen during a session (Piece E). The
+          label stays for the whole session, so the AI disclosure never goes (D6). */}
+      {isLive && (
+        <div className="sticky top-2 z-20 rounded-2xl border border-white/10 bg-[#26221F]/95 p-4 shadow-xl backdrop-blur">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-[#93c5fd]">Story Guide · AI chatbot</span>
+            <button type="button" onClick={openIntro} className="text-[11px] text-white/45 hover:text-white">How this works</button>
+          </div>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-[15px] font-semibold text-white">
+                {phase === "ending" ? "Wrapping up…" : guideLine || "Your guide is about to say hello…"}
+              </p>
+              <p className="min-h-[1.25rem] truncate text-sm text-white/55">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
+              {waiting && phase === "live" && <ReplyCue state={waiting} />}
+            </div>
+            <div className="flex shrink-0 items-center gap-3">
+              <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : waiting === "thinking" ? "thinking" : "on"} />
+              <span className="text-xs tabular-nums text-white/50" title={extended ? "Time left (extended to 30 minutes)" : "Time left in this 15-minute session"}>
+                {fmtClock(timeLeft)} left{extended ? " · extended" : ""}
+              </span>
+              <button onClick={togglePause} disabled={phase === "ending"} className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40">
+                {paused ? "Resume" : "Pause"}
+              </button>
+              <button onClick={pressEnd} className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-[#161413] hover:bg-white/90">
+                {phase === "ending" ? "End now" : "End"}
+              </button>
+            </div>
+          </div>
+          {/* Typed replies: a spelling, a name, or a quiet room */}
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const text = typed.trim()
+              if (!text || phase !== "live") return
+              voiceRef.current?.sendText(text)
+              setWait("thinking")
+              lastActivityRef.current = Date.now()
+              nudgesRef.current = 0
+              transcriptRef.current.push({ role: "user", text, at: new Date().toISOString() })
+              setCaption(text)
+              setTyped("")
+            }}
+          >
+            <input
+              value={typed}
+              onChange={(e) => {
+                setTyped(e.target.value)
+                lastActivityRef.current = Date.now()
+              }}
+              disabled={phase !== "live"}
+              placeholder="Or type a reply: a name, a spelling, a correction…"
+              aria-label="Type a reply to the guide"
+              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#3B82F6] disabled:opacity-40"
+            />
+            <button type="submit" disabled={!typed.trim() || phase !== "live"} className="rounded-lg bg-[#3B82F6] px-3 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
+              Send
+            </button>
+          </form>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-white/40">It can mishear: fix anything by saying so, typing above, or tapping it on the path.</span>
+            <FeedbackTextLink includeAccount className="shrink-0" />
+          </div>
+        </div>
+      )}
+
       {/* Split screen */}
       {(hasDraft || isLive) && (
         <div className="grid gap-4 md:grid-cols-2">
@@ -887,6 +974,12 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
             />
           </div>
           <div className="min-h-[360px] overflow-y-auto rounded-2xl border border-white/10 bg-[#161413] p-3 md:h-[562px]">
+            {!editHintDone && hasDraft && (
+              <p className="mb-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-[12px] text-white/70">Tap any entry to edit it: fix a spelling, set the years, or remove it.</p>
+            )}
+            {editHintDone && !approveHintDone && draft.items.some(approvable) && (
+              <p className="mb-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-[12px] text-white/70">Check the box on a row to approve it. Only approved rows go on your timeline when you review.</p>
+            )}
             <SessionPath
               sectionLabels={testSubject ? sectionLabels : undefined}
               onRenameSection={testSubject ? (key, label) => {
@@ -898,6 +991,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               me={me.name}
               onSelect={(id) => setSelectedItem(id)}
               onSetYears={(id, start, end) => {
+                markEdited()
                 const it = draftRef.current.items.find((i) => i.id === id)
                 if (!it) return
                 // A live story only takes a year; everything else takes the run.
@@ -908,6 +1002,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                 if (handle) voiceRef.current?.context(`The person set ${handle} "${it.name}" to ${when} on their path. Do not ask about its years again.`)
               }}
               onToggleActive={(id, on) => {
+                markEdited()
                 const it = draftRef.current.items.find((i) => i.id === id)
                 if (!it?.start_year) return
                 if (updateItem(id, { end_year: on ? new Date().getFullYear() : null })) return
@@ -915,6 +1010,8 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                 if (handle) voiceRef.current?.context(on ? `The person marked ${handle} "${it.name}" as still going. Do not ask whether it ended.` : `The person marked ${handle} "${it.name}" as no longer going. You may ask, once, when it ended.`)
               }}
               onToggleApproved={(ids, on) => {
+                setFlag(APPROVE_HINT_KEY)
+                setApproveHintDone(true)
                 for (const id of ids) {
                   const it = draftRef.current.items.find((i) => i.id === id)
                   if (!it) continue
@@ -986,77 +1083,15 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         </div>
       )}
 
-      {/* What this is, on screen for the whole session */}
-      {isLive && (
-        <div className="rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-4 py-2.5 text-sm text-white/85">
-          <span className="font-semibold text-white">Linestry AI story guide.</span>{" "}
-          An AI interviewer that helps you capture and connect your stories. It can mishear: fix anything by saying so, typing below, or tapping an item.
-        </div>
-      )}
-
-      {/* Conversation strip */}
-      {isLive && (
-        <div className="sticky bottom-3 z-10 rounded-2xl border border-white/10 bg-[#26221F]/95 p-4 shadow-xl backdrop-blur">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="text-[15px] font-semibold text-white">
-                {phase === "ending" ? "Wrapping up…" : guideLine || "Your guide is about to say hello…"}
-              </p>
-              <p className="min-h-[1.25rem] truncate text-sm text-white/55">{caption ? `You: ${caption}` : speaking === "user" ? "Listening…" : ""}</p>
-              {waiting && phase === "live" && <ReplyCue state={waiting} />}
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <MicDot level={paused ? 0 : level} state={paused ? "paused" : speaking === "guide" ? "guide" : waiting === "thinking" ? "thinking" : "on"} />
-              <span className="text-xs tabular-nums text-white/50" title={extended ? "Time left (extended to 30 minutes)" : "Time left in this 15-minute session"}>
-                {fmtClock(timeLeft)} left{extended ? " · extended" : ""}
-              </span>
-              <button onClick={togglePause} disabled={phase === "ending"} className="rounded-lg border border-white/20 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-40">
-                {paused ? "Resume" : "Pause"}
-              </button>
-              <button onClick={pressEnd} className="rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-[#161413] hover:bg-white/90">
-                {phase === "ending" ? "End now" : "End"}
-              </button>
-            </div>
-          </div>
-          {/* Typed replies: a spelling, a name, or a quiet room */}
-          <form
-            className="mt-3 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const text = typed.trim()
-              if (!text || phase !== "live") return
-              voiceRef.current?.sendText(text)
-              setWait("thinking")
-              lastActivityRef.current = Date.now()
-              nudgesRef.current = 0
-              transcriptRef.current.push({ role: "user", text, at: new Date().toISOString() })
-              setCaption(text)
-              setTyped("")
-            }}
-          >
-            <input
-              value={typed}
-              onChange={(e) => {
-                setTyped(e.target.value)
-                lastActivityRef.current = Date.now()
-              }}
-              disabled={phase !== "live"}
-              placeholder="Or type a reply: a name, a spelling, a correction…"
-              aria-label="Type a reply to the guide"
-              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-sm text-white outline-none placeholder:text-white/35 focus:border-[#3B82F6] disabled:opacity-40"
-            />
-            <button type="submit" disabled={!typed.trim() || phase !== "live"} className="rounded-lg bg-[#3B82F6] px-3 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
-              Send
-            </button>
-          </form>
-          <div className="mt-2 text-right">
-            <FeedbackTextLink includeAccount />
-          </div>
-        </div>
-      )}
-
       {/* Archive mentions sit at the bottom, under the views (Jay, Dec 4). */}
       {phase === "ready" && mentions.length > 0 && <ArchiveMentions mentions={mentions} compact />}
+      {introOpen && (
+        <IntroCards
+          onClose={() => setIntroOpen(false)}
+          onStart={phase === "ready" ? () => { testRef.current = null; setTestSubject(null); void beginMicCheck() } : undefined}
+          startLabel={draftCount > 0 ? "Keep going" : "Start"}
+        />
+      )}
       {card && (
         <ItemCard
           key={card.id}
@@ -1064,6 +1099,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           matched={matchedName(catalog, card.matched_type, card.matched_id)}
           onClose={() => setSelectedItem(null)}
           onSave={(patch) => {
+            markEdited()
             const why = updateItem(card.id, patch)
             if (why) {
               window.alert(why)
@@ -1072,6 +1108,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
             setSelectedItem(null)
           }}
           onRemove={() => {
+            markEdited()
             updateItem(card.id, { status: "removed" })
             setSelectedItem(null)
           }}
@@ -1085,7 +1122,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
 
 function StartPanel(props: {
   phase: Phase; hasDraft: boolean; hasHistory: boolean; toReview: boolean; remaining: number; level: number; heard: boolean; error: string | null
-  onStart: () => void; onContinue: () => void
+  onStart: () => void; onContinue: () => void; onHowItWorks: () => void
   canTest?: boolean; testSubject?: string | null; onStartTest?: (subject: string) => void
 }) {
   const { phase, hasDraft, hasHistory, toReview, remaining, level, heard, error } = props
@@ -1097,13 +1134,10 @@ function StartPanel(props: {
         <div className="space-y-3">
           <p className="max-w-xl text-sm text-white/70">
             {hasDraft
-              ? "Your timeline and your draft from last time are below. Keep going and the guide picks up from the gaps."
+              ? "Your draft from last time is below. Keep going and the Story Guide picks up from the gaps."
               : hasHistory
-                ? "Your timeline is below, as the archive has it. The guide starts from what is already there and asks about the gaps, podcast style, one question at a time. Fix or add anything by talking. A session runs about 15 minutes, and you can keep going to 30."
-                : "Talk through your history and an AI story guide interviews you, podcast style, one question at a time. Your constellation and path build on screen as you speak. A session runs about 15 minutes, and you can keep going to 30."}
-          </p>
-          <p className="text-xs text-white/45">
-            Linestry is an AI. Everything lands in a private draft; nothing goes on the site until you review it. Your words are kept as text, never audio.
+                ? "Talk with the Story Guide, an AI chatbot, about the gaps in your timeline below."
+                : "Talk about your snowboarding with the Story Guide, an AI chatbot."}
           </p>
           <div className="flex items-center gap-3 pt-1">
             <button onClick={props.onStart} disabled={out} className="rounded-lg bg-[#3B82F6] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2563EB] disabled:opacity-40">
@@ -1115,6 +1149,9 @@ function StartPanel(props: {
               </Link>
             )}
             <span className="text-xs text-white/45">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
+            <button type="button" onClick={props.onHowItWorks} className="ml-auto text-xs text-white/55 underline-offset-2 hover:text-white hover:underline">
+              How this works
+            </button>
           </div>
           {error && <p className="text-sm text-red-300">{error}</p>}
           {props.canTest && (

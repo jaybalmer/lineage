@@ -498,9 +498,10 @@ export function SessionPath({ items, touched, me, onSelect, onSetYears, onToggle
           </form>
         )}
       </div>
-      <p className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
-        Click a year on a row to set it, drag across years for a run. Active runs it to now. Check a row on the left to approve it for review. Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: already on your timeline. Hollow with a question mark: from the archive, not confirmed by you. Bright: new in this draft, or a change to review. The top row is your stories per year.
-      </p>
+      <details className="px-1 pt-1 text-[11px] leading-relaxed text-white/40">
+        <summary className="cursor-pointer select-none text-white/50 hover:text-white">Path key</summary>
+        <p className="pt-1">Click a year on a row to set it, drag across years for a run. Active runs it to now. Check a row on the left to approve it for review. Dots are a year, bars a run of years, dashed when it is a best guess. Faded with a check: already on your timeline. Hollow with a question mark: from the archive, not confirmed by you. Bright: new in this draft, or a change to review. The top row is your stories per year.</p>
+      </details>
     </div>
   )
 }
