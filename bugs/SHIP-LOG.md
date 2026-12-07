@@ -4249,3 +4249,15 @@ Piece F of features/story-guide-first-testers-brief-v2.md. GET /api/feed/joins (
 - tsc: clean
 
 Part A of briefs/story-guide-episode-page-brief-v1.md. Guide follows the member's theme (theme-following --entity-*-ink and --sg-* tokens; colorOf returns a CSS var), episode header with cover tile and Guest/Topic/Host/Sources, Sources cards (exact archive_total on the session GET), slim live header, Connections filter chips, collapsible Timeline sections, ArchiveConstellation tone prop (default dark unchanged). Plus /story-guide 307 short link to /me/story-guide (Jay, mid-session). Browser-verified on a temp page with a stubbed session GET in both themes and at 375px; live voice session and signed-in review page not exercised.
+
+## 2026-12-07 - Story Guide episode page, Part B (#369)
+- type: feature
+- pr: 369
+- branch: feat/story-guide-episode-page-b
+- ids: none
+- scope: story-guide-episode-page-b
+- migration: 20261207000003_mentions_confirm_refute (SAFE, applied + verified in prod)
+- status: pending
+- tsc: clean
+
+Part B of briefs/story-guide-episode-page-brief-v1.md: That's me / Not me / Name who it is / Undo on the member's own FNRad archive mentions via POST /api/me/mentions/[id]; refute flips the row to draft and keeps it; editor re-publish clears a refute, bulk publish skips refuted rows. Merge held for Jay per the brief (members can take public mention rows down). Card UI verified on a stubbed temp page; endpoint signed-in paths (403, real refute, hand-on, undo, cache drops) not exercised.
