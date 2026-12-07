@@ -6,6 +6,8 @@ import { Nav } from "@/components/ui/nav"
 import { StoryCard } from "@/components/feed/story-card"
 import { PostCard } from "@/components/feed/post-card"
 import { ClaimGroupCard } from "@/components/feed/claim-group-card"
+import { JoinCard } from "@/components/feed/join-card"
+import type { FeedJoin } from "@/app/api/feed/joins/route"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { supabase } from "@/lib/supabase"
@@ -76,6 +78,9 @@ type FeedSort = "added" | "happened"
 type FeedEntry =
   | { kind: "story"; story: Story; date: string }
   | { kind: "claim"; claim: Claim; date: string }
+  // First testers brief, Piece F: a member joining. "All" filter only, ordered
+  // by join time in both sort modes (date is the join time too).
+  | { kind: "joined"; join: FeedJoin; date: string }
 
 const PAGE_SIZE = 30
 
@@ -89,7 +94,7 @@ const SORT_OPTIONS: { value: FeedSort; label: string }[] = [
 // so it is never silently dropped to the bottom.
 function entrySortKey(e: FeedEntry, mode: FeedSort): number {
   if (mode === "added") {
-    const postedAt = e.kind === "story" ? e.story.created_at : e.claim.created_at
+    const postedAt = e.kind === "story" ? e.story.created_at : e.kind === "claim" ? e.claim.created_at : e.join.created_at
     const t = postedAt ? new Date(postedAt).getTime() : NaN
     if (!Number.isNaN(t)) return t
   }
@@ -139,14 +144,15 @@ export default function FeedPage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [storiesOffset, setStoriesOffset] = useState(0)
   const [claimsOffset, setClaimsOffset] = useState(0)
+  const [joinsOffset, setJoinsOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
 
   // Fetch a page and return the merged entries; callers apply the result from a
   // .then callback so the mount/refetch effect performs no synchronous setState
   // (react-hooks/set-state-in-effect). Loading flags are set by the callers (the
   // render-time reset for a filter/sort change, the Load more handler for append).
-  const fetchPage = useCallback(async (sOffset: number, cOffset: number) => {
-    const [storiesRes, claimsRes] = await Promise.all([
+  const fetchPage = useCallback(async (sOffset: number, cOffset: number, jOffset: number) => {
+    const [storiesRes, claimsRes, joinsRes] = await Promise.all([
       filter !== "claims"
         // sort=recent paginates stories by created_at so the "Recently added"
         // default actually leads with the newest posts (the route otherwise
@@ -165,6 +171,11 @@ export default function FeedPage() {
             .range(cOffset, cOffset + PAGE_SIZE - 1)
             .then(({ data }) => data ?? [])
         : Promise.resolve([]),
+      filter === "all"
+        ? fetch(`/api/feed/joins?limit=${PAGE_SIZE}&offset=${jOffset}`)
+            .then((r) => r.json() as Promise<{ joins?: FeedJoin[]; has_more?: boolean }>)
+            .catch(() => ({ joins: [], has_more: false }))
+        : Promise.resolve({ joins: [] as FeedJoin[], has_more: false }),
     ])
 
     const storyEntries: FeedEntry[] = (Array.isArray(storiesRes) ? storiesRes as Story[] : [])
@@ -173,19 +184,27 @@ export default function FeedPage() {
     const claimEntries: FeedEntry[] = (claimsRes as Claim[])
       .map((c) => ({ kind: "claim" as const, claim: c, date: c.start_date ?? c.created_at ?? "" }))
 
-    const merged = [...storyEntries, ...claimEntries].sort(
+    const joinEntries: FeedEntry[] = (joinsRes.joins ?? [])
+      .map((j) => ({ kind: "joined" as const, join: j, date: j.created_at }))
+
+    const merged = [...storyEntries, ...claimEntries, ...joinEntries].sort(
       (a, b) => entrySortKey(b, sort) - entrySortKey(a, sort)
     )
 
-    return { merged, sOffset, cOffset, storyLen: storyEntries.length, claimLen: claimEntries.length }
+    return {
+      merged, sOffset, cOffset, jOffset,
+      storyLen: storyEntries.length, claimLen: claimEntries.length, joinLen: joinEntries.length,
+      joinsMore: Boolean(joinsRes.has_more),
+    }
   }, [filter, sort])
 
   const applyPage = useCallback(
-    (r: { merged: FeedEntry[]; sOffset: number; cOffset: number; storyLen: number; claimLen: number }, replace: boolean) => {
+    (r: { merged: FeedEntry[]; sOffset: number; cOffset: number; jOffset: number; storyLen: number; claimLen: number; joinLen: number; joinsMore: boolean }, replace: boolean) => {
       setEntries((prev) => replace ? r.merged : [...prev, ...r.merged])
       setStoriesOffset(r.sOffset + r.storyLen)
       setClaimsOffset(r.cOffset + r.claimLen)
-      setHasMore(r.storyLen === PAGE_SIZE || r.claimLen === PAGE_SIZE)
+      setJoinsOffset(r.jOffset + r.joinLen)
+      setHasMore(r.storyLen === PAGE_SIZE || r.claimLen === PAGE_SIZE || r.joinsMore)
       if (replace) setLoading(false)
       else setLoadingMore(false)
     },
@@ -202,13 +221,14 @@ export default function FeedPage() {
     setEntries([])
     setStoriesOffset(0)
     setClaimsOffset(0)
+    setJoinsOffset(0)
     setHasMore(true)
     setLoading(true)
   }
 
   useEffect(() => {
     let cancelled = false
-    fetchPage(0, 0).then((r) => { if (!cancelled) applyPage(r, true) })
+    fetchPage(0, 0, 0).then((r) => { if (!cancelled) applyPage(r, true) })
     return () => { cancelled = true }
   }, [fetchPage, applyPage])
 
@@ -375,6 +395,13 @@ export default function FeedPage() {
                   </div>
                 )
               }
+              if (entry.kind === "joined") {
+                return (
+                  <div key={`joined-${entry.join.id}`}>
+                    <JoinCard join={entry.join} href={personHref(entry.join.id)} ago={timeAgo(entry.join.created_at)} />
+                  </div>
+                )
+              }
               if (entry.kind === "story") {
                 const authorName = entry.story.author?.display_name
                 const ago = timeAgo(entry.story.created_at)
@@ -419,7 +446,7 @@ export default function FeedPage() {
 
             {hasMore && (
               <button
-                onClick={() => { setLoadingMore(true); fetchPage(storiesOffset, claimsOffset).then((r) => applyPage(r, false)) }}
+                onClick={() => { setLoadingMore(true); fetchPage(storiesOffset, claimsOffset, joinsOffset).then((r) => applyPage(r, false)) }}
                 disabled={loadingMore}
                 className="w-full py-3 text-sm text-muted hover:text-foreground border border-border-default rounded-xl transition-colors disabled:opacity-50"
               >
