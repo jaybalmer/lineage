@@ -4213,3 +4213,15 @@ Pieces A + B of features/story-guide-first-testers-brief-v2.md. /me/story-guide 
 - tsc: clean
 
 Pieces C + D of features/story-guide-first-testers-brief-v2.md. story_guide_gifts + resolveStoryGuideAccess (redeem on confirmed email at page open) + POST /api/admin/story-guide-gift; invite-node gift_story_guide (returnTo guide + guide invite email); /admin/users Members (Last sign-in, Story Guide switch, Requested) and Invited tabs (Resend admin invites, Copy link, Gift toggle, Invite someone). Deviations: gifted Copy link is /me/story-guide; no Resend for member invites. Merged on Jay's go-ahead (invite magic-link redirect change). Admin UI and live redemption not browser-verified.
+
+## 2026-12-07 - Story Guide first testers E (#366)
+- type: feature
+- pr: 366
+- branch: feat/story-guide-intro-layout
+- ids: none
+- scope: story-guide-first-testers-e
+- migration: none
+- status: merged
+- tsc: clean
+
+Piece E of features/story-guide-first-testers-brief-v2.md. Four intro cards (once per browser via localStorage sg-intro-seen-v1, reopened from How this works), slim start panel, chat-first sticky panel labelled "Story Guide · AI chatbot" (blue strip removed), one-time edit and approve hints on the path, legend behind Path key, mic-refusal help, four new events. No prompt or session logic changes. Cards verified on a temp page at 390px; the signed-in guide page and live layout not browser-verified.
