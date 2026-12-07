@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
-import { revalidateTag } from "next/cache"
 import { getServiceClient, requireAuth } from "@/lib/auth"
-import { FNRAD_ARCHIVE_TAG } from "@/lib/fnrad-archive-shared"
-import { invalidateStoryGraph } from "@/lib/story-graph-invalidate"
+import { UUID_RE as UUID, dropMentionCaches as dropCaches, handOnMention } from "@/lib/mention-handoff"
 
 // POST /api/me/mentions/[id] { action: "confirm" | "refute" | "undo", person_id? }
 // (Story Guide episode page brief, Part B). Owner actions on an archive
@@ -32,18 +30,6 @@ type Row = {
 }
 
 const COLS = "id, episode_event_id, subject_type, subject_id, timestamp_seconds, excerpt, story_title, story_start_year, story_end_year, status, confirmed_at, refuted_at"
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/** Drop the caches that hold published mentions. Never fails the request. */
-function dropCaches() {
-  try {
-    revalidateTag(FNRAD_ARCHIVE_TAG, { expire: 0 })
-  } catch (e) {
-    console.error("[mentions] archive invalidation failed", e)
-  }
-  invalidateStoryGraph()
-}
-
 const out = (row: Row, extra: Record<string, unknown> = {}) =>
   NextResponse.json({
     mention: { id: row.id, status: row.status, confirmed: Boolean(row.confirmed_at), refuted: Boolean(row.refuted_at) },
@@ -118,34 +104,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   // Name who it is: an existing rider, never yourself, never a new person.
   if (personId === user.id) return NextResponse.json({ error: "Pick someone other than yourself." }, { status: 400 })
-  const { count: already } = await db.from("mentions").select("id", { count: "exact", head: true }).eq("reassigned_from", id)
-  if (already) return NextResponse.json({ error: "This one has already been sent on." }, { status: 409 })
-  // Ids are text and mixed-shape: look up each table without casting.
-  const { data: person } = await db.from("people").select("id, display_name").eq("id", personId).maybeSingle()
-  const { data: profile } = !person && UUID.test(personId)
-    ? await db.from("profiles").select("id, display_name").eq("id", personId).maybeSingle()
-    : { data: null }
-  const named = (person ?? profile) as { id: string; display_name: string | null } | null
-  if (!named) return NextResponse.json({ error: "That rider is not in Linestry." }, { status: 400 })
-
-  const { error: insertError } = await db.from("mentions").insert({
-    episode_event_id: row.episode_event_id,
-    subject_type: "person",
-    subject_id: personId,
-    timestamp_seconds: row.timestamp_seconds,
-    excerpt: row.excerpt,
-    story_title: row.story_title,
-    story_start_year: row.story_start_year,
-    story_end_year: row.story_end_year,
-    status: "published",
-    created_by: user.id,
-    reassigned_from: id,
-  })
-  const name = named.display_name ?? "them"
-  if (insertError) {
-    if (insertError.code === "23505") return out(current, { handed_on: "already_there", handed_to: name })
-    return NextResponse.json({ error: insertError.message }, { status: 500 })
-  }
-  dropCaches()
-  return out(current, { handed_on: "sent", handed_to: name })
+  const r = await handOnMention(db, row, personId, user.id)
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status })
+  return out(current, { handed_on: r.handed_on, handed_to: r.handed_to })
 }
