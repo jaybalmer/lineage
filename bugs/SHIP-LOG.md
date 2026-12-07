@@ -4225,3 +4225,15 @@ Pieces C + D of features/story-guide-first-testers-brief-v2.md. story_guide_gift
 - tsc: clean
 
 Piece E of features/story-guide-first-testers-brief-v2.md. Four intro cards (once per browser via localStorage sg-intro-seen-v1, reopened from How this works), slim start panel, chat-first sticky panel labelled "Story Guide · AI chatbot" (blue strip removed), one-time edit and approve hints on the path, legend behind Path key, mic-refusal help, four new events. No prompt or session logic changes. Cards verified on a temp page at 390px; the signed-in guide page and live layout not browser-verified.
+
+## 2026-12-07 - Feed joined card (#367)
+- type: feature
+- pr: 367
+- branch: feat/feed-joined-card
+- ids: none
+- scope: story-guide-first-testers-f
+- migration: none
+- status: merged
+- tsc: clean
+
+Piece F of features/story-guide-first-testers-brief-v2.md. GET /api/feed/joins (non-archived members, plus-aliased test emails excluded, claimed flag from merge_log or approved claim_requests, published mention count) + JoinCard merged into the feed All filter by join time in both sorts. Feed is global, so joins are too; private-profile members not excluded (D7 flag). Browser-verified on the feed.
