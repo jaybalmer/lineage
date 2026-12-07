@@ -4261,3 +4261,15 @@ Part A of briefs/story-guide-episode-page-brief-v1.md. Guide follows the member'
 - tsc: clean
 
 Part B of briefs/story-guide-episode-page-brief-v1.md: That's me / Not me / Name who it is / Undo on the member's own FNRad archive mentions via POST /api/me/mentions/[id]; refute flips the row to draft and keeps it; editor re-publish clears a refute, bulk publish skips refuted rows. Merge held for Jay per the brief (members can take public mention rows down). Card UI verified on a stubbed temp page; endpoint signed-in paths (403, real refute, hand-on, undo, cache drops) not exercised.
+
+## 2026-12-07 - Story Guide episode page, Part B merged (#369)
+- type: feature
+- pr: 369
+- branch: feat/story-guide-episode-page-b
+- ids: none
+- scope: story-guide-episode-page-b
+- migration: 20261207000003_mentions_confirm_refute (SAFE, applied + verified before merge)
+- status: merged
+- tsc: clean
+
+Jay approved the merge (squash 6558332). Supersedes the pending entry above. Post-deploy checks: refuted rows not draft = 0, handed-on copies with a missing original = 0.
