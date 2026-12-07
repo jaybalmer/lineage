@@ -4197,7 +4197,7 @@ Rider page cleanup per briefs/personal-page-cleanup-brief-v1.md: empty statement
 - ids: none
 - scope: story-guide-first-testers-ab
 - migration: 20261207000001_story_guide_requests (SAFE, applied + verified)
-- status: pending
+- status: merged
 - tsc: clean
 
-Pieces A + B of features/story-guide-first-testers-brief-v2.md. /me/story-guide exempt from the proxy signed-out redirect and shows an invitation card (Sign in / Request access); story_guide_requests + POST /api/story-guide/request + admin email; Requested badge on /admin; ready email on switch-on; nav Feedback button + "Tell us how it went" on the guide. Pending: merge held for Jay because it changes the proxy auth gate. Signed-in request flow not browser-verified.
+Pieces A + B of features/story-guide-first-testers-brief-v2.md. /me/story-guide exempt from the proxy signed-out redirect and shows an invitation card (Sign in / Request access); story_guide_requests + POST /api/story-guide/request + admin email; Requested badge on /admin; ready email on switch-on; nav Feedback button + "Tell us how it went" on the guide. Merged on Jay's go-ahead (proxy auth gate change). Signed-in request flow not browser-verified.
