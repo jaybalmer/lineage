@@ -9,6 +9,7 @@ import { useTheme } from "@/lib/theme"
 import { supabase } from "@/lib/supabase"
 import posthog from "posthog-js"
 import { FeedbackModal } from "@/components/ui/feedback-modal"
+import { trackFeedbackOpened } from "@/components/ui/feedback-button"
 import { memberBadgeFor } from "@/components/ui/member-badge"
 
 export interface AvatarDropdownProps {
@@ -227,7 +228,7 @@ export function AvatarDropdown({ displayName, tier, totalTokens, pendingTagCount
           {/* Send feedback */}
           <button
             type="button"
-            onClick={() => { setOpen(false); setBugOpen(true) }}
+            onClick={() => { setOpen(false); trackFeedbackOpened("dropdown"); setBugOpen(true) }}
             className="w-full flex items-center px-4 py-2.5 text-muted hover:text-foreground hover:bg-surface-hover transition-colors"
             style={{ fontSize: 11 }}
           >

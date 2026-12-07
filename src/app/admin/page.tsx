@@ -1411,6 +1411,7 @@ function MembersTable() {
   const [loadError, setLoadError] = useState<string | null>(null)
   // Story Guide access switch (its own table, not a profiles column).
   const [storyGuideIds, setStoryGuideIds] = useState<Set<string>>(new Set())
+  const [storyGuideRequestedIds, setStoryGuideRequestedIds] = useState<Set<string>>(new Set())
 
   // The loader only fetches (no setState); callers apply the result from a .then
   // callback so the mount effect performs no synchronous setState
@@ -1447,7 +1448,10 @@ function MembersTable() {
   const loadStoryGuide = useCallback(() => {
     return fetch("/api/admin/story-guide-access")
       .then((r) => r.json())
-      .then((d: { user_ids?: string[] }) => setStoryGuideIds(new Set(d.user_ids ?? [])))
+      .then((d: { user_ids?: string[]; requested_ids?: string[] }) => {
+        setStoryGuideIds(new Set(d.user_ids ?? []))
+        setStoryGuideRequestedIds(new Set(d.requested_ids ?? []))
+      })
       .catch(() => {})
   }, [])
 
@@ -1776,6 +1780,14 @@ function MembersTable() {
                         >
                           {storyGuideIds.has(m.id) ? "✓ Story Guide" : "+ Story Guide"}
                         </button>
+                        {storyGuideRequestedIds.has(m.id) && !storyGuideIds.has(m.id) && (
+                          <span
+                            title="Asked for the Story Guide. Switching it on emails them that it is ready."
+                            className="ml-1 px-1.5 py-0.5 rounded bg-amber-600 text-white text-[10px] font-semibold"
+                          >
+                            Requested
+                          </span>
+                        )}
                       </td>
                       <td className={cn(cellCls, "text-right")}>
                         {rowMsg ? (

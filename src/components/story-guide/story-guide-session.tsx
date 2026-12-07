@@ -29,6 +29,7 @@ import { DEFAULT_SECTION_LABELS, SessionPath, colorOf, type SectionKey } from ".
 import { StoryMedia, hasMedia } from "./story-media"
 import { ArchiveMentions } from "./archive-mentions"
 import Link from "next/link"
+import { FeedbackTextLink } from "@/components/ui/feedback-button"
 import type { ArchiveMention } from "@/lib/story-guide/server"
 
 type Phase = "loading" | "ready" | "miccheck" | "connecting" | "live" | "ending" | "ended" | "error"
@@ -859,6 +860,11 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           onPatch={updateItem}
         />
       )}
+      {phase === "ended" && summary && (
+        <div className="text-center">
+          <FeedbackTextLink includeAccount />
+        </div>
+      )}
 
       {/* Split screen */}
       {(hasDraft || isLive) && (
@@ -1043,6 +1049,9 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               Send
             </button>
           </form>
+          <div className="mt-2 text-right">
+            <FeedbackTextLink includeAccount />
+          </div>
         </div>
       )}
 
