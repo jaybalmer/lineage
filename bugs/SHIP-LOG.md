@@ -4201,3 +4201,15 @@ Rider page cleanup per briefs/personal-page-cleanup-brief-v1.md: empty statement
 - tsc: clean
 
 Pieces A + B of features/story-guide-first-testers-brief-v2.md. /me/story-guide exempt from the proxy signed-out redirect and shows an invitation card (Sign in / Request access); story_guide_requests + POST /api/story-guide/request + admin email; Requested badge on /admin; ready email on switch-on; nav Feedback button + "Tell us how it went" on the guide. Merged on Jay's go-ahead (proxy auth gate change). Signed-in request flow not browser-verified.
+
+## 2026-12-07 - Story Guide first testers C + D (#365)
+- type: feature
+- pr: 365
+- branch: feat/story-guide-gifts-invited
+- ids: none
+- scope: story-guide-first-testers-cd
+- migration: 20261207000002_story_guide_gifts (SAFE, applied + verified)
+- status: pending
+- tsc: clean
+
+Pieces C + D of features/story-guide-first-testers-brief-v2.md. story_guide_gifts + resolveStoryGuideAccess (redeem on confirmed email at page open) + POST /api/admin/story-guide-gift; invite-node gift_story_guide (returnTo guide + guide invite email); /admin/users Members (Last sign-in, Story Guide switch, Requested) and Invited tabs (Resend admin invites, Copy link, Gift toggle, Invite someone). Deviations: gifted Copy link is /me/story-guide; no Resend for member invites. Pending: merge held for Jay (invite magic-link redirect change). Admin UI and live redemption not browser-verified.
