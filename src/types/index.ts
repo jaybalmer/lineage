@@ -519,6 +519,14 @@ export interface Mention {
   created_by?: string | null
   created_at: string
   updated_at: string
+  /** The member confirmed this mention of themselves ("That's me"). */
+  confirmed_by?: string | null
+  confirmed_at?: string | null
+  /** The member refuted it ("Not me"): the row is kept as draft. */
+  refuted_by?: string | null
+  refuted_at?: string | null
+  /** A copy handed on to the person named after a refute points at the refuted row. */
+  reassigned_from?: string | null
   /** Joined episode context, populated by GET /api/mentions (not stored). */
   episode?: {
     id: string

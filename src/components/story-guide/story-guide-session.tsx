@@ -507,7 +507,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               ? "That is on their timeline. Removing it happens on their timeline, not here."
               : target.live?.source === "tag"
                 ? "Someone else added that. If it is wrong, accept it and move on: they can decline it in their tags inbox."
-                : "That is an archive mention. If it is wrong, accept it and move on.",
+                : "That is an archive mention. If it is wrong, accept it and move on: they can press Not me on the episode page.",
           }
         }
         updateItem(id, { status: "removed" })
@@ -927,7 +927,30 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
           onStartTest={(subj) => { testRef.current = subj; setTestSubject(subj); setSectionLabels({}); void beginMicCheck() }}
         />
       )}
-      {phase === "ready" && !testSubject && <EpisodeSources mentions={mentions} archiveTotal={archiveTotal} profile={profile} />}
+      {phase === "ready" && !testSubject && (
+        <EpisodeSources
+          mentions={mentions}
+          archiveTotal={archiveTotal}
+          profile={profile}
+          meId={me.id}
+          disabled={phase !== "ready"}
+          onRefuted={(id) => {
+            // Off their record: drop it from the path and constellation now (B4).
+            dispatch({ type: "load", items: draftRef.current.items.filter((i) => i.live?.ref !== `mention:${id}`) })
+          }}
+          onRestored={() => {
+            // Back on their record: reload the live items (the list keeps its rows, D21).
+            fetch("/api/story-guide/session")
+              .then((r) => r.json())
+              .then((d: { items?: DraftItem[]; history?: DraftItem[]; archive_total?: number }) => {
+                if (!d.history) return
+                dispatch({ type: "load", items: mergeHistory(d.history, d.items ?? []) })
+                if (typeof d.archive_total === "number") setArchiveTotal(d.archive_total)
+              })
+              .catch(() => {})
+          }}
+        />
+      )}
       {phase === "ended" && summary && testSubject && (
         <div className="rounded-2xl border border-amber-400/30 bg-surface p-6 text-foreground">
           <h2 className="text-lg font-bold">Test episode ended</h2>

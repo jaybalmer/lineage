@@ -128,7 +128,7 @@ reads or writes `profiles`.
 | `distributions`, `gift_codes` | Equity distributions and gifted-membership codes |
 | `invites`, `claim_requests`, `person_invite_notifications`, `person_slug_aliases`, `merge_log` | Invite/claim flow, slug history, and merge audit trail |
 | `public_stack_entries` | Curated Stack View entries for `/t/[slug]` (profile, event, and org owners) |
-| `mentions` | Podcast/episode mentions. `story_start_year` / `story_end_year` carry the story's years (copied from staging; feed the FNRad Archive Path view) |
+| `mentions` | Podcast/episode mentions. `story_start_year` / `story_end_year` carry the story's years (copied from staging; feed the FNRad Archive Path view). `confirmed_by`/`confirmed_at` ("That's me") and `refuted_by`/`refuted_at` ("Not me": the row flips to `draft` and is kept so importers skip it) are set by the member through `POST /api/me/mentions/[id]`; `reassigned_from` points a copy handed on to the named rider back at the refuted row (cascade delete). Added 2026-12-07 |
 | `fnrad_retellings`, `fnrad_retelling_tellings` | FNRad Archive Retold view: Pass B groupings of stories told more than once (title, years, kind) and their tellings (episode event, timestamp, role). Groupings only, no model-written notes. Loaded by `scripts/import-fnrad-retellings.mjs`; RLS on, server reads only |
 | `board_image_votes`, `place_image_votes`, `event_image_votes` | Image voting per entity type |
 | `analytics_events` | Diagnostics Phase 1 event log, surfaced at `/admin/activity` |

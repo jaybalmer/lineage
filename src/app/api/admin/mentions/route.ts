@@ -168,14 +168,19 @@ export async function PATCH(req: NextRequest) {
   }
 
   const db = getServiceClient()
-  const { data, error } = await db
+  let q = db
     .from("mentions")
     .update({ status, updated_at: new Date().toISOString() })
     .in("id", clean)
-    .select("*")
+  // A row the member refuted ("Not me") is not bulk re-published; an editor
+  // re-publishes it one at a time from the mention editor.
+  if (status === "published") q = q.is("refuted_at", null)
+  const { data, error } = await q.select("*")
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const hydrated = await hydrateEpisodes((data ?? []) as Mention[])
-  return NextResponse.json(hydrated)
+  // The body stays the updated rows; the skip count rides in a header.
+  const skipped = status === "published" ? clean.length - (data ?? []).length : 0
+  return NextResponse.json(hydrated, { headers: { "X-Skipped-Refuted": String(skipped) } })
 }
