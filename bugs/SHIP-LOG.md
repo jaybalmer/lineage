@@ -4209,7 +4209,7 @@ Pieces A + B of features/story-guide-first-testers-brief-v2.md. /me/story-guide 
 - ids: none
 - scope: story-guide-first-testers-cd
 - migration: 20261207000002_story_guide_gifts (SAFE, applied + verified)
-- status: pending
+- status: merged
 - tsc: clean
 
-Pieces C + D of features/story-guide-first-testers-brief-v2.md. story_guide_gifts + resolveStoryGuideAccess (redeem on confirmed email at page open) + POST /api/admin/story-guide-gift; invite-node gift_story_guide (returnTo guide + guide invite email); /admin/users Members (Last sign-in, Story Guide switch, Requested) and Invited tabs (Resend admin invites, Copy link, Gift toggle, Invite someone). Deviations: gifted Copy link is /me/story-guide; no Resend for member invites. Pending: merge held for Jay (invite magic-link redirect change). Admin UI and live redemption not browser-verified.
+Pieces C + D of features/story-guide-first-testers-brief-v2.md. story_guide_gifts + resolveStoryGuideAccess (redeem on confirmed email at page open) + POST /api/admin/story-guide-gift; invite-node gift_story_guide (returnTo guide + guide invite email); /admin/users Members (Last sign-in, Story Guide switch, Requested) and Invited tabs (Resend admin invites, Copy link, Gift toggle, Invite someone). Deviations: gifted Copy link is /me/story-guide; no Resend for member invites. Merged on Jay's go-ahead (invite magic-link redirect change). Admin UI and live redemption not browser-verified.
