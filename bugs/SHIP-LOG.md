@@ -4297,3 +4297,15 @@ Follow-up 1 of briefs/story-guide-episode-page-brief-v1.md: MentionRow (timeline
 - tsc: clean
 
 Jay approved the merge (squash cbbf30c). Supersedes the pending entry above.
+
+## 2026-12-07 - Refuted mentions admin list (#371)
+- type: feature
+- pr: 371
+- branch: feat/admin-refuted-mentions
+- ids: none
+- scope: story-guide-episode-page-followup-2
+- migration: none
+- status: pending
+- tsc: clean
+
+Follow-up 2 of briefs/story-guide-episode-page-brief-v1.md. /admin/mentions/refuted (editors): Unclaimed / All, Reassign to an existing rider or Re-publish a mistaken refute; POST /api/admin/mentions/refuted; hand-on insert shared via src/lib/mention-handoff.ts. SAFE to self-merge, but the in-session gh pr merge was blocked by the Claude Code auto-mode safety check; left open for Jay. Verified on a stubbed temp page, not signed in as an editor.
