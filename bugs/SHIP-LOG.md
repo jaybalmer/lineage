@@ -4357,3 +4357,15 @@ Follow-up to #372. Cast chips split published (live) from linked; episode header
 - tsc: clean
 
 Gated view migration applied after Jay approved; published_story_count total unchanged at 8,648 and no anon/authenticated grants. Supersedes the pending entry above.
+
+## 2026-12-08 - Episode read-time starter stack merged (#374)
+- type: feature
+- pr: 374
+- branch: feat/episode-starter-stack
+- ids: none
+- scope: episode-starter-stack
+- migration: none
+- status: merged
+- tsc: clean
+
+Uncurated episodes show a 5-card starter built on read (guests, then most-mentioned riders/places/events/boards, ties by archive-wide mention count). Nothing written; first curated save replaces it. Verified on Ken Achenbach S8E19 locally against prod data.
