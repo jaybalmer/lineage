@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireModerator, getServiceClient } from "@/lib/auth"
 import { decideStory, isUuid } from "@/lib/podcast-staging-actions"
+import { dropMentionCaches } from "@/lib/mention-handoff"
 
 // Podcast archive staging, Phase 2 decisions. Strict gate: requireModerator
 // (is_editor only, brief D5). Writes only podcast_staging_* rows, stamped with
@@ -8,7 +9,11 @@ import { decideStory, isUuid } from "@/lib/podcast-staging-actions"
 //
 // PATCH /api/admin/podcast-staging/stories/[id]
 //   { action: approve | trim {activity, reason} | hold_sensitive | restore |
-//             accept_revision | dismiss_revision }
+//             accept_revision | dismiss_revision, confirm_live?: true }
+//
+// A story already published carries its decision to its live mentions (see
+// decideStory). Leaving approved answers 409 { needs_confirm, live_count }
+// until the editor sends confirm_live: true.
 
 export async function PATCH(
   req: NextRequest,
@@ -26,5 +31,6 @@ export async function PATCH(
     void _ok
     return NextResponse.json(rest, { status })
   }
+  if (result.live_taken_down || result.live_restored) dropMentionCaches()
   return NextResponse.json(result)
 }
