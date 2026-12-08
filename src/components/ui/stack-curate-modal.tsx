@@ -47,7 +47,7 @@ type ConnResponse = Partial<Record<"riders" | "places" | "events" | "boards" | "
 export function StackCurateModal({
   title = "Curate featured set",
   stackUrl, guestsUrl, connectionsUrl,
-  initialEntries, initialGuestIds = [],
+  initialEntries, initialIsStarter = false, initialGuestIds = [],
   onClose, onSaved,
 }: {
   title?: string
@@ -57,6 +57,9 @@ export function StackCurateModal({
    *  riders/places/events/boards become quick-pick candidates + the starter. */
   connectionsUrl?: string
   initialEntries: ResolvedStackEntry[]
+  /** True when initialEntries is the read-time starter, not a saved set: the
+   *  modal opens with it pre-picked and labelled as a draft. */
+  initialIsStarter?: boolean
   initialGuestIds?: string[]
   onClose: () => void
   onSaved: () => void
@@ -66,7 +69,7 @@ export function StackCurateModal({
   const [saving, setSaving] = useState(false)
   const [editingUid, setEditingUid] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
-  const [isStarter, setIsStarter] = useState(false)
+  const [isStarter, setIsStarter] = useState(initialIsStarter)
 
   const [selection, setSelection] = useState<SelEntry[]>(() =>
     initialEntries
@@ -231,7 +234,7 @@ export function StackCurateModal({
         <div className="p-5 space-y-6">
           {isStarter && (
             <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3 text-xs text-muted">
-              <span className="text-foreground font-medium">We drafted a starter</span> from this episode&apos;s connections. Trim it, reorder it, then Save — or clear it and pick your own.
+              <span className="text-foreground font-medium">We drafted a starter</span> from this episode&apos;s guests and most-mentioned names. Trim it, reorder it, then Save, or clear it and pick your own.
             </div>
           )}
 
