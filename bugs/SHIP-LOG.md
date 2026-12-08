@@ -4321,3 +4321,15 @@ Follow-up 2 of briefs/story-guide-episode-page-brief-v1.md. /admin/mentions/refu
 - tsc: clean
 
 Merged on Jay's go-ahead after the earlier blocked attempt (squash 3cdea84). Supersedes the pending entry above.
+
+## 2026-12-08 - Trim a live podcast story (#372)
+- type: feature
+- pr: 372
+- branch: feat/trim-live-stories
+- ids: none
+- scope: podcast-staging-trim-live-stories
+- migration: none
+- status: merged
+- tsc: clean
+
+Unbriefed, asked for in session. Trim, Hold as sensitive or Restore on a published staging story now sets its live mentions to draft after a confirm (409 needs_confirm, then confirm_live: true). Approving again puts them back, except refuted rows. Staging pointers are kept, and the archive and story-graph caches drop. Squash caa260e. Checked with tsc and a read-only prod query; not run end to end in a browser.
