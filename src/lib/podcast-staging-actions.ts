@@ -141,12 +141,24 @@ async function reresolve(db: SupabaseClient, node: NodeRow): Promise<NodeRow> {
 
 export type StoryAction = "approve" | "trim" | "hold_sensitive" | "restore" | "accept_revision" | "dismiss_revision"
 
+/**
+ * A story can be decided after its episode is published. Only an approved
+ * story is live, so the decision carries through to the catalog mentions this
+ * story already wrote out (published_mention_id):
+ *   - leaving approved (trim, hold as sensitive, restore to pending) sets them
+ *     to draft, after the editor confirms (confirm_live: true);
+ *   - approving again sets them back to published, except rows a member
+ *     refuted ("Not me"), which stay with the member's answer.
+ * The staging pointers stay, so a later publish never writes them twice and
+ * unpublish still finds them. The mentions change first: if the decision then
+ * fails to save, the same action can simply be run again.
+ */
 export async function decideStory(
   db: SupabaseClient,
   actorId: string,
   storyId: string,
-  body: { action?: unknown; activity?: unknown; reason?: unknown },
-): Promise<ActionResult<{ decision: StoryDecision }>> {
+  body: { action?: unknown; activity?: unknown; reason?: unknown; confirm_live?: unknown },
+): Promise<ActionResult<{ decision: StoryDecision; live_taken_down: number; live_restored: number }>> {
   const { data } = await db
     .from("podcast_staging_stories")
     .select("id, episode_id, decision, revision_pending")
@@ -189,18 +201,79 @@ export async function decideStory(
       return fail(400, "action must be approve, trim, hold_sensitive, restore, accept_revision or dismiss_revision")
   }
 
+  // The catalog mentions this story already put live, if any.
+  let liveTakenDown = 0
+  let liveRestored = 0
+  const next = patch.decision as StoryDecision | undefined
+  if (next) {
+    const { data: staged, error: stagedErr } = await db
+      .from("podcast_staging_mentions")
+      .select("published_mention_id")
+      .eq("story_id", storyId)
+      .not("published_mention_id", "is", null)
+    if (stagedErr) return fail(500, `published mentions: ${stagedErr.message}`)
+    const linked = [...new Set(((staged ?? []) as { published_mention_id: string }[]).map((m) => m.published_mention_id))]
+
+    if (linked.length && next !== "approved") {
+      const { data: live, error: liveErr } = await db
+        .from("mentions")
+        .select("id")
+        .in("id", linked)
+        .eq("status", "published")
+      if (liveErr) return fail(500, `published mentions: ${liveErr.message}`)
+      const liveIds = ((live ?? []) as { id: string }[]).map((m) => m.id)
+      if (liveIds.length && body.confirm_live !== true) {
+        return fail(
+          409,
+          `This story is live: ${liveIds.length} published ${liveIds.length === 1 ? "mention" : "mentions"} will come off the timelines.`,
+          { needs_confirm: true, live_count: liveIds.length },
+        )
+      }
+      if (liveIds.length) {
+        const { data: done, error } = await db
+          .from("mentions")
+          .update({ status: "draft", updated_at: new Date().toISOString() })
+          .in("id", liveIds)
+          .eq("status", "published")
+          .select("id")
+        if (error) return fail(500, `take down mentions: ${error.message}`)
+        liveTakenDown = (done ?? []).length
+      }
+    }
+
+    if (linked.length && next === "approved") {
+      const { data: done, error } = await db
+        .from("mentions")
+        .update({ status: "published", updated_at: new Date().toISOString() })
+        .in("id", linked)
+        .eq("status", "draft")
+        .is("refuted_by", null)
+        .select("id")
+      if (error) return fail(500, `put mentions back: ${error.message}`)
+      liveRestored = (done ?? []).length
+    }
+  }
+
   const { data: updated, error } = await db
     .from("podcast_staging_stories")
     .update({ ...patch, ...stamp(actorId), ...touched() })
     .eq("id", storyId)
     .select("decision")
     .maybeSingle()
-  if (error) return fail(500, error.message)
+  if (error) {
+    const moved = liveTakenDown || liveRestored
+    return fail(500, moved ? `${error.message} (the live mentions were already changed: run it again)` : error.message)
+  }
 
   // First decision in an episode moves it from loaded to in review.
   await db.from("podcast_staging_episodes").update({ status: "in_review", ...touched() }).eq("id", story.episode_id).eq("status", "loaded")
 
-  return { ok: true, decision: (updated as { decision: StoryDecision }).decision }
+  return {
+    ok: true,
+    decision: (updated as { decision: StoryDecision }).decision,
+    live_taken_down: liveTakenDown,
+    live_restored: liveRestored,
+  }
 }
 
 // ── nodes (T8) ──────────────────────────────────────────────────────────────

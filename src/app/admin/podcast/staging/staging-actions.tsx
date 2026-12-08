@@ -171,15 +171,25 @@ export function StoryActions({
   story: Pick<StoryCardData, "id" | "decision" | "revision_pending" | "excerpt">
   onDecided?: (decision: StoryDecision) => void
 }) {
-  const { run, busy, error } = useAction()
+  const { run, busy, error, extra, setError } = useAction()
   const [trimming, setTrimming] = useState(false)
   const [activity, setActivity] = useState("")
   const [reason, setReason] = useState("")
+  // A published story: the server asks before taking its mentions down.
+  const [pending, setPending] = useState<{ action: string; body: Record<string, unknown> } | null>(null)
   const url = `${API}/stories/${story.id}`
-  const act = async (action: string, extra: Record<string, unknown> = {}) => {
-    const json = await run(url, "PATCH", { action, ...extra }, { refresh: !onDecided })
+  const act = async (action: string, body: Record<string, unknown> = {}) => {
+    setPending({ action, body })
+    const json = await run(url, "PATCH", { action, ...body }, { refresh: !onDecided })
+    if (json) setPending(null)
     if (json && onDecided && typeof json.decision === "string") onDecided(json.decision as StoryDecision)
     return json
+  }
+  const needsConfirm = !!pending && extra?.needs_confirm === true
+  const confirmLive = async () => {
+    if (!pending) return
+    const json = await act(pending.action, { ...pending.body, confirm_live: true })
+    if (json) setTrimming(false)
   }
   const d: StoryDecision = story.decision
 
@@ -198,7 +208,18 @@ export function StoryActions({
         </div>
       )}
 
-      {trimming ? (
+      {needsConfirm && pending ? (
+        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3">
+          <p className="text-xs font-semibold text-red-800 dark:text-red-200">
+            This story is live. {pending.action === "trim" ? "Trimming" : pending.action === "hold_sensitive" ? "Holding" : "Restoring"} it takes its{" "}
+            {Number(extra?.live_count ?? 0)} published {Number(extra?.live_count ?? 0) === 1 ? "mention" : "mentions"} off the timelines (set to draft). Approving it again puts them back.
+          </p>
+          <div className="flex gap-2 mt-2">
+            <button type="button" disabled={busy} onClick={confirmLive} className={btnDanger}>Take it down</button>
+            <button type="button" disabled={busy} onClick={() => { setPending(null); setError(null) }} className={btnNeutral}>Cancel</button>
+          </div>
+        </div>
+      ) : trimming ? (
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={async (e) => {
@@ -227,7 +248,7 @@ export function StoryActions({
           )}
         </div>
       )}
-      <ErrorLine error={error} />
+      {!needsConfirm && <ErrorLine error={error} />}
     </div>
   )
 }
