@@ -130,6 +130,8 @@ export interface RiderCardProps {
   isOwn?: boolean
   userId?: string
   onEdit?: () => void
+  /** Opens the Timeline video. Omit to hide the button (non-members, or a
+   *  member who turned it off for visitors). */
   onPlayTimeline?: () => void
   onMemberCard?: () => void
   /** Public card URL for the tier pill on a non-owner profile (Curated Member
@@ -519,14 +521,19 @@ export function RiderCard({
           {/* ── Action bar ── */}
           <div className="flex items-center justify-between gap-2 mt-5 pt-4 border-t border-border-default flex-wrap">
             <div className="flex gap-2 flex-wrap">
-              <button
-                onClick={onPlayTimeline}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:opacity-80 transition-opacity"
-              >
-                {/* Possessive label on a non-owner card (public profile) so it does
-                    not read "My Timeline" on someone else's page (BUG-035). */}
-                <span className="text-[10px]">▶</span> {isOwn ? "My Timeline" : `${name.split(" ")[0]}'s Timeline`}
-              </button>
+              {/* Timeline video: members only, and a member can hide it from
+                  visitors. Callers decide via showTimelineVideo() and omit
+                  onPlayTimeline when it should not appear. */}
+              {onPlayTimeline && (
+                <button
+                  onClick={onPlayTimeline}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:opacity-80 transition-opacity"
+                >
+                  {/* Possessive label on a non-owner card (public profile) so it does
+                      not read "My Timeline" on someone else's page (BUG-035). */}
+                  <span className="text-[10px]">▶</span> {isOwn ? "My Timeline" : `${name.split(" ")[0]}'s Timeline`}
+                </button>
+              )}
               {isOwn && (
                 <button
                   onClick={onEdit}

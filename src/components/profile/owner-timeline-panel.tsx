@@ -13,6 +13,7 @@ import { MemberCuratedSections } from "@/components/profile/member-curated-secti
 import { AddClaimModal } from "@/components/ui/add-claim-modal"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { TimelinePlayer } from "@/components/ui/timeline-player"
+import { showTimelineVideo } from "@/lib/timeline-video"
 import { BulkInvitePrompt } from "@/components/ui/bulk-invite-prompt"
 import { ClaimWelcomeOverlay } from "@/components/ui/claim-welcome-overlay"
 import { trackEvent } from "@/lib/analytics"
@@ -788,7 +789,11 @@ export function OwnerTimelinePanel() {
             isOwn
             userId={activePersonId}
             onEdit={() => setEditingProfile(true)}
-            onPlayTimeline={() => setPlayingTimeline(true)}
+            onPlayTimeline={
+              showTimelineVideo({ tier: membership.tier, enabled: true, isOwner: true })
+                ? () => setPlayingTimeline(true)
+                : undefined
+            }
             onMemberCard={() => setShowMemberCard(true)}
             onStatClick={(cat) => {
               setTimelineFilter(cat)

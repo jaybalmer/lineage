@@ -12,6 +12,7 @@ import { useLineageStore } from "@/store/lineage-store"
 import { getRiderTier } from "@/components/ui/rider-avatar"
 import { RiderCard } from "@/components/ui/rider-card"
 import { TimelinePlayer } from "@/components/ui/timeline-player"
+import { showTimelineVideo } from "@/lib/timeline-video"
 import { nameToSlug } from "@/lib/utils"
 import { personHref } from "@/lib/entity-links"
 import { useCanonicalPath } from "@/lib/use-canonical-path"
@@ -51,6 +52,9 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   const allPeople = [...catalog.people, ...(userEntities.people ?? [])]
   const router = useRouter()
   const [playingTimeline, setPlayingTimeline] = useState(false)
+  // profiles.timeline_video_enabled for the viewed member (default on). Read with
+  // public_slug below; the button also needs a paid tier (showTimelineVideo).
+  const [timelineVideoEnabled, setTimelineVideoEnabled] = useState(true)
   // Lazy-init from localStorage so these are correct on first render without a
   // synchronous setState in an effect (react-hooks/set-state-in-effect). The
   // profile only renders once catalogLoaded (client-side), so the banner is never
@@ -175,15 +179,20 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
     if (isProperUuid) {
       supabase
         .from("profiles")
-        .select("public_slug, public_timeline_enabled")
+        .select("public_slug, public_timeline_enabled, timeline_video_enabled")
         .eq("id", resolvedId)
         .maybeSingle()
         .then(({ data }) => {
-          const row = data as { public_slug: string | null; public_timeline_enabled: boolean | null } | null
+          const row = data as {
+            public_slug: string | null
+            public_timeline_enabled: boolean | null
+            timeline_video_enabled: boolean | null
+          } | null
           setPublicTimeline({
             enabled: row?.public_timeline_enabled === true && !!row?.public_slug,
             slug: row?.public_slug ?? null,
           })
+          setTimelineVideoEnabled(row?.timeline_video_enabled !== false)
         })
     }
 
@@ -378,7 +387,15 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
             homeResort={homeResort}
             isOwn={isCurrentUser}
             userId={isCurrentUser ? activePersonId : undefined}
-            onPlayTimeline={() => setPlayingTimeline(true)}
+            onPlayTimeline={
+              showTimelineVideo({
+                tier: person.membership_tier,
+                enabled: timelineVideoEnabled,
+                isOwner: isCurrentUser,
+              })
+                ? () => setPlayingTimeline(true)
+                : undefined
+            }
             onMemberCard={isCurrentUser ? () => setShowMemberCard(true) : undefined}
             memberCardHref={
               !isCurrentUser && person.membership_tier && person.membership_tier !== "free"
