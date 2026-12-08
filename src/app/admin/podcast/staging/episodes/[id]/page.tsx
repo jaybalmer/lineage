@@ -45,7 +45,8 @@ export default async function StagingEpisodePage({ params }: { params: Promise<{
             Watch on YouTube
           </a>
           {ep.episode_event_id ? " · Has an episode page" : " · No episode page yet"}
-          {ep.published_mentions > 0 && ` · ${ep.published_mentions} mentions published`}
+          {ep.published_mentions > 0 && ` · ${ep.published_mentions} mentions live`}
+          {ep.linked_mentions > ep.published_mentions && ` · ${ep.linked_mentions - ep.published_mentions} in draft`}
         </p>
         {ep.notes && <p className="text-xs text-muted mt-1">{ep.notes}</p>}
         <p className="text-xs text-muted mt-1">
@@ -55,7 +56,7 @@ export default async function StagingEpisodePage({ params }: { params: Promise<{
         <div className="mt-3"><EpisodeBulkApprove episodeId={ep.id} /></div>
       </header>
       <div className="mb-6">
-        <PublishPanel episodeId={ep.id} episodeEventId={ep.episode_event_id} publishedMentions={ep.published_mentions} />
+        <PublishPanel episodeId={ep.id} episodeEventId={ep.episode_event_id} publishedMentions={ep.linked_mentions} />
       </div>
       <EpisodeNodesPanel nodes={ep.nodes} />
       {ep.stories.length === 0 ? (

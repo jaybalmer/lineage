@@ -59,7 +59,7 @@ const STATUS_COLS: {
   { key: "pending_count", label: "Pending", title: "Stories not decided yet", tone: "text-foreground", mobile: true },
   { key: "approved_count", label: "Approved", title: "Stories approved", tone: "text-foreground" },
   { key: "ready_count", label: "Ready", title: "Approved stories with at least one approved node, not yet published (per node: this node is approved)", tone: "text-emerald-600 dark:text-emerald-400 font-semibold", mobile: true },
-  { key: "published_story_count", label: "Published", title: "Stories with at least one published mention", tone: "text-[var(--accent-strong)]" },
+  { key: "published_story_count", label: "Published", title: "Stories with at least one live (published) mention", tone: "text-[var(--accent-strong)]" },
   { key: "held_count", label: "Held", title: "Stories held as sensitive", tone: "text-amber-600 dark:text-amber-400" },
   { key: "trimmed_count", label: "Trimmed", title: "Stories trimmed", tone: "text-muted" },
 ]

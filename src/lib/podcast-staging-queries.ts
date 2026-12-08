@@ -92,7 +92,10 @@ export type CastChip = {
   decision: "inherit" | "rejected"
   /** The node's own decision: only an approved node's mentions publish. */
   node_decision: NodeDecision
+  /** Live: the catalog mention this wrote out is published right now. */
   published: boolean
+  /** Written out by a publish at all, live or since taken down (draft). */
+  linked: boolean
 }
 
 /** One node as it appears in one episode: the "Nodes in this episode" panel. */
@@ -425,7 +428,7 @@ export async function listEpisodes(
   return { rows: (data ?? []) as EpisodeListRow[], total: count ?? 0, page, pageSize: PAGE_SIZE }
 }
 
-export async function getEpisode(db: SupabaseClient, id: string): Promise<(EpisodeListRow & { notes: string | null; published_mentions: number; stories: StoryCardData[]; nodes: EpisodeNode[] }) | null> {
+export async function getEpisode(db: SupabaseClient, id: string): Promise<(EpisodeListRow & { notes: string | null; published_mentions: number; linked_mentions: number; stories: StoryCardData[]; nodes: EpisodeNode[] }) | null> {
   const { data: ep, error } = await db
     .from("podcast_staging_episode_stats")
     .select("id, archive_label, guest, episode_name, proposed_episode_number, air_date, video_id, status, episode_event_id, series_note, wave, story_count, trimmed_count, mention_count, inferred_count, pending_count, approved_count, held_count, ready_count, published_story_count")
@@ -443,19 +446,13 @@ export async function getEpisode(db: SupabaseClient, id: string): Promise<(Episo
   if (sErr) throw new Error(`episode stories: ${sErr.message}`)
   const stories = await storiesByIds(db, ((storyRows ?? []) as { id: string }[]).map((s) => s.id))
   stories.sort((a, b) => a.timestamp_seconds - b.timestamp_seconds)
-  // How many of this episode's staged mentions a publish has written out.
-  let published = 0
-  const storyIdList = stories.map((st) => st.id)
-  for (let i = 0; i < storyIdList.length; i += 150) {
-    const { count } = await db
-      .from("podcast_staging_mentions")
-      .select("id", { count: "exact", head: true })
-      .in("story_id", storyIdList.slice(i, i + 150))
-      .not("published_mention_id", "is", null)
-    published += count ?? 0
-  }
+  // Staged mentions a publish wrote out: live now, and live or taken down.
+  // Unpublish keys off the second, since it removes drafted rows too.
+  const cast = stories.flatMap((st) => st.cast)
+  const published = cast.filter((c) => c.published).length
+  const linked = cast.filter((c) => c.linked).length
   const nodes = await episodeNodes(db, stories)
-  return { ...(ep as EpisodeListRow), notes: (extra as { notes: string | null } | null)?.notes ?? null, published_mentions: published, stories, nodes }
+  return { ...(ep as EpisodeListRow), notes: (extra as { notes: string | null } | null)?.notes ?? null, published_mentions: published, linked_mentions: linked, stories, nodes }
 }
 
 /**
@@ -474,7 +471,7 @@ async function episodeNodes(db: SupabaseClient, stories: StoryCardData[]): Promi
       if (c.heard_as) a.heard.add(c.heard_as)
       if (c.inferred) a.inferred = true
       if (c.published) a.published++
-      else if (s.decision === "approved" && c.decision !== "rejected") {
+      else if (!c.linked && s.decision === "approved" && c.decision !== "rejected") {
         if (c.node_decision === "approved") a.ready++
         else if (c.node_decision === "pending") a.waiting++
       }
@@ -585,7 +582,9 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
       .select(
         "id, timestamp_seconds, title, excerpt, decision, activity, skip_reason, revision_pending, " +
           "episode:podcast_staging_episodes(id, archive_label, guest, episode_name, video_id, air_date), " +
-          "mentions:podcast_staging_mentions(id, heard_as, inferred, decision, published_mention_id, node:podcast_staging_nodes(id, name, subject_type, resolution, decision))",
+          "mentions:podcast_staging_mentions(id, heard_as, inferred, decision, published_mention_id, " +
+          "live:mentions!podcast_staging_mentions_published_mention_id_fkey(status), " +
+          "node:podcast_staging_nodes(id, name, subject_type, resolution, decision))",
       )
       .in("id", chunk)
     if (error) throw new Error(`stories: ${error.message}`)
@@ -599,7 +598,7 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
       skip_reason: string | null
       revision_pending: StoryCardData["revision_pending"]
       episode: StoryEpisode | null
-      mentions: { id: string; heard_as: string | null; inferred: boolean; decision: "inherit" | "rejected"; published_mention_id: string | null; node: { id: string; name: string; subject_type: StagingSubjectType; resolution: NodeResolution; decision: NodeDecision } | null }[]
+      mentions: { id: string; heard_as: string | null; inferred: boolean; decision: "inherit" | "rejected"; published_mention_id: string | null; live: { status: string } | null; node: { id: string; name: string; subject_type: StagingSubjectType; resolution: NodeResolution; decision: NodeDecision } | null }[]
     }[]) {
       out.push({
         id: s.id,
@@ -623,7 +622,8 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
             inferred: m.inferred,
             decision: m.decision,
             node_decision: m.node!.decision,
-            published: !!m.published_mention_id,
+            published: !!m.published_mention_id && m.live?.status === "published",
+            linked: !!m.published_mention_id,
           }))
           .sort((a, b) => STAGING_SUBJECT_TYPES.indexOf(a.subject_type) - STAGING_SUBJECT_TYPES.indexOf(b.subject_type) || a.name.localeCompare(b.name)),
       })
