@@ -4333,3 +4333,15 @@ Merged on Jay's go-ahead after the earlier blocked attempt (squash 3cdea84). Sup
 - tsc: clean
 
 Unbriefed, asked for in session. Trim, Hold as sensitive or Restore on a published staging story now sets its live mentions to draft after a confirm (409 needs_confirm, then confirm_live: true). Approving again puts them back, except refuted rows. Staging pointers are kept, and the archive and story-graph caches drop. Squash caa260e. Checked with tsc and a read-only prod query; not run end to end in a browser.
+
+## 2026-12-08 - Staging published counts show live only (#373, pending)
+- type: feature
+- pr: 373
+- branch: fix/staging-live-counts
+- ids: none
+- scope: podcast-staging-live-published-counts
+- migration: DEFERRED supabase/migrations/20261208000001_podcast_staging_live_published_counts.sql
+- status: pending
+- tsc: clean
+
+Follow-up to #372. Cast chips split published (live) from linked; episode header shows live plus in draft; Unpublish keys off linked. The view migration (CREATE OR REPLACE on podcast_staging_episode_stats and podcast_staging_node_stats, no data touched) is treated as GATED and waits on Jay; PR left open until then. Prod read-only check: 8,648 published stories under both old and new counts today.
