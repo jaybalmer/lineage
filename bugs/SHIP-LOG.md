@@ -4369,3 +4369,15 @@ Gated view migration applied after Jay approved; published_story_count total unc
 - tsc: clean
 
 Uncurated episodes show a 5-card starter built on read (guests, then most-mentioned riders/places/events/boards, ties by archive-wide mention count). Nothing written; first curated save replaces it. Verified on Ken Achenbach S8E19 locally against prod data.
+
+## 2026-12-08 - Timeline video for members only, with a show/hide setting (feature)
+- type: feature
+- pr: 375
+- branch: feat/timeline-video-members
+- ids: none
+- scope: timeline-video-members-only
+- migration: applied supabase/migrations/20261208000001_timeline_video_enabled.sql
+- status: merged
+- tsc: clean
+
+The rider card Timeline video button now shows only for annual, lifetime and founding members; members can hide it from visitors at /me/settings/public-timeline (profiles.timeline_video_enabled, default true, applied after Jay approved). Merged as squash b7bfcbc after Jay said merge. Signed-in toggle not exercised in the preview (no member session); anon checks passed.
