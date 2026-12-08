@@ -21,7 +21,7 @@ import { nameToSlug } from "@/lib/utils"
 import { readEpisodeCards } from "@/lib/episode-cards-server"
 import type { EpisodeCardData } from "@/lib/episode-cards"
 import type {
-  Claim, Story, EntityType, Predicate, MentionSubjectType,
+  Claim, Story, EntityType, Predicate, Mention, MentionSubjectType,
   PublicStackEntry, PublicStackEntryType, PublicStackCategoryKey,
 } from "@/types"
 
@@ -1139,6 +1139,8 @@ export interface PublicEpisodePayload {
   owner: PublicTimelineOwner
   meta: PublicEpisodeMeta
   entries: ResolvedStackEntry[]
+  /** True when `entries` is the read-time starter (no curated set saved yet). */
+  derived: boolean
   /** Carried so the story stack cards can expand to the rich story in StackView. */
   stories: Story[]
   entities: PublicTimelineEntities
@@ -1317,15 +1319,23 @@ async function loadOwnerStack(
   extra: {
     seed?: { person?: string[]; place?: string[]; event?: string[]; org?: string[]; board?: string[] }
     stories?: Story[]
+    /** Rows to use when the owner has curated nothing (the episode starter).
+     *  Built lazily so the starter's extra reads only run for uncurated owners. */
+    fallbackRows?: () => Promise<PublicStackEntry[]>
   } = {},
-): Promise<{ entries: ResolvedStackEntry[]; stories: Story[]; entities: PublicTimelineEntities }> {
+): Promise<{ entries: ResolvedStackEntry[]; stories: Story[]; entities: PublicTimelineEntities; derived: boolean }> {
   const { data: rowData } = await db
     .from("public_stack_entries")
     .select("*")
     .eq("owner_type", ownerType)
     .eq("owner_id", ownerId)
     .order("position", { ascending: true })
-  const rows = (rowData ?? []) as PublicStackEntry[]
+  let rows = (rowData ?? []) as PublicStackEntry[]
+  let derived = false
+  if (rows.length === 0 && extra.fallbackRows) {
+    rows = await extra.fallbackRows()
+    derived = rows.length > 0
+  }
 
   const seed = {
     person: [...(extra.seed?.person ?? [])],
@@ -1351,7 +1361,94 @@ async function loadOwnerStack(
     .map((r) => resolveCuratedRow(r, entities, storiesById))
     .filter((e): e is ResolvedStackEntry => e !== null)
 
-  return { entries, stories, entities }
+  return { entries, stories, entities, derived }
+}
+
+/** How many cards an uncurated episode's starter stack shows. */
+const EPISODE_STARTER_SIZE = 5
+/** No single kind takes over the starter (guests count toward riders). */
+const EPISODE_STARTER_PER_TYPE = 3
+/** Only the top candidates by in-episode mentions get the archive-wide count. */
+const EPISODE_STARTER_POOL = 15
+
+const MENTION_TO_STACK_TYPE: Partial<Record<MentionSubjectType, PublicStackEntryType>> = {
+  person: "rider", place: "place", event: "event", board: "board",
+}
+
+/**
+ * Read-time starter stack for an episode no editor has curated. Nothing is
+ * written: the starter is rebuilt on every read, so it follows mentions as they
+ * are trimmed, restored or relinked, and the first curated save replaces it.
+ *
+ * Guests lead. The rest are the episode's published mention subjects that map
+ * to a stack card (orgs do not), ranked by how often this episode mentions
+ * them, then by how linked they are across the whole archive (published
+ * mentions on any episode), so a well-connected node wins a tie. The episode
+ * itself never features.
+ */
+async function deriveEpisodeStarterRows(
+  db: ReturnType<typeof getServiceClient>,
+  eventId: string,
+  guestIds: string[],
+  mentionRows: Mention[],
+): Promise<PublicStackEntry[]> {
+  type Cand = { type: PublicStackEntryType; refId: string; here: number; firstAt: number }
+  const byKey = new Map<string, Cand>()
+  mentionRows.forEach((m, idx) => {
+    const type = MENTION_TO_STACK_TYPE[m.subject_type]
+    if (!type || !m.subject_id || m.subject_id === eventId) return
+    if (type === "rider" && guestIds.includes(m.subject_id)) return
+    const key = `${type}:${m.subject_id}`
+    const cur = byKey.get(key)
+    if (cur) cur.here++
+    else byKey.set(key, { type, refId: m.subject_id, here: 1, firstAt: idx })
+  })
+
+  const pool = Array.from(byKey.values())
+    .sort((a, b) => b.here - a.here || a.firstAt - b.firstAt)
+    .slice(0, EPISODE_STARTER_POOL)
+
+  const archiveCounts = await Promise.all(
+    pool.map(async (c) => {
+      const { count } = await db
+        .from("mentions")
+        .select("id", { count: "exact", head: true })
+        .eq("subject_id", c.refId)
+        .eq("status", "published")
+      return count ?? 0
+    }),
+  )
+  const linked = new Map(pool.map((c, i) => [`${c.type}:${c.refId}`, archiveCounts[i]]))
+  pool.sort((a, b) =>
+    b.here - a.here ||
+    (linked.get(`${b.type}:${b.refId}`) ?? 0) - (linked.get(`${a.type}:${a.refId}`) ?? 0) ||
+    a.firstAt - b.firstAt)
+
+  const picks: { type: PublicStackEntryType; refId: string }[] = []
+  const perType: Partial<Record<PublicStackEntryType, number>> = {}
+  const take = (type: PublicStackEntryType, refId: string) => {
+    if (picks.length >= EPISODE_STARTER_SIZE) return
+    if ((perType[type] ?? 0) >= EPISODE_STARTER_PER_TYPE) return
+    perType[type] = (perType[type] ?? 0) + 1
+    picks.push({ type, refId })
+  }
+  for (const g of guestIds) take("rider", g)
+  for (const c of pool) take(c.type, c.refId)
+
+  return picks.map((p, idx) => ({
+    id: `derived:${p.type}:${p.refId}`,
+    owner_type: "event",
+    owner_id: eventId,
+    owner_profile_id: null,
+    entry_type: p.type,
+    entry_ref_id: p.refId,
+    category_key: null,
+    position: idx,
+    custom_title: null,
+    custom_summary: null,
+    created_at: "",
+    updated_at: "",
+  }))
 }
 
 /** Session C default cap on the auto-surfaced linked-stories list. */
@@ -1442,7 +1539,7 @@ export async function readEventStack(
     if (bucket) bucket.push(m.subject_id)
   }
 
-  const { entries, stories, entities } = await loadOwnerStack(db, "event", event.id, {
+  const { entries, stories, entities, derived } = await loadOwnerStack(db, "event", event.id, {
     seed: {
       person: [...guestIds, ...mentionSeed.person],
       place: mentionSeed.place,
@@ -1451,6 +1548,7 @@ export async function readEventStack(
       board: mentionSeed.board,
     },
     stories: allLinked,
+    fallbackRows: () => deriveEpisodeStarterRows(db, event.id, guestIds, mentionRows),
   })
 
   // A story already featured in the curated stack does not repeat below it.
@@ -1505,6 +1603,7 @@ export async function readEventStack(
       in_app_path: `/events/${eventSlug({ name: event.name ?? "" }) || event.id}`,
     },
     entries,
+    derived,
     stories,
     entities,
     mentions,

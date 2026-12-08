@@ -210,6 +210,7 @@ export function EpisodeView({ instance }: { instance: Event }) {
           guestsUrl={`/api/events/${instance.id}/guests`}
           connectionsUrl={`/api/events/${instance.id}/connections`}
           initialEntries={payload?.entries ?? []}
+          initialIsStarter={payload?.derived === true}
           initialGuestIds={guestIds}
           onClose={() => setCurating(false)}
           onSaved={() => {
@@ -379,7 +380,12 @@ export function EpisodeView({ instance }: { instance: Event }) {
 
         {/* Featured set */}
         <section className="mb-8">
-          <h2 className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">Featured in this episode</h2>
+          <h2 className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">
+            Featured in this episode
+            {isEditor && payload?.derived && (
+              <span className="ml-2 normal-case tracking-normal font-normal">· auto-picked until you curate</span>
+            )}
+          </h2>
           {loading ? (
             <div className="text-sm text-muted py-8 text-center border border-dashed border-border-default rounded-xl">Loading…</div>
           ) : payload && payload.entries.length > 0 ? (
