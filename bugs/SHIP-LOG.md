@@ -4345,3 +4345,15 @@ Unbriefed, asked for in session. Trim, Hold as sensitive or Restore on a publish
 - tsc: clean
 
 Follow-up to #372. Cast chips split published (live) from linked; episode header shows live plus in draft; Unpublish keys off linked. The view migration (CREATE OR REPLACE on podcast_staging_episode_stats and podcast_staging_node_stats, no data touched) is treated as GATED and waits on Jay; PR left open until then. Prod read-only check: 8,648 published stories under both old and new counts today.
+
+## 2026-12-08 - Staging published counts show live only merged (#373)
+- type: feature
+- pr: 373
+- branch: fix/staging-live-counts
+- ids: none
+- scope: podcast-staging-live-published-counts
+- migration: 20261208000001_podcast_staging_live_published_counts (applied on Jay's go-ahead, verified)
+- status: merged
+- tsc: clean
+
+Gated view migration applied after Jay approved; published_story_count total unchanged at 8,648 and no anon/authenticated grants. Supersedes the pending entry above.
