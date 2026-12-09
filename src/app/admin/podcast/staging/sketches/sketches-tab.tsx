@@ -152,7 +152,7 @@ export function SketchesTab() {
       {slots.map((slot) =>
         createPortal(
           <StoryActions
-            story={{ id: slot.id, decision: slot.decision as StoryDecision, revision_pending: null, excerpt: "" }}
+            story={{ id: slot.id, decision: slot.decision as StoryDecision, revision_pending: null, excerpt: "", start_year: slot.startYear, end_year: slot.endYear }}
             onDecided={(d) => onDecided(slot.id, d)}
           />,
           slot.el,

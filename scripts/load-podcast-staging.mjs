@@ -144,7 +144,8 @@ console.log(apply ? "MODE: apply (writes to podcast_staging_* only)" : "MODE: dr
 
 function printDateReport(label, r, extra = "") {
   console.log(`\n${label}`)
-  console.log(`  matched ${r.matched}, already loaded ${r.alreadyLoaded}, to write ${r.matched - r.alreadyLoaded}, written ${r.written}, unmatched ${r.unmatched.length}${extra}`)
+  const kept = r.editorKept ?? 0
+  console.log(`  matched ${r.matched}, already loaded ${r.alreadyLoaded}${kept ? `, set by an editor (kept) ${kept}` : ""}, to write ${r.matched - r.alreadyLoaded - kept}, written ${r.written}, unmatched ${r.unmatched.length}${extra}`)
   const shown = r.unmatched.slice(0, 40)
   for (const u of shown) console.log(`    - ${u.where}: ${u.why}`)
   if (r.unmatched.length > shown.length) console.log(`    ... and ${r.unmatched.length - shown.length} more`)

@@ -168,13 +168,32 @@ export function StoryActions({
   story,
   onDecided,
 }: {
-  story: Pick<StoryCardData, "id" | "decision" | "revision_pending" | "excerpt">
+  story: Pick<StoryCardData, "id" | "decision" | "revision_pending" | "excerpt" | "start_year" | "end_year">
   onDecided?: (decision: StoryDecision) => void
 }) {
   const { run, busy, error, extra, setError } = useAction()
   const [trimming, setTrimming] = useState(false)
   const [activity, setActivity] = useState("")
   const [reason, setReason] = useState("")
+  // Years: shown here, editable in place. `years` is what was last saved from
+  // this card, so the Sketches panel (which does not refresh) shows it too.
+  const [years, setYears] = useState<{ a: number | null; z: number | null }>({ a: story.start_year, z: story.end_year })
+  const [editingYears, setEditingYears] = useState(false)
+  const [startIn, setStartIn] = useState("")
+  const [endIn, setEndIn] = useState("")
+  const openYears = () => {
+    setStartIn(years.a == null ? "" : String(years.a))
+    setEndIn(years.z == null || years.z === years.a ? "" : String(years.z))
+    setEditingYears(true)
+  }
+  const saveYears = async () => {
+    const json = await act("set_years", { start_year: startIn.trim(), end_year: endIn.trim() })
+    if (!json) return
+    const a = startIn.trim() ? Number(startIn.trim()) : null
+    setYears({ a, z: a == null ? null : endIn.trim() ? Number(endIn.trim()) : a })
+    setEditingYears(false)
+  }
+  const yearsLabel = years.a == null ? "Undated" : years.z == null || years.z === years.a ? `Dated ${years.a}` : `Dated ${years.a} to ${years.z}`
   // A published story: the server asks before taking its mentions down.
   const [pending, setPending] = useState<{ action: string; body: Record<string, unknown> } | null>(null)
   const url = `${API}/stories/${story.id}`
@@ -219,6 +238,18 @@ export function StoryActions({
             <button type="button" disabled={busy} onClick={() => { setPending(null); setError(null) }} className={btnNeutral}>Cancel</button>
           </div>
         </div>
+      ) : editingYears ? (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={(e) => { e.preventDefault(); void saveYears() }}
+        >
+          <input value={startIn} onChange={(e) => setStartIn(e.target.value)} inputMode="numeric" placeholder="Year" aria-label="Start year" className={cn(input, "w-20")} />
+          <span className="text-xs text-muted">to</span>
+          <input value={endIn} onChange={(e) => setEndIn(e.target.value)} inputMode="numeric" placeholder="(same)" aria-label="End year, empty for one year" className={cn(input, "w-20")} />
+          <button type="submit" disabled={busy} className={btnPrimary}>Save years</button>
+          <button type="button" onClick={() => setEditingYears(false)} className={btnNeutral}>Cancel</button>
+          <span className="basis-full text-[11px] text-muted">One year: leave the second box empty. Undated: leave both empty. Live mentions update too.</span>
+        </form>
       ) : trimming ? (
         <form
           className="flex flex-wrap items-center gap-2"
@@ -246,6 +277,8 @@ export function StoryActions({
           {d !== "pending" && (
             <button type="button" disabled={busy} onClick={() => act("restore")} className={btnNeutral}>Restore</button>
           )}
+          <button type="button" disabled={busy} onClick={openYears} className={btnNeutral} title={yearsLabel}>Edit years</button>
+          <span className="self-center text-[11px] text-muted">{yearsLabel}</span>
         </div>
       )}
       {!needsConfirm && <ErrorLine error={error} />}

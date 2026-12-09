@@ -139,7 +139,10 @@ async function reresolve(db: SupabaseClient, node: NodeRow): Promise<NodeRow> {
 
 // ── stories (T7) ────────────────────────────────────────────────────────────
 
-export type StoryAction = "approve" | "trim" | "hold_sensitive" | "restore" | "accept_revision" | "dismiss_revision"
+export type StoryAction = "approve" | "trim" | "hold_sensitive" | "restore" | "accept_revision" | "dismiss_revision" | "set_years"
+
+/** date_basis for years an editor set by hand. The dating loader leaves these alone. */
+export const EDITOR_DATE_BASIS = "editor"
 
 /**
  * A story can be decided after its episode is published. Only an approved
@@ -157,17 +160,21 @@ export async function decideStory(
   db: SupabaseClient,
   actorId: string,
   storyId: string,
-  body: { action?: unknown; activity?: unknown; reason?: unknown; confirm_live?: unknown },
-): Promise<ActionResult<{ decision: StoryDecision; live_taken_down: number; live_restored: number }>> {
+  body: { action?: unknown; activity?: unknown; reason?: unknown; confirm_live?: unknown; start_year?: unknown; end_year?: unknown },
+): Promise<ActionResult<{ decision: StoryDecision; live_taken_down: number; live_restored: number; live_redated: number }>> {
   const { data } = await db
     .from("podcast_staging_stories")
-    .select("id, episode_id, decision, revision_pending")
+    .select("id, episode_id, decision, revision_pending, start_year, end_year")
     .eq("id", storyId)
     .maybeSingle()
-  const story = data as { id: string; episode_id: string; decision: StoryDecision; revision_pending: Record<string, unknown> | null } | null
+  const story = data as {
+    id: string; episode_id: string; decision: StoryDecision; revision_pending: Record<string, unknown> | null
+    start_year: number | null; end_year: number | null
+  } | null
   if (!story) return fail(404, "Story not found")
 
   const action = body.action as StoryAction
+  if (action === "set_years") return setStoryYears(db, actorId, story, body)
   let patch: Record<string, unknown>
 
   switch (action) {
@@ -198,7 +205,7 @@ export async function decideStory(
       patch = { revision_pending: null }
       break
     default:
-      return fail(400, "action must be approve, trim, hold_sensitive, restore, accept_revision or dismiss_revision")
+      return fail(400, "action must be approve, trim, hold_sensitive, restore, accept_revision, dismiss_revision or set_years")
   }
 
   // The catalog mentions this story already put live, if any.
@@ -273,7 +280,72 @@ export async function decideStory(
     decision: (updated as { decision: StoryDecision }).decision,
     live_taken_down: liveTakenDown,
     live_restored: liveRestored,
+    live_redated: 0,
   }
+}
+
+const yearOf = (v: unknown): number | null | "bad" => {
+  if (v === null || v === undefined || v === "") return null
+  const n = typeof v === "number" ? v : Number(String(v).trim())
+  return Number.isInteger(n) && n >= 1900 && n <= new Date().getFullYear() + 1 ? n : "bad"
+}
+const rangeText = (a: number | null, z: number | null) => (a == null ? "undated" : z == null || z === a ? String(a) : `${a} to ${z}`)
+
+/**
+ * An editor sets a story's years by hand: one year (end left empty) or a
+ * range, or both empty for undated. Marked date_basis "editor" so a dating
+ * re-run keeps it. Carries through to every catalog mention the story already
+ * wrote out, live or draft, and to copies handed on from them (reassigned_from),
+ * the same way publish writes them (end defaults to start). Mentions first, so
+ * a failed staging save can simply be run again.
+ */
+async function setStoryYears(
+  db: SupabaseClient,
+  actorId: string,
+  story: { id: string; decision: StoryDecision; start_year: number | null; end_year: number | null },
+  body: { start_year?: unknown; end_year?: unknown },
+): Promise<ActionResult<{ decision: StoryDecision; live_taken_down: number; live_restored: number; live_redated: number }>> {
+  void actorId // the edit is recorded in date_evidence; decided_by stays the decision's
+  const a = yearOf(body.start_year)
+  const zRaw = yearOf(body.end_year)
+  if (a === "bad" || zRaw === "bad") return fail(400, `Years must be whole numbers from 1900 to ${new Date().getFullYear() + 1}.`)
+  if (a == null && zRaw != null) return fail(400, "Give a start year, or leave both empty for undated.")
+  const z = a == null ? null : (zRaw ?? a)
+  if (a != null && z! < a) return fail(400, "The end year is before the start year.")
+
+  const { data: staged, error: stagedErr } = await db
+    .from("podcast_staging_mentions")
+    .select("published_mention_id")
+    .eq("story_id", story.id)
+    .not("published_mention_id", "is", null)
+  if (stagedErr) return fail(500, `published mentions: ${stagedErr.message}`)
+  const linked = [...new Set(((staged ?? []) as { published_mention_id: string }[]).map((m) => m.published_mention_id))]
+
+  let redated = 0
+  if (linked.length) {
+    const years = { story_start_year: a, story_end_year: z, updated_at: new Date().toISOString() }
+    const { data: own, error } = await db.from("mentions").update(years).in("id", linked).select("id")
+    if (error) return fail(500, `re-date mentions: ${error.message}`)
+    const { data: copies, error: copyErr } = await db.from("mentions").update(years).in("reassigned_from", linked).select("id")
+    if (copyErr) return fail(500, `re-date handed-on mentions: ${copyErr.message}`)
+    redated = (own ?? []).length + (copies ?? []).length
+  }
+
+  const { error } = await db
+    .from("podcast_staging_stories")
+    .update({
+      start_year: a,
+      end_year: z,
+      date_basis: EDITOR_DATE_BASIS,
+      date_confidence: null,
+      date_evidence: `Set by an editor (was ${rangeText(story.start_year, story.end_year)}).`,
+      date_undatable_reason: a == null ? "Set undated by an editor." : null,
+      ...touched(),
+    })
+    .eq("id", story.id)
+  if (error) return fail(500, redated ? `${error.message} (the live mentions were already re-dated: run it again)` : error.message)
+
+  return { ok: true, decision: story.decision, live_taken_down: 0, live_restored: 0, live_redated: redated }
 }
 
 // ── nodes (T8) ──────────────────────────────────────────────────────────────
