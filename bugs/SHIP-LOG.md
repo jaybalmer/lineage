@@ -4429,3 +4429,15 @@ Removed the big "A chat with" title (sr-only h1 kept), eyebrow and pill; start b
 - tsc: clean
 
 Boards / Places / Events tiles add entities named alongside the rider in FNRad stories (roll calls excluded) with an "N from FNRad" note; summary route returns `named`; shared useArchiveSummary hook. Merged as squash 938c03f. Verified on localhost for Ken (0 / 26 / 8). Follow-up idea: editor "Edit details" for unclaimed rider nodes.
+
+## 2026-12-09 - Editor Edit details for unclaimed riders (feature)
+- type: feature
+- pr: 380
+- branch: feat/editor-edit-rider-details
+- ids: none
+- scope: editor-edit-rider-details
+- migration: none
+- status: merged
+- tsc: clean
+
+Editors (is_editor or founding) get "Edit details" on unclaimed rider pages for first season, birth year and bio, via new PATCH /api/admin/people/[id] (refuses claimed nodes, validates years). Signed-out path verified on localhost (button hidden, PATCH 401); signed-in editor save NOT exercised, Jay to try on prod.
