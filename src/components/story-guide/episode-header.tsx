@@ -7,6 +7,8 @@
 
 /** The episode topic (D3). Becomes the community name when the guide runs for
  *  a second community. */
+import { BrandMark } from "@/components/ui/brand-mark"
+
 export const EPISODE_TOPIC = "Snowboarding"
 
 export type SourceCounts = { archive: number; profile: number }
@@ -32,39 +34,34 @@ function SourcesValue({ sources, links }: { sources: SourceCounts; links: boolea
   )
 }
 
-/** A 220px brand-blue square (D7), the same in both themes. */
+/** The brand-blue cover square (D7), the same in both themes: the Linestry
+ *  mark in white over the "Story Guide" name. */
 export function CoverTile() {
   return (
     <div
       aria-hidden="true"
-      className="flex h-[180px] w-[180px] shrink-0 flex-col justify-between rounded-2xl bg-[#2563EB] p-5 text-white shadow-sm sm:h-[220px] sm:w-[220px]"
+      className="flex h-[150px] w-[150px] shrink-0 flex-col justify-between rounded-2xl bg-[#2563EB] p-4 text-white shadow-sm sm:h-[180px] sm:w-[180px]"
     >
-      <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/85">Linestry</span>
-      <svg viewBox="0 0 180 56" className="w-full" fill="none" stroke="#FFFFFF" strokeWidth="5" strokeLinecap="round">
-        <path d="M4 28v0M18 18v20M32 8v40M46 20v16M60 12v32M74 24v8M88 4v48M102 16v24M116 22v12M130 10v36M144 20v16M158 26v4M172 28v0" />
-      </svg>
-      <span className="text-2xl font-extrabold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
-        Story
-        <br />
-        Guide
+      <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/85">Linestry</span>
+      <div className="flex justify-center">
+        <BrandMark size={72} color="#FFFFFF" knockout />
+      </div>
+      <span className="text-xl font-extrabold leading-tight sm:text-2xl" style={{ fontFamily: "var(--font-display)" }}>
+        Story Guide
       </span>
     </div>
   )
 }
 
-/** Title and notes beside the cover tile (D1, D2). */
-export function EpisodeTitle({ name, topic, sources }: { name: string; topic: string; sources: SourceCounts | null }) {
+/** The episode notes beside the cover tile (D2). The page title is visually
+ *  hidden: the cover and notes say it. Children (the start buttons) sit
+ *  under the notes in the same column. */
+export function EpisodeTitle({ name, topic, sources, children }: { name: string; topic: string; sources: SourceCounts | null; children?: React.ReactNode }) {
   const showSources = sources && (sources.archive > 0 || sources.profile > 0)
   return (
     <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-accent-strong">Linestry Story Guide</span>
-        <span className="rounded-full border border-border-default px-2 py-0.5 text-[11px] text-muted">Private episode</span>
-      </div>
-      <h1 className="mt-2 text-3xl font-extrabold leading-tight text-foreground sm:text-4xl" style={{ fontFamily: "var(--font-display)" }}>
-        A chat with {name}
-      </h1>
-      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <h1 className="sr-only">Story Guide: a chat with {name}</h1>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted">Guest</dt>
         <dd className="font-medium text-foreground">{name}</dd>
         <dt className="text-muted">Topic</dt>
@@ -82,6 +79,7 @@ export function EpisodeTitle({ name, topic, sources }: { name: string; topic: st
           </>
         )}
       </dl>
+      {children}
     </div>
   )
 }
