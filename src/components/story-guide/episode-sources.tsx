@@ -46,6 +46,33 @@ export function profileSummary(items: DraftItem[]): ProfileSummary {
 
 const FIRST_ROWS = 4
 
+/** The compact sources line above the panels: counts only, details further down. */
+export function SourcesStrip({ archiveTotal, toConfirm, profile }: { archiveTotal: number; toConfirm: number; profile: ProfileSummary }) {
+  if (archiveTotal === 0 && profile.total === 0) return null
+  return (
+    <section aria-label="Sources for this episode" className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-border-default bg-surface px-4 py-2.5 text-sm">
+      {archiveTotal > 0 && (
+        <a href="#sources-archive" className="flex items-center gap-1.5 text-foreground hover:underline underline-offset-2">
+          <span className="font-semibold">FNRad archive</span>
+          <span className="tabular-nums">{archiveTotal} {archiveTotal === 1 ? "mention" : "mentions"}</span>
+          {toConfirm > 0 && <span className="text-xs text-accent-strong">{toConfirm} to confirm</span>}
+        </a>
+      )}
+      {profile.total > 0 && (
+        <a href="#sources-profile" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground hover:underline underline-offset-2">
+          <span className="font-semibold">Your Linestry</span>
+          {profile.byKind.filter((k) => k.count > 0).map((k) => (
+            <span key={k.label} className="flex items-center gap-1 text-xs">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: colorOf(k.kind) }} />
+              {k.label} <span className="font-semibold tabular-nums">{k.count}</span>
+            </span>
+          ))}
+        </a>
+      )}
+    </section>
+  )
+}
+
 type RowState = {
   state: "open" | "confirmed" | "refuted"
   busy?: boolean
