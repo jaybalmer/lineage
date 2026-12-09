@@ -4381,3 +4381,15 @@ Uncurated episodes show a 5-card starter built on read (guests, then most-mentio
 - tsc: clean
 
 The rider card Timeline video button now shows only for annual, lifetime and founding members; members can hide it from visitors at /me/settings/public-timeline (profiles.timeline_video_enabled, default true, applied after Jay approved). Merged as squash b7bfcbc after Jay said merge. Signed-in toggle not exercised in the preview (no member session); anon checks passed.
+
+## 2026-12-08 - Story Guide sources as a compact counts strip (feature)
+- type: feature
+- pr: 376
+- branch: feat/story-guide-sources-compact
+- ids: none
+- scope: story-guide-sources-compact
+- migration: none
+- status: merged
+- tsc: clean
+
+The episode page's Sources cards no longer sit above Connections and Timeline: a one-line counts strip (FNRad mentions to confirm, Linestry profile counts by type) links down to the full cards, now rendered below the panels. Merged as squash 0f3d443. Strip checked in a stubbed preview; full signed-in page not exercised.
