@@ -1286,58 +1286,56 @@ function StartPanel(props: {
   const [subject, setSubject] = useState("")
   return (
     <div className="space-y-4">
-      <section className="pb-2">
+      <section>
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           <CoverTile />
-          <EpisodeTitle name={props.name} topic={props.topic} sources={props.sources} />
+          <EpisodeTitle name={props.name} topic={props.topic} sources={props.sources}>
+            {phase === "ready" && (
+              <>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button onClick={props.onStart} disabled={out} className="flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                    </svg>
+                    {hasDraft ? "Keep going" : "Start the chat"}
+                  </button>
+                  {toReview && (
+                    <Link href="/me/story-guide/review" className="rounded-lg border border-border-default px-4 py-2.5 text-sm text-foreground hover:bg-surface-hover">
+                      Review and save
+                    </Link>
+                  )}
+                  <span className="text-xs text-muted">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
+                </div>
+                <p className="mt-2 text-xs text-muted">About 15 minutes. Audio is not saved. Nothing goes on your timeline until you approve it.</p>
+              </>
+            )}
+          </EpisodeTitle>
         </div>
-        <p className="mt-5 max-w-3xl text-[15px] leading-relaxed text-foreground">
+        <p className="mt-4 max-w-3xl text-[15px] leading-relaxed text-foreground">
           Have a chat with the Linestry Guide to capture your snowboarding connections and stories. It is like being a guest on a private podcast, and what you say can be used to easily fill in your Linestry.
         </p>
-        {phase === "ready" && (
-          <>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <button onClick={props.onStart} disabled={out} className="flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-40">
-                <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                  <rect x="9" y="3" width="6" height="11" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-                </svg>
-                {hasDraft ? "Keep going" : "Start the chat"}
-              </button>
-              {toReview && (
-                <Link href="/me/story-guide/review" className="rounded-lg border border-border-default px-4 py-2.5 text-sm text-foreground hover:bg-surface-hover">
-                  Review and save
-                </Link>
-              )}
-              <span className="text-xs text-muted">{out ? "You have used today's hour. Come back tomorrow." : `${Math.floor(remaining / 60)} minutes left today`}</span>
-            </div>
-            <p className="mt-3 text-xs text-muted">About 15 minutes. Audio is not saved. Nothing goes on your timeline until you approve it.</p>
-          </>
-        )}
         {error && <p className="mt-3 text-sm text-sg-bad">{error}</p>}
       </section>
       {phase === "ready" && props.canTest && (
-        <div className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sg-warn">Test mode (editors)</p>
-          <p className="mt-1 text-xs text-muted">
-            A clean-slate episode about any subject, same podcast host, with no snowboard archive behind it. Starts from a blank screen, and nothing from it reaches your timeline or review.
-          </p>
-          <form
-            className="mt-3 flex flex-wrap items-center gap-2"
-            onSubmit={(e) => { e.preventDefault(); const s = subject.trim(); if (s && !out) props.onStartTest?.(s) }}
-          >
-            <input
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              maxLength={200}
-              placeholder="What is this episode about? e.g. my years cooking in Montreal"
-              className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-foreground placeholder:text-muted focus:border-amber-500 focus:outline-none"
-            />
-            <button type="submit" disabled={!subject.trim() || out} className="rounded-lg border border-amber-500/60 px-4 py-2 text-sm font-semibold text-sg-warn hover:bg-amber-400/10 disabled:opacity-40">
-              Start test episode
-            </button>
-          </form>
-        </div>
+        <form
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-400/5 px-3 py-2"
+          onSubmit={(e) => { e.preventDefault(); const s = subject.trim(); if (s && !out) props.onStartTest?.(s) }}
+          title="A clean-slate episode about any subject, same podcast host, with no snowboard archive behind it. Nothing from it reaches your timeline or review."
+        >
+          <span className="text-xs font-semibold uppercase tracking-wide text-sg-warn">Test mode (editors)</span>
+          <input
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            maxLength={200}
+            aria-label="Test episode subject"
+            placeholder="What is this episode about? e.g. my years cooking in Montreal"
+            className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-1.5 text-sm text-foreground placeholder:text-muted focus:border-amber-500 focus:outline-none"
+          />
+          <button type="submit" disabled={!subject.trim() || out} className="rounded-lg border border-amber-500/60 px-4 py-1.5 text-sm font-semibold text-sg-warn hover:bg-amber-400/10 disabled:opacity-40">
+            Start test episode
+          </button>
+        </form>
       )}
       {(phase === "miccheck" || phase === "connecting") && (
         <div className="space-y-4 rounded-2xl border border-border-default bg-surface p-6">
