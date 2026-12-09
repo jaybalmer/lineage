@@ -40,6 +40,7 @@ import { addStoryAboutHref } from "@/lib/fnrad"
 import { ClaimRequestModal } from "@/components/ui/claim-request-modal"
 import { ClaimNodeSheet } from "@/components/ui/claim-node-sheet"
 import { InviteToClaimSheet } from "@/components/ui/invite-to-claim-sheet"
+import { EditRiderDetailsSheet } from "@/components/ui/edit-rider-details-sheet"
 import { VouchCard, type ClaimRequestWithClaimant } from "@/components/ui/vouch-card"
 import { isClaimRequestOpen, userHasOpenClaim, pluralize } from "@/lib/claim-request-helpers"
 import type { Claim, ClaimRequestStatus, MembershipState, Mention, Person, Story } from "@/types"
@@ -88,6 +89,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   // send succeeds this session, invitedEmailOverride reflects it immediately; on
   // a fresh load the invited state derives from person.invite_email.
   const [showInviteToClaim, setShowInviteToClaim] = useState(false)
+  const [showEditDetails, setShowEditDetails] = useState(false)
   const [invitedEmailOverride, setInvitedEmailOverride] = useState<string | null>(null)
   // Public Stack (/t/[slug]) availability for this person — drives the
   // Stack/Timeline toggle. Null until resolved; only shown when enabled.
@@ -341,6 +343,14 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   // claim link by email. Editors are the identity gate, so no review queue.
   const canEditorInvite =
     isAuth && membership.is_editor === true && !isCurrentUser && nodeIsClaimable && inviteEligible
+  // Editor-only detail fixes (first season, birth year, bio) on an unclaimed
+  // node. Same editor rule as requireEditor(): is_editor OR founding tier.
+  const canEditDetails =
+    isAuth &&
+    (membership.is_editor === true || membership.tier === "founding") &&
+    !isCurrentUser &&
+    nodeIsClaimable &&
+    !(person as Person).claimed_by
   const invitedEmail = invitedEmailOverride ?? (person as Person).invite_email ?? null
 
   return (
@@ -477,6 +487,15 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
                 </button>
               )}
             </div>
+          )}
+
+          {canEditDetails && (
+            <button
+              onClick={() => setShowEditDetails(true)}
+              className="mt-3 w-full rounded-lg border border-border-default bg-surface-hover px-3 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-active"
+            >
+              ✎ Edit details
+            </button>
           )}
 
           {/* Add-to-their-timeline row — signed-in members on someone else's
@@ -876,6 +895,36 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
           initialEmail={invitedEmail}
           onClose={() => setShowInviteToClaim(false)}
           onInvited={(em) => setInvitedEmailOverride(em)}
+        />
+      )}
+
+      {showEditDetails && (
+        <EditRiderDetailsSheet
+          personId={resolvedId}
+          personName={person.display_name}
+          initial={{
+            riding_since: person.riding_since ?? null,
+            birth_year: person.birth_year ?? null,
+            bio: (person as Person).bio ?? null,
+          }}
+          onClose={() => setShowEditDetails(false)}
+          onSaved={(saved) =>
+            useLineageStore.setState((s) => ({
+              catalog: {
+                ...s.catalog,
+                people: s.catalog.people.map((p) =>
+                  p.id === resolvedId
+                    ? {
+                        ...p,
+                        riding_since: saved.riding_since ?? undefined,
+                        birth_year: saved.birth_year ?? undefined,
+                        bio: saved.bio ?? undefined,
+                      }
+                    : p,
+                ),
+              },
+            }))
+          }
         />
       )}
 
