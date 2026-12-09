@@ -1,5 +1,6 @@
 "use client"
 
+import { useArchiveSummary } from "@/lib/use-archive-summary"
 import { useState, useRef, useEffect } from "react"
 import type { Claim, Person, MembershipState } from "@/types"
 import type { ProfileLink } from "@/types"
@@ -79,7 +80,7 @@ function MountainHeader({ accent }: { accent: string }) {
 
 // ── Stat cell ─────────────────────────────────────────────────────────────────
 
-function Stat({ value, label, onClick }: { value: string | number; label: string; onClick?: () => void }) {
+function Stat({ value, label, note, onClick }: { value: string | number; label: string; note?: string; onClick?: () => void }) {
   const inner = (
     <>
       <span className="text-xl font-bold text-foreground leading-none tabular-nums">{value}</span>
@@ -87,6 +88,11 @@ function Stat({ value, label, onClick }: { value: string | number; label: string
         style={{ fontFamily: "var(--font-body)" }}>
         {label}
       </span>
+      {note && (
+        <span className="text-[9px] text-muted mt-0.5 leading-tight" style={{ fontFamily: "var(--font-body)" }}>
+          {note}
+        </span>
+      )}
     </>
   )
   if (onClick) {
@@ -160,14 +166,27 @@ export function RiderCard({
   const { setProfileOverride } = useLineageStore()
   const personLink = usePersonHref()
 
-  // Stats derived from claims
-  const boardCount  = claims.filter((c) => c.predicate === "owned_board").length
-  const placeCount  = new Set(
-    claims.filter((c) => ["rode_at", "worked_at"].includes(c.predicate)).map((c) => c.object_id)
-  ).size
-  const eventCount  = new Set(
-    claims.filter((c) => ["competed_at", "spectated_at", "organized_at"].includes(c.predicate)).map((c) => c.object_id)
-  ).size
+  // Stats: distinct claimed objects, plus the places / events / boards named
+  // alongside this rider in their FNRad Archive stories. A story mention is not
+  // a claim (being named in a story about Baker is not "rode at Baker"), so the
+  // tile says how many came from the archive.
+  const archive = useArchiveSummary("person", person.id)
+  const named = archive?.inArchive ? archive.named : undefined
+  const tally = (claimed: string[], fromStories: string[] = []) => {
+    const own = new Set(claimed)
+    const extra = new Set(fromStories.filter((id) => !own.has(id)))
+    return { total: own.size + extra.size, fromStories: extra.size }
+  }
+  const boards = tally(claims.filter((c) => c.predicate === "owned_board").map((c) => c.object_id), named?.boards)
+  const places = tally(
+    claims.filter((c) => ["rode_at", "worked_at"].includes(c.predicate)).map((c) => c.object_id),
+    named?.places,
+  )
+  const events = tally(
+    claims.filter((c) => ["competed_at", "spectated_at", "organized_at"].includes(c.predicate)).map((c) => c.object_id),
+    named?.events,
+  )
+  const storyNote = (t: { fromStories: number }) => (t.fromStories > 0 ? `${t.fromStories} from FNRad` : undefined)
   const yearsRiding = person.riding_since
     ? new Date().getFullYear() - person.riding_since
     : null
@@ -477,9 +496,9 @@ export function RiderCard({
             className="grid grid-cols-4 gap-px mt-5 rounded-xl overflow-hidden border border-border-default"
             style={{ background: "var(--color-border-default)" }}
           >
-            <Stat value={boardCount}  label="Boards"  onClick={onStatClick ? () => onStatClick("gear")   : undefined} />
-            <Stat value={placeCount}  label="Places"  onClick={onStatClick ? () => onStatClick("places") : undefined} />
-            <Stat value={eventCount}  label="Events"  onClick={onStatClick ? () => onStatClick("events") : undefined} />
+            <Stat value={boards.total} label="Boards" note={storyNote(boards)} onClick={onStatClick ? () => onStatClick("gear")   : undefined} />
+            <Stat value={places.total} label="Places" note={storyNote(places)} onClick={onStatClick ? () => onStatClick("places") : undefined} />
+            <Stat value={events.total} label="Events" note={storyNote(events)} onClick={onStatClick ? () => onStatClick("events") : undefined} />
             <Stat
               value={yearsRiding != null ? `${yearsRiding}y` : (person.riding_since ?? "—")}
               label="Riding"

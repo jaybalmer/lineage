@@ -82,3 +82,12 @@ export function archiveScaleLine(t: GraphIndex["totals"]): string {
     `${f(t.orgs)} brands and shops`,
   ].join(" · ")
 }
+
+/** Places, events and boards named alongside a node in its archive stories
+ *  (GET /api/fnrad/archive/summary). Catalog ids. */
+export type ArchiveNamed = { places: string[]; events: string[]; boards: string[] }
+
+/** The summary route's answer. */
+export type ArchiveSummary =
+  | { inArchive: true; episodes: number; stories: number; named?: ArchiveNamed }
+  | { inArchive: false }
