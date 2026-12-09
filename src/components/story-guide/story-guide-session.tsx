@@ -28,7 +28,7 @@ import {
 import { DEFAULT_SECTION_LABELS, SECTION_KEYS, SessionPath, approvable, colorOf, type SectionKey } from "./session-path"
 import { StoryMedia, hasMedia } from "./story-media"
 import { CoverTile, EPISODE_TOPIC, EpisodeTitle, SlimHeader, type SourceCounts } from "./episode-header"
-import { EpisodeSources, profileSummary } from "./episode-sources"
+import { EpisodeSources, SourcesStrip, profileSummary } from "./episode-sources"
 import { useTheme } from "@/lib/theme"
 import Link from "next/link"
 import { FeedbackTextLink } from "@/components/ui/feedback-button"
@@ -928,28 +928,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         />
       )}
       {phase === "ready" && !testSubject && (
-        <EpisodeSources
-          mentions={mentions}
-          archiveTotal={archiveTotal}
-          profile={profile}
-          meId={me.id}
-          disabled={phase !== "ready"}
-          onRefuted={(id) => {
-            // Off their record: drop it from the path and constellation now (B4).
-            dispatch({ type: "load", items: draftRef.current.items.filter((i) => i.live?.ref !== `mention:${id}`) })
-          }}
-          onRestored={() => {
-            // Back on their record: reload the live items (the list keeps its rows, D21).
-            fetch("/api/story-guide/session")
-              .then((r) => r.json())
-              .then((d: { items?: DraftItem[]; history?: DraftItem[]; archive_total?: number }) => {
-                if (!d.history) return
-                dispatch({ type: "load", items: mergeHistory(d.history, d.items ?? []) })
-                if (typeof d.archive_total === "number") setArchiveTotal(d.archive_total)
-              })
-              .catch(() => {})
-          }}
-        />
+        <SourcesStrip archiveTotal={archiveTotal} toConfirm={mentions.filter((m) => !m.confirmed).length} profile={profile} />
       )}
       {phase === "ended" && summary && testSubject && (
         <div className="rounded-2xl border border-amber-400/30 bg-surface p-6 text-foreground">
@@ -1170,6 +1149,31 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         />
       )}
 
+      {/* Source details sit below the panels so they never bury them. */}
+      {phase === "ready" && !testSubject && (
+        <EpisodeSources
+          mentions={mentions}
+          archiveTotal={archiveTotal}
+          profile={profile}
+          meId={me.id}
+          disabled={phase !== "ready"}
+          onRefuted={(id) => {
+            // Off their record: drop it from the path and constellation now (B4).
+            dispatch({ type: "load", items: draftRef.current.items.filter((i) => i.live?.ref !== `mention:${id}`) })
+          }}
+          onRestored={() => {
+            // Back on their record: reload the live items (the list keeps its rows, D21).
+            fetch("/api/story-guide/session")
+              .then((r) => r.json())
+              .then((d: { items?: DraftItem[]; history?: DraftItem[]; archive_total?: number }) => {
+                if (!d.history) return
+                dispatch({ type: "load", items: mergeHistory(d.history, d.items ?? []) })
+                if (typeof d.archive_total === "number") setArchiveTotal(d.archive_total)
+              })
+              .catch(() => {})
+          }}
+        />
+      )}
       {/* The board tray: every matching catalog board, picture or not (D10) */}
       {tray && isLive && (
         <div className="rounded-2xl border border-emerald-500/30 bg-surface p-3">
