@@ -4393,3 +4393,15 @@ The rider card Timeline video button now shows only for annual, lifetime and fou
 - tsc: clean
 
 The episode page's Sources cards no longer sit above Connections and Timeline: a one-line counts strip (FNRad mentions to confirm, Linestry profile counts by type) links down to the full cards, now rendered below the panels. Merged as squash 0f3d443. Strip checked in a stubbed preview; full signed-in page not exercised.
+
+## 2026-12-08 - Podcast staging Edit years (#377)
+- type: feature
+- pr: 377
+- branch: feat/staging-edit-years
+- ids: none
+- scope: podcast-staging-edit-years
+- migration: none
+- status: merged
+- tsc: clean
+
+Unbriefed, asked for in session. Edit years on staging story cards (list and Sketches): set_years writes the staging story (date_basis "editor") and every linked catalog mention plus handed-on copies, then drops the archive and story-graph caches. Dating loader keeps editor years. Checked with tsc and read-only prod queries; not run end to end in a browser.
