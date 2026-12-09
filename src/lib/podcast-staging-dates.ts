@@ -5,7 +5,8 @@
 // Called by scripts/load-podcast-staging.mjs --dates / --replays. Dry run by
 // default; nothing is written without { apply: true }. Writes only the date
 // columns and replay_of on existing staging stories: never a decision, never a
-// new row, never anything outside staging.
+// new row, never anything outside staging. Years an editor set by hand
+// (date_basis "editor", from Edit years in staging) are never overwritten.
 //
 // Join key, the one the dating pass was told to copy exactly: the episode's
 // YouTube video id, plus the story timestamp, plus the story title. Rows that
@@ -17,6 +18,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { selectAll } from "@/lib/podcast-staging-server"
 import { readTimestamp } from "@/lib/mention-import"
+
+/** Same value as EDITOR_DATE_BASIS in podcast-staging-actions.ts (kept local: this file runs under bare Node). */
+const EDITOR_DATE_BASIS = "editor"
 
 export const DATE_BASES = ["stated", "relative", "anchor", "timeline", "outside", "neighbor"] as const
 const CONFIDENCES = ["high", "medium", "low"]
@@ -58,6 +62,8 @@ type StoryRow = DatePatch & { id: string; episode_id: string; timestamp_seconds:
 export type LoadReport = {
   matched: number
   alreadyLoaded: number
+  /** Matched stories whose years an editor set by hand: left as they are. */
+  editorKept?: number
   written: number
   unmatched: { where: string; why: string }[]
 }
@@ -119,7 +125,7 @@ const same = (row: DatePatch, p: DatePatch) =>
 
 export async function loadStoryDates(db: SupabaseClient, files: DatesFile[], opts: { apply: boolean }): Promise<LoadReport & { stagedWithoutDates: number }> {
   const { find, storyCount } = await index(db)
-  const report: LoadReport = { matched: 0, alreadyLoaded: 0, written: 0, unmatched: [] }
+  const report: LoadReport = { matched: 0, alreadyLoaded: 0, editorKept: 0, written: 0, unmatched: [] }
   const writes = new Map<string, { id: string; patch: Record<string, unknown> }>()
   const seen = new Set<string>()
   for (const f of files) {
@@ -132,7 +138,8 @@ export async function loadStoryDates(db: SupabaseClient, files: DatesFile[], opt
       const patch = toPatch(s)
       if (typeof patch === "string") { report.unmatched.push({ where, why: patch }); continue }
       report.matched++
-      if (same(row, patch)) report.alreadyLoaded++
+      if (row.date_basis === EDITOR_DATE_BASIS) report.editorKept = (report.editorKept ?? 0) + 1
+      else if (same(row, patch)) report.alreadyLoaded++
       else writes.set(row.id, { id: row.id, patch })
     }
   }

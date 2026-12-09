@@ -139,6 +139,9 @@ export type StoryCardData = {
   decision: StoryDecision
   activity: string | null
   skip_reason: string | null
+  /** Story years (end may be null for one year); null start is undated. */
+  start_year: number | null
+  end_year: number | null
   /** D11: newer seed content waiting beside a decided story. */
   revision_pending: { excerpt?: string; activity?: string | null; skip_reason?: string | null; decision?: string } | null
   episode: StoryEpisode | null
@@ -580,7 +583,7 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
     const { data, error } = await db
       .from("podcast_staging_stories")
       .select(
-        "id, timestamp_seconds, title, excerpt, decision, activity, skip_reason, revision_pending, " +
+        "id, timestamp_seconds, title, excerpt, decision, activity, skip_reason, revision_pending, start_year, end_year, " +
           "episode:podcast_staging_episodes(id, archive_label, guest, episode_name, video_id, air_date), " +
           "mentions:podcast_staging_mentions(id, heard_as, inferred, decision, published_mention_id, " +
           "live:mentions!podcast_staging_mentions_published_mention_id_fkey(status), " +
@@ -597,6 +600,8 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
       activity: string | null
       skip_reason: string | null
       revision_pending: StoryCardData["revision_pending"]
+      start_year: number | null
+      end_year: number | null
       episode: StoryEpisode | null
       mentions: { id: string; heard_as: string | null; inferred: boolean; decision: "inherit" | "rejected"; published_mention_id: string | null; live: { status: string } | null; node: { id: string; name: string; subject_type: StagingSubjectType; resolution: NodeResolution; decision: NodeDecision } | null }[]
     }[]) {
@@ -608,6 +613,8 @@ async function storiesByIds(db: SupabaseClient, ids: string[]): Promise<StoryCar
         decision: s.decision,
         activity: s.activity,
         skip_reason: s.skip_reason,
+        start_year: s.start_year,
+        end_year: s.end_year,
         revision_pending: s.revision_pending,
         episode: s.episode,
         cast: (s.mentions ?? [])

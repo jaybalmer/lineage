@@ -10,6 +10,7 @@ import { dropMentionCaches } from "@/lib/mention-handoff"
 // PATCH /api/admin/podcast-staging/stories/[id]
 //   { action: approve | trim {activity, reason} | hold_sensitive | restore |
 //             accept_revision | dismiss_revision, confirm_live?: true }
+//   { action: set_years, start_year, end_year }  (both empty: undated)
 //
 // A story already published carries its decision to its live mentions (see
 // decideStory). Leaving approved answers 409 { needs_confirm, live_count }
@@ -31,6 +32,6 @@ export async function PATCH(
     void _ok
     return NextResponse.json(rest, { status })
   }
-  if (result.live_taken_down || result.live_restored) dropMentionCaches()
+  if (result.live_taken_down || result.live_restored || result.live_redated) dropMentionCaches()
   return NextResponse.json(result)
 }

@@ -35,7 +35,7 @@ export type EngineData = {
 }
 export type MapAssets = { land: Topology; coords: Record<string, [number, number]> }
 /** An empty element on a story card where the host renders that story's decision controls. */
-export type ActionSlot = { el: HTMLElement; id: string; decision: string }
+export type ActionSlot = { el: HTMLElement; id: string; decision: string; startYear: number | null; endYear: number | null }
 export type EngineOptions = {
   /** Called after every panel render with the story-card slots now on screen (replacing the last set). */
   onActionSlots?: (slots: ActionSlot[]) => void
@@ -97,6 +97,12 @@ export function mountSketches(root: HTMLElement, D: EngineData, loadMap: () => P
   S.forEach((s) => s.ids.forEach((id) => { const n = N[id]; n.stories.push(s); s.ys.forEach((y) => (n.years[y] = (n.years[y] || 0) + 1)) }))
   const anyYears = S.some((s) => s.ys.length > 0 || s.span !== null)
   const isDated = (s: Story) => s.ys.length > 0 || s.span !== null
+  /** "start-end" for the story actions slot, "" when undated. */
+  const yearSpan = (s: Story) => {
+    if (s.span) return `${s.span[0]}-${s.span[1]}`
+    if (!s.ys.length) return ""
+    return `${s.ys[0]}-${s.ys[s.ys.length - 1]}`
+  }
   const yearText = (s: Story) => {
     if (s.span) return `${s.span[0]} to ${s.span[1]}`
     if (!s.ys.length) return ""
@@ -399,13 +405,16 @@ export function mountSketches(root: HTMLElement, D: EngineData, loadMap: () => P
   }
   function storyHtml(s: Story) {
     const e = D.E[s.ep], m = Math.floor(s.ts / 60), sec = String(s.ts % 60).padStart(2, "0"), trimmed = s.decision === "trimmed"
-    return `<div class="sk-story${trimmed ? " sk-trimmed" : ""}"><b>${esc(s.title)}</b><p>${esc(s.ex)}</p><div class="sk-m">${trimmed ? "Trimmed · " : ""}${esc(e[0])}${e[1] && e[1] !== "SPECIAL" ? " · " + esc(e[1]) : ""}${e[2] ? " · " + esc(e[2].slice(0, 4)) : ""} · <a href="https://www.youtube.com/watch?v=${encodeURIComponent(e[3])}&t=${s.ts}s" target="_blank" rel="noopener">watch at ${m}:${sec}</a>${isDated(s) ? " · dated " + yearText(s) : ""}</div><div class="sk-actions" data-actions="${esc(s.id)}" data-decision="${esc(s.decision)}"></div></div>`
+    return `<div class="sk-story${trimmed ? " sk-trimmed" : ""}"><b>${esc(s.title)}</b><p>${esc(s.ex)}</p><div class="sk-m">${trimmed ? "Trimmed · " : ""}${esc(e[0])}${e[1] && e[1] !== "SPECIAL" ? " · " + esc(e[1]) : ""}${e[2] ? " · " + esc(e[2].slice(0, 4)) : ""} · <a href="https://www.youtube.com/watch?v=${encodeURIComponent(e[3])}&t=${s.ts}s" target="_blank" rel="noopener">watch at ${m}:${sec}</a>${isDated(s) ? " · dated " + yearText(s) : ""}</div><div class="sk-actions" data-actions="${esc(s.id)}" data-decision="${esc(s.decision)}" data-years="${esc(yearSpan(s))}"></div></div>`
   }
   let lim = 25
   function panel() {
     drawPanel()
     if (opts.onActionSlots) {
-      opts.onActionSlots([...root.querySelectorAll<HTMLElement>("[data-actions]")].map((el) => ({ el, id: el.dataset.actions!, decision: el.dataset.decision! })))
+      opts.onActionSlots([...root.querySelectorAll<HTMLElement>("[data-actions]")].map((el) => {
+        const [a, z] = (el.dataset.years ?? "").split("-").map((v) => (v ? Number(v) : null))
+        return { el, id: el.dataset.actions!, decision: el.dataset.decision!, startYear: a ?? null, endYear: z ?? null }
+      }))
     }
   }
   function drawPanel() {
