@@ -4405,3 +4405,15 @@ The episode page's Sources cards no longer sit above Connections and Timeline: a
 - tsc: clean
 
 Unbriefed, asked for in session. Edit years on staging story cards (list and Sketches): set_years writes the staging story (date_basis "editor") and every linked catalog mention plus handed-on copies, then drops the archive and story-graph caches. Dating loader keeps editor years. Checked with tsc and read-only prod queries; not run end to end in a browser.
+
+## 2026-12-09 - Story Guide condensed episode header (feature)
+- type: feature
+- pr: 378
+- branch: feat/story-guide-condensed-header
+- ids: none
+- scope: story-guide-condensed-header
+- migration: none
+- status: merged
+- tsc: clean
+
+Removed the big "A chat with" title (sr-only h1 kept), eyebrow and pill; start buttons sit under the notes beside a smaller cover tile with the Linestry mark; Test mode is one row. Merged as squash 64df035. Header checked in a stubbed preview; full signed-in page not exercised.
