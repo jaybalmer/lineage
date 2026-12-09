@@ -6,13 +6,11 @@
 // failure, so a page reads exactly as before for everyone else.
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
 import { trackEvent } from "@/lib/analytics"
 import { FNRAD_ARCHIVE_MARK } from "@/lib/fnrad"
 import { archivePathHref } from "@/lib/fnrad-archive-shared"
 import type { ArchiveType } from "@/lib/fnrad-archive-shared"
-
-type Summary = { inArchive: true; episodes: number; stories: number } | { inArchive: false }
+import { useArchiveSummary } from "@/lib/use-archive-summary"
 
 export function ArchivePathLink({
   type,
@@ -28,19 +26,7 @@ export function ArchivePathLink({
   isOwner?: boolean
   className?: string
 }) {
-  const [summary, setSummary] = useState<Summary | null>(null)
-  useEffect(() => {
-    let live = true
-    fetch(`/api/fnrad/archive/summary?focus=${type}:${encodeURIComponent(id)}`)
-      .then((r) => (r.ok ? (r.json() as Promise<Summary>) : null))
-      .catch(() => null)
-      .then((d) => {
-        if (live) setSummary(d)
-      })
-    return () => {
-      live = false
-    }
-  }, [type, id])
+  const summary = useArchiveSummary(type, id)
 
   if (!summary?.inArchive) return null
   const first = type === "person" ? name.split(/\s+/)[0] || name : name
