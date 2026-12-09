@@ -4417,3 +4417,15 @@ Unbriefed, asked for in session. Edit years on staging story cards (list and Ske
 - tsc: clean
 
 Removed the big "A chat with" title (sr-only h1 kept), eyebrow and pill; start buttons sit under the notes beside a smaller cover tile with the Linestry mark; Test mode is one row. Merged as squash 64df035. Header checked in a stubbed preview; full signed-in page not exercised.
+
+## 2026-12-09 - Rider card counts FNRad story places/events/boards (feature)
+- type: feature
+- pr: 379
+- branch: feat/rider-card-fnrad-counts
+- ids: none
+- scope: rider-card-fnrad-counts
+- migration: none (separate one-row data fix, approved by Jay: people.riding_since 1903 -> 1980 for Ken Achenbach)
+- status: merged
+- tsc: clean
+
+Boards / Places / Events tiles add entities named alongside the rider in FNRad stories (roll calls excluded) with an "N from FNRad" note; summary route returns `named`; shared useArchiveSummary hook. Merged as squash 938c03f. Verified on localhost for Ken (0 / 26 / 8). Follow-up idea: editor "Edit details" for unclaimed rider nodes.
