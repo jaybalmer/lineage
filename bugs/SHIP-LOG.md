@@ -4489,3 +4489,16 @@ Run 1 (rules from #381): 1,261 boards linked. Run 2 (rules from #382): 139 more.
 - tsc: clean
 
 Prep for Part B: POST /api/senditdb/pick finds our board under either brand spelling (Rome / Rome SDS, Salomon Snowboards / Salomon) and with audience words or years in the model, so picks do not create duplicate boards; new boards take our most used brand spelling. Shared helpers in src/lib/senditdb-shared.ts, same rules kept in scripts/senditdb-sync.mjs (curly apostrophes handled). Simulated on all 1,400 linked boards: 1,400 found (old 1,261), 0 wrong. Signed-in pick not exercised.
+
+## 2026-12-14 - Board merge function + brand spelling cleanup (feature)
+- type: feature
+- pr: 384
+- branch: feat/merge-board-into
+- ids: none
+- scope: board-merge-brand-cleanup
+- migration: 20261214000002_merge_board_into.sql (SAFE, applied: board_merge_log table + merge_board_into function) + GATED data cleanup applied with Jay's approval (27 merges, 2 model renames, 277 brand respellings)
+- status: merged
+- tsc: clean
+
+merge_board_into(loser, survivor, admin, dry_run, note) repoints every board reference (5 FK tables + claims, community_boards, event_boards, mentions, podcast_staging_nodes, story_guide_items), refuses owned_board claim collisions, carries senditdb_id/image_url/external_ref, logs to board_merge_log. Brands now one spelling each: Salomon, Elan, Sims, Rome, Ride, Capita, YES, Gnu, HOT (orgs keep "X Snowboards" names). Boards 3,674 to 3,647. Old board slugs resolve via findBoardByLooseSlug (no alias table); checked in the browser.
+Send It DB backfill dry run after cleanup: 2,247 unlinked boards checked, 1 would newly link (YES First Basic Kid's 2026, clean_name rule), no_match 1,734, other_seasons_only 403. The sync already tolerated brand spelling (#382/#383), so the cleanup does not unlock more links. Dry run only, nothing linked; CSV at data/catalog/review/senditdb-backfill-dryrun.csv.
