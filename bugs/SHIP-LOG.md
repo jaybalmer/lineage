@@ -4477,3 +4477,15 @@ scripts/senditdb-sync.mjs backfill gains api_exact, clean_name and brand-alias r
 - tsc: clean
 
 Run 1 (rules from #381): 1,261 boards linked. Run 2 (rules from #382): 139 more. Totals: 1,400 of 3,674 boards linked (38%), 1,400 mirror rows, 1,398 active tier 0 picture rows, 0 id collisions; spot-checked 8 boards on production. Unlinked 2,274 listed with reasons in data/catalog/review/senditdb-backfill-review.csv. Weekly --refresh not yet scheduled (follow-up).
+
+## 2026-12-14 - Send It DB pick route matching (feature)
+- type: feature
+- pr: 383
+- branch: feat/senditdb-pick-matching
+- ids: none
+- scope: senditdb-integration-a
+- migration: none
+- status: merged
+- tsc: clean
+
+Prep for Part B: POST /api/senditdb/pick finds our board under either brand spelling (Rome / Rome SDS, Salomon Snowboards / Salomon) and with audience words or years in the model, so picks do not create duplicate boards; new boards take our most used brand spelling. Shared helpers in src/lib/senditdb-shared.ts, same rules kept in scripts/senditdb-sync.mjs (curly apostrophes handled). Simulated on all 1,400 linked boards: 1,400 found (old 1,261), 0 wrong. Signed-in pick not exercised.
