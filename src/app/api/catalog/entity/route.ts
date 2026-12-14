@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { requireAuth, getServiceClient } from "@/lib/auth"
 import { awardContributionTokens } from "@/lib/tokens"
+import { insertMemberBoard, ilikeExact } from "@/lib/catalog-board"
 import { str, optStr } from "@/app/api/claims/validation"
 
 // POST /api/catalog/entity
@@ -38,11 +39,6 @@ function optInt(v: unknown, min: number, max: number): number | null {
   const i = Math.trunc(n)
   if (i < min || i > max) return null
   return i
-}
-
-/** Escape ilike wildcards so the dedup probe is an exact, case-insensitive match. */
-function ilikeExact(value: string): string {
-  return value.replace(/([%_\\])/g, "\\$1")
 }
 
 export async function POST(req: NextRequest) {
@@ -104,23 +100,27 @@ export async function POST(req: NextRequest) {
     if (!brand || !model) {
       return NextResponse.json({ ok: false, error: "brand and model are required" }, { status: 400 })
     }
-    const modelYear = optInt(data.model_year, 1960, 2100)
-    let probe = db.from("boards").select("id")
-      .ilike("brand", ilikeExact(brand)).ilike("model", ilikeExact(model))
-    if (modelYear !== null) probe = probe.eq("model_year", modelYear)
-    const { data: existing } = await probe.limit(1)
-    duplicateId = existing?.[0]?.id ?? null
-    table = "boards"
-    row = {
-      id, brand, model, model_year: modelYear,
+    // Shared with POST /api/senditdb/pick: same dedup probe, row and award.
+    const result = await insertMemberBoard(db, user.id, {
+      id, brand, model,
+      model_year: optInt(data.model_year, 1960, 2100),
       shape: optStr(data.shape, 60),
       external_ref: optStr(data.external_ref, 300),
-      // Optional cover image captured at creation time. Already a permanent
-      // Supabase Storage URL (uploaded / archived client-side before submit).
       image_url: optStr(data.image_url, 2048),
-      community_status: "unverified",
-      added_by: user.id,
+    })
+    if (result.status === "duplicate") {
+      return NextResponse.json(
+        { ok: false, error: "That one is already in the catalog.", existing_id: result.id },
+        { status: 409 },
+      )
     }
+    if (result.status === "error") {
+      return NextResponse.json(
+        { ok: false, error: result.error },
+        { status: result.code === "23505" ? 409 : 400 },
+      )
+    }
+    return NextResponse.json({ ok: true, id, tokens_awarded: result.tokens_awarded }, { status: 201 })
   } else if (type === "event") {
     const name = str(data.name, 200)
     if (!name) return NextResponse.json({ ok: false, error: "name is required" }, { status: 400 })

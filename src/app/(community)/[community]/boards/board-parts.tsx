@@ -14,6 +14,7 @@ import { UnverifiedBadge } from "@/components/ui/badge"
 import { boardSlug } from "@/lib/mock-data"
 import { toBoardRelationship, boardRelationshipBadges } from "@/lib/board-relationship"
 import { cn } from "@/lib/utils"
+import { isSenditImage } from "@/lib/senditdb-shared"
 import { CommunityLink } from "@/components/ui/community-link"
 import { ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
 import type { Board } from "@/types"
@@ -169,8 +170,18 @@ export function BoardCover({
             onResolveRef.current?.(false)
           }}
         />
+        {/* Send It DB pictures carry a small credit label on every tile (senditdb
+            brief D24); the full linked "via Send It DB" credit is on the board page. */}
+        {isSenditImage(imageUrl) && (
+          <span
+            className="absolute bottom-1 right-1 rounded bg-background/75 backdrop-blur-sm px-1 py-0.5 text-[8px] leading-none font-medium text-muted pointer-events-none"
+            title="Picture via Send It DB"
+          >
+            Send It DB
+          </span>
+        )}
         {/* Watermark the auto-sourced (unverified) guesses, larger covers only. */}
-        {isAuto && markSize >= 40 && (
+        {isAuto && markSize >= 40 && !isSenditImage(imageUrl) && (
           <span
             className="absolute bottom-1 right-1 inline-flex items-center justify-center rounded bg-background/75 backdrop-blur-sm p-1 pointer-events-none"
             title="Auto-sourced image, not yet community-verified"

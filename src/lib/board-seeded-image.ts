@@ -51,6 +51,7 @@ function hostOf(url: string): string | null {
  *   tier 1  photo: retrosnow.com
  *   tier 2  Blue Tomato 2006/07 catalogue, p.8
  *   tier 3  via evo.com
+ *   tier 0  via Send It DB (publisher 'Send It DB')
  */
 export function seededCaption(img: {
   source_tier: number | null
@@ -59,6 +60,8 @@ export function seededCaption(img: {
   doc_title: string | null
   page: number | null
 }): string {
+  // Send It DB: the agreed credit text, exactly (senditdb brief D23).
+  if (img.publisher === "Send It DB") return "via Send It DB"
   const host = hostOf(img.source_url) ?? img.publisher
   if (img.source_tier === 1) return `photo: ${host}`
   if (img.source_tier === 2) {
