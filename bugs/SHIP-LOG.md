@@ -4465,3 +4465,15 @@ senditdb_boards mirror + boards.senditdb_id; server lib (key read only in src/li
 - tsc: clean
 
 scripts/senditdb-sync.mjs backfill gains api_exact, clean_name and brand-alias rules (one match in our season only, never cross-season); rows record the rule and the nearest season. Part A live backfill already ran 2026-12-14 on Jay's go: 1,261 boards linked, 1,259 with a picture, 0 collisions, five boards spot-checked on production. Dry run of the new rules: 139 more would link; that live run waits for Jay. Review CSVs committed under data/catalog/review/.
+
+## 2026-12-14 - Send It DB backfill data runs (chore)
+- type: chore
+- pr: none
+- branch: main
+- ids: none
+- scope: senditdb-integration-a
+- migration: none (data runs of scripts/senditdb-sync.mjs --backfill, each on Jay's go after a dry run)
+- status: merged
+- tsc: clean
+
+Run 1 (rules from #381): 1,261 boards linked. Run 2 (rules from #382): 139 more. Totals: 1,400 of 3,674 boards linked (38%), 1,400 mirror rows, 1,398 active tier 0 picture rows, 0 id collisions; spot-checked 8 boards on production. Unlinked 2,274 listed with reasons in data/catalog/review/senditdb-backfill-review.csv. Weekly --refresh not yet scheduled (follow-up).
