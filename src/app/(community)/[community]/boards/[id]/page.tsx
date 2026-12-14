@@ -21,6 +21,7 @@ import { SignInPrompt } from "@/components/ui/sign-in-prompt"
 import { BrandMark } from "@/components/ui/brand-mark"
 import { BoardSources, BoardImageCatalogueLink, useBoardSources } from "@/components/boards/board-sources"
 import { seededCaption } from "@/lib/board-seeded-image"
+import { SENDIT_CREDIT, type SenditMirror } from "@/lib/senditdb-shared"
 import type { Story } from "@/types"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -212,6 +213,9 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
   // kind='image'): drives the attribution caption and the Replace / Report actions.
   type SeededMeta = { source_tier: number | null; source_url: string; publisher: string; doc_title: string | null; page: number | null }
   const [seededMeta, setSeededMeta] = useState<SeededMeta | null>(null)
+  // Send It DB record linked to this board (credit line + Colourways strip).
+  const [senditMirror, setSenditMirror] = useState<SenditMirror | null>(null)
+  const [brokenVariantKeys, setBrokenVariantKeys] = useState<Set<string>>(new Set())
 
   // All vote rows that carry a suggested_image_url — used to find next image after deletion
   type VoteRow = { id: string; vote: string; user_id: string; suggested_image_url?: string | null }
@@ -287,6 +291,13 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
         setBoardImageUrl(url)
         setSeededMeta({ source_tier: source_tier ?? null, source_url: link, publisher: publisher ?? "", doc_title: doc_title ?? null, page: page ?? null })
       })
+      .catch(() => {})
+
+    // Send It DB link: mirror read only, no upstream call; null when unlinked or dark.
+    setSenditMirror(null)
+    fetch(`/api/senditdb/board?board_id=${encodeURIComponent(boardId)}`)
+      .then((r) => r.json())
+      .then(({ mirror }) => { if (mirror) setSenditMirror(mirror as SenditMirror) })
       .catch(() => {})
 
     fetch(`/api/stories?board_id=${boardId}&limit=50`)
@@ -604,6 +615,18 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
               </div>
               <h1 className="text-2xl font-bold text-foreground">{boardBrand} {boardModel}</h1>
               <p className="text-muted text-sm mt-1">{boardYear}</p>
+              {senditMirror && (
+                <p className="text-[11px] text-muted mt-1">
+                  <a
+                    href={senditMirror.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-foreground transition-colors"
+                  >
+                    Board details via Send It DB ↗
+                  </a>
+                </p>
+              )}
               {addedByPerson && (
                 <p className="text-[10px] text-muted mt-1">
                   Added by{" "}
@@ -719,6 +742,55 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
             </div>
           </div>
         </div>
+
+        {/* ── Colourways from Send It DB (D26) ─────────────────────────────── */}
+        {senditMirror && senditMirror.variants.some((v) => !brokenVariantKeys.has(v.key)) && (
+          <div className="bg-surface border border-border-default rounded-xl p-4 mb-6">
+            <div className="flex items-baseline justify-between gap-3 mb-3">
+              <h2 className="text-sm font-semibold text-foreground">Colourways</h2>
+              <a
+                href={senditMirror.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] text-muted hover:text-foreground transition-colors"
+              >
+                {SENDIT_CREDIT} ↗
+              </a>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {senditMirror.variants
+                .filter((v) => !brokenVariantKeys.has(v.key))
+                .map((v) => (
+                  <a
+                    key={v.key}
+                    href={v.url || senditMirror.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 w-24 group"
+                    title={`${v.name}, on Send It DB`}
+                  >
+                    {v.thumbUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={v.thumbUrl}
+                        alt={`${boardBrand} ${boardModel} ${v.name}`}
+                        className="w-24 h-24 rounded-lg object-contain bg-surface-hover"
+                        loading="lazy"
+                        onError={() => setBrokenVariantKeys((prev) => new Set(prev).add(v.key))}
+                      />
+                    ) : (
+                      <div className="w-24 h-24 rounded-lg bg-surface-2 flex items-center justify-center p-2 text-center text-[11px] text-muted">
+                        {v.name}
+                      </div>
+                    )}
+                    <div className="mt-1 text-[11px] text-muted group-hover:text-foreground transition-colors truncate text-center">
+                      {v.name}
+                    </div>
+                  </a>
+                ))}
+            </div>
+          </div>
+        )}
 
         {/* ── Documented in (catalog provenance) ────────────────────────────── */}
         <BoardSources boardId={board.id} sources={boardSources} />

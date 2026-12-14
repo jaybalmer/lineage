@@ -389,6 +389,8 @@ export interface Board {
   created_at?: string
   /** Community slugs this board belongs to (populated from junction table) */
   community_slugs?: string[]
+  /** Send It DB record for the same brand, model and season (senditdb_boards.id). */
+  senditdb_id?: number | null
 }
 
 export interface EventSeries {

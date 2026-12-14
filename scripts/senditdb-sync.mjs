@@ -1,0 +1,292 @@
+#!/usr/bin/env node
+// Send It DB sync: match Linestry boards to Send It DB ids, and keep the mirror fresh.
+// Brief: ~/linestry-ops/briefs/senditdb-integration-brief-v1.md (Part A, A5, D33 to D38).
+//
+//   --backfill  For each board with a model_year and no senditdb_id, look up brand, model
+//               and the full season (2026/2027). Link only when exactly one `exact` match
+//               has our normalised brand AND model (D34). No guessing, no cross-season
+//               links. A link writes boards.senditdb_id, the senditdb_boards mirror row and
+//               one board_sources image row (tier 0, publisher 'Send It DB', D21).
+//   --refresh   Re-read every mirror row through /v1/boards/<id> (D37): update thumb,
+//               variants, fetched_at; follow mergedFrom; stamp gone_at on a 404.
+//
+// Options: --dry-run (backfill: writes the CSV, touches nothing), --limit N (at most N
+// upstream calls), --board-id ID (backfill one board).
+//
+// Pace: at most 4 calls a second (D35), honouring Retry-After on a 429.
+// The key is read from .env.local and never printed. Request headers are never printed.
+//
+// Usage:
+//   node scripts/senditdb-sync.mjs --backfill --dry-run [--limit N] [--board-id ID]
+//   node scripts/senditdb-sync.mjs --backfill [--limit N]
+//   node scripts/senditdb-sync.mjs --refresh [--limit N]
+
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { dirname, resolve } from "node:path"
+import { createClient } from "@supabase/supabase-js"
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = resolve(__dirname, "..")
+const REVIEW = resolve(REPO_ROOT, "data", "catalog", "review")
+
+// ── args ──────────────────────────────────────────────────────────────────────
+const argv = process.argv.slice(2)
+const arg = (name) => { const i = argv.indexOf(name); return i === -1 ? null : argv[i + 1] ?? null }
+const MODE = argv.includes("--backfill") ? "backfill" : argv.includes("--refresh") ? "refresh" : null
+const DRY = argv.includes("--dry-run") || argv.includes("--dry")
+const LIMIT = arg("--limit") ? parseInt(arg("--limit"), 10) : Infinity
+const ONLY_BOARD = arg("--board-id")
+if (!MODE) {
+  console.error("Usage: node scripts/senditdb-sync.mjs --backfill|--refresh [--dry-run] [--limit N] [--board-id ID]")
+  process.exit(1)
+}
+
+// ── env ───────────────────────────────────────────────────────────────────────
+function loadEnvLocal() {
+  try {
+    const raw = readFileSync(resolve(REPO_ROOT, ".env.local"), "utf8")
+    for (const line of raw.split("\n")) {
+      const t = line.trim()
+      if (!t || t.startsWith("#")) continue
+      const eq = t.indexOf("=")
+      if (eq === -1) continue
+      const k = t.slice(0, eq).trim()
+      let v = t.slice(eq + 1).trim()
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1)
+      if (!(k in process.env)) process.env[k] = v
+    }
+  } catch { /* rely on process.env */ }
+}
+loadEnvLocal()
+const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY
+const SENDIT_KEY = process.env.SENDITDB_KEY
+const SENDIT_BASE = (process.env.SENDITDB_BASE_URL || "https://senditdb-mcp.sergiykulish-od.workers.dev").replace(/\/+$/, "")
+if (!SUPA_URL || !SERVICE) { console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY (set in .env.local)."); process.exit(1) }
+if (!SENDIT_KEY) { console.error("Missing SENDITDB_KEY (set in .env.local)."); process.exit(1) }
+const db = createClient(SUPA_URL, SERVICE, { auth: { persistSession: false } })
+
+// ── helpers ─────────────────────────────────────────────────────────────────
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+/** Lower case, letters and digits only (the API's rule; src/lib/senditdb-shared.ts). */
+const norm = (s) => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "")
+const toSeason = (y) => `${y - 1}/${y}`
+const yearOfSeason = (s) => { const m = /^(\d{4})\/(\d{4})$/.exec(String(s ?? "").trim()); return m ? parseInt(m[2], 10) : null }
+function csvOut(rows, cols) {
+  const cell = (v) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  return [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n") + "\n"
+}
+
+// Paced upstream GET: 250 ms between calls (4/s, D35), Retry-After on 429.
+let calls = 0
+let lastCall = 0
+async function sendit(path) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const wait = lastCall + 250 - Date.now()
+    if (wait > 0) await sleep(wait)
+    lastCall = Date.now()
+    calls++
+    let res
+    try {
+      res = await fetch(`${SENDIT_BASE}${path}`, {
+        headers: { Authorization: `Bearer ${SENDIT_KEY}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      })
+    } catch (e) {
+      if (attempt < 3) { await sleep(2000); continue }
+      return { status: 0, body: null }
+    }
+    if (res.status === 429) {
+      const ra = parseInt(res.headers.get("retry-after") ?? "60", 10)
+      console.warn(`  429 from Send It DB, waiting ${ra}s`)
+      await sleep((Number.isFinite(ra) ? ra : 60) * 1000)
+      continue
+    }
+    let body = null
+    try { body = await res.json() } catch { /* non-JSON */ }
+    return { status: res.status, body }
+  }
+  return { status: 429, body: null }
+}
+
+async function pageAll(build) {
+  const out = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build().range(from, from + 999)
+    if (error) throw new Error(error.message)
+    out.push(...data)
+    if (data.length < 1000) return out
+  }
+}
+
+async function upsertMirror(b, builtAt) {
+  const { error } = await db.from("senditdb_boards").upsert({
+    id: b.id, brand: b.brand, model: b.model, season: b.season ?? "", target: b.target ?? null,
+    url: b.url, thumb_url: b.thumbUrl ?? null, variants: Array.isArray(b.variants) ? b.variants : [],
+    built_at: builtAt ?? null, fetched_at: new Date().toISOString(), gone_at: null,
+  }, { onConflict: "id" })
+  if (error) throw new Error(`mirror upsert ${b.id}: ${error.message}`)
+}
+
+/** D21 image row; any existing row for the key (any status) blocks the insert. */
+async function ensureImage(boardId, b) {
+  if (!b.thumbUrl) return false
+  const docId = `senditdb:${b.id}`
+  const { data: existing } = await db.from("board_sources").select("id")
+    .eq("board_id", boardId).eq("doc_id", docId).eq("kind", "image").limit(1)
+  if (existing?.length) return false
+  const { error } = await db.from("board_sources").insert({
+    board_id: boardId, kind: "image", publisher: "Send It DB", doc_title: null, doc_id: docId,
+    source_url: b.url, image_url: b.thumbUrl, hosted_url: null, source_tier: 0,
+    model_year: yearOfSeason(b.season), status: "active",
+  })
+  if (error) throw new Error(`board_sources insert ${boardId}: ${error.message}`)
+  return true
+}
+
+// ── backfill ────────────────────────────────────────────────────────────────
+async function backfill() {
+  let boards = await pageAll(() => {
+    let q = db.from("boards").select("id, brand, model, model_year, senditdb_id").order("id")
+    if (ONLY_BOARD) q = q.eq("id", ONLY_BOARD)
+    return q
+  })
+  // Send It DB ids already held, so a second board landing on one is a collision.
+  const held = new Map()
+  for (const b of boards) if (b.senditdb_id) held.set(b.senditdb_id, b.id)
+
+  const rows = []
+  const counts = {}
+  const bump = (k) => { counts[k] = (counts[k] ?? 0) + 1 }
+  let withThumb = 0
+
+  const todo = boards.filter((b) => !b.senditdb_id)
+  for (const b of todo) {
+    if (calls >= LIMIT) break
+    const base = { board_id: b.id, brand: b.brand, model: b.model, model_year: b.model_year }
+    if (!b.model_year) { rows.push({ ...base, outcome: "skipped_no_year" }); bump("skipped_no_year"); continue }
+
+    const params = new URLSearchParams({ brand: b.brand, model: b.model, year: toSeason(b.model_year) })
+    const { status, body } = await sendit(`/v1/lookup?${params}`)
+    if (status !== 200 || !body) {
+      rows.push({ ...base, outcome: "error", reason: `http ${status}` }); bump("error"); continue
+    }
+    const matches = Array.isArray(body.matches) ? body.matches : []
+    if (!matches.length) {
+      const outcome = body.brandSuggestions?.length ? "brand_unknown"
+        : body.otherSeasons > 0 ? "other_seasons_only" : "no_match"
+      const reason = outcome === "brand_unknown" ? `suggested: ${body.brandSuggestions.slice(0, 3).join(" | ")}`
+        : outcome === "other_seasons_only" ? `${body.otherSeasons} in other seasons` : ""
+      rows.push({ ...base, outcome, reason }); bump(outcome); continue
+    }
+    const nb = norm(b.brand), nm = norm(b.model), season = toSeason(b.model_year)
+    const exact = matches.filter((m) => m.match === "exact" && norm(m.brand) === nb && norm(m.model) === nm && m.season === season)
+    if (exact.length !== 1) {
+      const outcome = exact.length > 1 ? "held_multiple_exact" : "held_partial_only"
+      const reason = matches.slice(0, 3).map((m) => `${m.id}:${m.match}:${m.brand} ${m.model} ${m.season} ${m.target ?? ""}`.trim()).join(" | ")
+      rows.push({ ...base, outcome, reason }); bump(outcome); continue
+    }
+    const m = exact[0]
+    const row = { ...base, senditdb_id: m.id, senditdb_url: m.url, has_thumb: m.thumbUrl ? "yes" : "no" }
+    const holder = held.get(m.id)
+    if (holder && holder !== b.id) {
+      rows.push({ ...row, outcome: "collision", reason: `already held by ${holder}` }); bump("collision"); continue
+    }
+    held.set(m.id, b.id)
+    if (m.thumbUrl) withThumb++
+    rows.push({ ...row, outcome: "linked" }); bump("linked")
+
+    if (!DRY) {
+      await upsertMirror(m, body.builtAt)
+      const { error } = await db.from("boards").update({ senditdb_id: m.id }).eq("id", b.id).is("senditdb_id", null)
+      if (error) throw new Error(`boards update ${b.id}: ${error.message}`)
+      await ensureImage(b.id, m)
+    }
+  }
+
+  mkdirSync(REVIEW, { recursive: true })
+  const cols = ["board_id", "brand", "model", "model_year", "outcome", "senditdb_id", "senditdb_url", "has_thumb", "reason"]
+  if (DRY) {
+    const p = resolve(REVIEW, "senditdb-backfill-dryrun.csv")
+    writeFileSync(p, csvOut(rows, cols))
+    console.log(`Dry run CSV: ${p}`)
+  } else {
+    const p = resolve(REVIEW, "senditdb-backfill-review.csv")
+    writeFileSync(p, csvOut(rows.filter((r) => r.outcome !== "linked"), cols))
+    console.log(`Review CSV (everything not linked): ${p}`)
+  }
+  const summary = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ")
+  console.log(`${DRY ? "[dry run] " : ""}backfill: ${rows.length} boards checked, ${calls} calls. ${summary}. Linked with picture: ${withThumb}.`)
+}
+
+// ── refresh ─────────────────────────────────────────────────────────────────
+async function columnExists(table, column) {
+  const { error } = await db.from(table).select(column).limit(1)
+  return !error
+}
+
+async function refresh() {
+  const mirrors = await pageAll(() =>
+    db.from("senditdb_boards").select("id, thumb_url, variants, gone_at, merged_into")
+      .is("merged_into", null).is("gone_at", null).order("id"))
+  // Part B columns may not exist yet; repoint them only when they do.
+  const pickTables = []
+  for (const t of ["story_boards", "claims"]) {
+    if (await columnExists(t, "senditdb_variant_key")) pickTables.push(t)
+  }
+
+  const c = { refreshed: 0, thumbs_changed: 0, variants_changed: 0, merged: 0, gone: 0, errors: 0 }
+  for (const old of mirrors) {
+    if (calls >= LIMIT) break
+    const { status, body } = await sendit(`/v1/boards/${old.id}`)
+    if (status === 404) {
+      const now = new Date().toISOString()
+      await db.from("senditdb_boards").update({ gone_at: now }).eq("id", old.id)
+      await db.from("board_sources").update({ status: "removed", removed_reason: "senditdb 404" })
+        .eq("doc_id", `senditdb:${old.id}`).eq("kind", "image").eq("status", "active")
+      c.gone++
+      continue
+    }
+    if (status !== 200 || !body?.board) { c.errors++; continue }
+    const b = body.board
+
+    if (body.mergedFrom && b.id !== old.id) {
+      await upsertMirror(b, body.builtAt)
+      await db.from("senditdb_boards").update({ merged_into: b.id }).eq("id", old.id)
+      const linked = await pageAll(() => db.from("boards").select("id").eq("senditdb_id", old.id).order("id"))
+      await db.from("boards").update({ senditdb_id: b.id }).eq("senditdb_id", old.id)
+      // The old picture row belongs to the old record: retire it, attach the new one.
+      await db.from("board_sources").update({ status: "removed", removed_reason: "senditdb merged" })
+        .eq("doc_id", `senditdb:${old.id}`).eq("kind", "image").eq("status", "active")
+      for (const l of linked) await ensureImage(l.id, b)
+      const keys = (b.variants ?? []).map((v) => v.key)
+      for (const t of pickTables) {
+        await db.from(t).update({ senditdb_id: b.id }).eq("senditdb_id", old.id)
+        // Saved keys the merged board does not list fall back to the board alone.
+        let q = db.from(t).update({ senditdb_variant_key: null }).eq("senditdb_id", b.id).not("senditdb_variant_key", "is", null)
+        if (keys.length) q = q.not("senditdb_variant_key", "in", `(${keys.map((k) => `"${k.replace(/"/g, '\\"')}"`).join(",")})`)
+        await q
+      }
+      c.merged++
+      continue
+    }
+
+    const thumbChanged = (old.thumb_url ?? null) !== (b.thumbUrl ?? null)
+    const variantsChanged = JSON.stringify(old.variants ?? []) !== JSON.stringify(b.variants ?? [])
+    await upsertMirror(b, body.builtAt)
+    if (thumbChanged && b.thumbUrl) {
+      await db.from("board_sources").update({ image_url: b.thumbUrl, source_url: b.url })
+        .eq("doc_id", `senditdb:${b.id}`).eq("kind", "image").eq("status", "active")
+    }
+    if (thumbChanged) c.thumbs_changed++
+    if (variantsChanged) c.variants_changed++
+    c.refreshed++
+  }
+  console.log(`refresh: ${mirrors.length} mirror rows, ${calls} calls. refreshed ${c.refreshed}, thumbs changed ${c.thumbs_changed}, variants changed ${c.variants_changed}, merged ${c.merged}, gone ${c.gone}, errors ${c.errors}.`)
+}
+
+;(MODE === "backfill" ? backfill() : refresh()).catch((e) => {
+  console.error(`Failed: ${e.message}`)
+  process.exit(1)
+})
