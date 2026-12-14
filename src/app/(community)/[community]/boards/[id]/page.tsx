@@ -10,7 +10,7 @@ import { ImageLightbox } from "@/components/ui/image-lightbox"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { usePersonHref } from "@/lib/use-person-href"
 import { useCanonicalPath } from "@/lib/use-canonical-path"
-import { boardSlug, orgSlug } from "@/lib/mock-data"
+import { boardSlug, findBoardByLooseSlug, orgSlug } from "@/lib/mock-data"
 import { formatDateRange } from "@/lib/utils"
 import { supabase } from "@/lib/supabase"
 import { clearBoardImageCache } from "@/hooks/use-board-image"
@@ -180,7 +180,10 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
   const isAuth = isAuthUser(activePersonId)
 
   const allBoards = catalog.boards
-  const board = allBoards.find((b) => b.id === id) ?? allBoards.find((b) => boardSlug(b) === id)
+  const board =
+    allBoards.find((b) => b.id === id) ??
+    allBoards.find((b) => boardSlug(b) === id) ??
+    findBoardByLooseSlug(allBoards, id)
   useCanonicalPath(board ? `/${community}/boards/${boardSlug(board)}` : null)
   if (!board) notFound()
   // Capture id/brand/model so TypeScript narrows correctly inside async closures

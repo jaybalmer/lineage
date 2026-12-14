@@ -115,6 +115,7 @@ reads or writes `profiles`.
 | `riding_days` | Daily log entries |
 | `boards`, `places`, `events`, `orgs`, `event_series`, `people` | Catalog entities |
 | `board_links`, `board_stories` | Board detail extras. `board_stories` is the legacy per-board story table, distinct from `stories` (see Gotcha 8) |
+| `board_merge_log` | Audit trail for `merge_board_into(loser, survivor, admin, dry_run, note)`, the only sanctioned way to fold a duplicate board (repoints every board reference, refuses an owned_board claim collision, snapshots and deletes the loser; dry run by default). Old board slugs resolve through `findBoardByLooseSlug()` in `mock-data.ts`, not an alias table. RLS on, no policies. Added 2026-12-14 |
 | `communities` | Community records |
 | `community_people`, `community_places`, `community_boards`, `community_events`, `community_orgs` | Community scoping junctions |
 | `event_results`, `event_credits` | Contest placings and video credits: the name as printed, plus a nullable `person_id` (text, no FK; `merge_person_into` repoints both). Linked by `scripts/link-event-results.mjs`, which holds doubtful names in a review CSV. `scripts/tag-result-competitors.mjs` then writes `competed_at` claims (`asserted_by = script:tag-result-competitors`, left out of the feed). A video is an `events` row with `event_type='video'`, imported by `scripts/import-videos.mjs` |
