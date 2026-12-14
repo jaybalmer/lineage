@@ -4453,3 +4453,15 @@ Editors (is_editor or founding) get "Edit details" on unclaimed rider pages for 
 - tsc: clean
 
 senditdb_boards mirror + boards.senditdb_id; server lib (key read only in src/lib/senditdb.ts); /api/senditdb/lookup, /pick, /board; shared member board create in src/lib/catalog-board.ts; board page "Board details via Send It DB" line, Colourways strip, "via Send It DB" caption, corner label on covers; scripts/senditdb-sync.mjs. Merged as squash 57c4224. Signed-out routes and the linked board page render verified on localhost (mirror stubbed); signed-in lookup/pick NOT exercised. Live backfill NOT run: waits for Jay after the full dry-run counts (D36). Prerequisite still open: SENDITDB_KEY in Vercel. Parts B and C remain.
+
+## 2026-12-14 - Send It DB sync matching rules (feature)
+- type: feature
+- pr: 382
+- branch: feat/senditdb-sync-rules
+- ids: none
+- scope: senditdb-integration-a
+- migration: none
+- status: merged
+- tsc: clean
+
+scripts/senditdb-sync.mjs backfill gains api_exact, clean_name and brand-alias rules (one match in our season only, never cross-season); rows record the rule and the nearest season. Part A live backfill already ran 2026-12-14 on Jay's go: 1,261 boards linked, 1,259 with a picture, 0 collisions, five boards spot-checked on production. Dry run of the new rules: 139 more would link; that live run waits for Jay. Review CSVs committed under data/catalog/review/.
