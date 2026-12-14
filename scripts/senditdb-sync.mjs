@@ -3,9 +3,13 @@
 // Brief: ~/linestry-ops/briefs/senditdb-integration-brief-v1.md (Part A, A5, D33 to D38).
 //
 //   --backfill  For each board with a model_year and no senditdb_id, look up brand, model
-//               and the full season (2026/2027). Link only when exactly one `exact` match
-//               has our normalised brand AND model (D34). No guessing, no cross-season
-//               links. A link writes boards.senditdb_id, the senditdb_boards mirror row and
+//               and the full season (2026/2027). Link only on exactly one match in OUR
+//               season, by the first rule that applies (see chooseMatch): `name` (one exact
+//               with our normalised brand AND model, D34), `api_exact` (the API marks exactly
+//               one exact; it spells the brand longer), `clean_name` (one match once audience
+//               words, "Snowboard" and years are dropped). An unknown brand is retried once
+//               under Send It DB's spelling ("Salomon Snowboards" is "Salomon"). Never
+//               links across seasons. A link writes boards.senditdb_id, the senditdb_boards mirror row and
 //               one board_sources image row (tier 0, publisher 'Send It DB', D21).
 //   --refresh   Re-read every mirror row through /v1/boards/<id> (D37): update thumb,
 //               variants, fetched_at; follow mergedFrom; stamp gone_at on a 404.
@@ -145,6 +149,53 @@ async function ensureImage(boardId, b) {
   return true
 }
 
+// ── matching rules (backfill) ───────────────────────────────────────────────
+const lookup = (brand, model, year) =>
+  sendit(`/v1/lookup?${new URLSearchParams(year ? { brand, model, year } : { brand, model })}`)
+
+/** Our model name without audience words, "Snowboard" or stray years. */
+const cleanModel = (m) => norm(String(m)
+  .replace(/\b(19|20)\d{2}\b/g, "")
+  .replace(/\b(men'?s|women'?s|womens|mens|youth|kids|unisex|snowboard)\b/gi, ""))
+
+/** Rule A: the suggestion that is our brand minus a "Snowboards" suffix, or starts with it. */
+function brandAlias(brand, suggestions) {
+  const ours = norm(String(brand).replace(/\s*snowboards?$/i, ""))
+  if (!ours) return null
+  return suggestions.find((s) => { const t = norm(s); return t === ours || t.startsWith(ours) || ours.startsWith(t) }) ?? null
+}
+
+/**
+ * Pick one match in our season, never across seasons:
+ *   name        exactly one `exact` whose normalised brand and model equal ours (the original rule)
+ *   api_exact   none of those, but the API marks exactly one `exact` in our season
+ *               (it spells the brand longer: "Cardiff Snowcraft", "NOVEMBER SNOWMATERIAL")
+ *   clean_name  exactly one match whose model equals ours once audience words,
+ *               "Snowboard" and years are dropped ("Chloro Women's Snowboard 2026" = "Chloro")
+ */
+function chooseMatch(b, matches, season) {
+  const inSeason = matches.filter((m) => m.season === season)
+  const strict = inSeason.filter((m) => m.match === "exact" && norm(m.brand) === norm(b.brand) && norm(m.model) === norm(b.model))
+  if (strict.length === 1) return { match: strict[0], rule: "name" }
+  if (strict.length > 1) return { held: "held_multiple_exact" }
+  const exact = inSeason.filter((m) => m.match === "exact")
+  if (exact.length === 1) return { match: exact[0], rule: "api_exact" }
+  if (exact.length > 1) return { held: "held_multiple_exact" }
+  const clean = inSeason.filter((m) => cleanModel(m.model) === cleanModel(b.model))
+  if (clean.length === 1) return { match: clean[0], rule: "clean_name" }
+  return { held: "held_partial_only" }
+}
+
+/** For the review list: how far away is the nearest season Send It DB has? */
+async function nearestSeason(brand, model, year) {
+  const { status, body } = await lookup(brand, model, null)
+  if (status !== 200 || !body) return ""
+  const seasons = (body.matches ?? []).filter((m) => m.match === "exact").map((m) => m.season).filter((s) => yearOfSeason(s))
+  if (!seasons.length) return "; only close names in other seasons"
+  const best = seasons.sort((a, b) => Math.abs(yearOfSeason(a) - year) - Math.abs(yearOfSeason(b) - year))[0]
+  return `; nearest exact ${best} (${Math.abs(yearOfSeason(best) - year)} off)`
+}
+
 // ── backfill ────────────────────────────────────────────────────────────────
 async function backfill() {
   let boards = await pageAll(() => {
@@ -167,35 +218,45 @@ async function backfill() {
     const base = { board_id: b.id, brand: b.brand, model: b.model, model_year: b.model_year }
     if (!b.model_year) { rows.push({ ...base, outcome: "skipped_no_year" }); bump("skipped_no_year"); continue }
 
-    const params = new URLSearchParams({ brand: b.brand, model: b.model, year: toSeason(b.model_year) })
-    const { status, body } = await sendit(`/v1/lookup?${params}`)
+    const season = toSeason(b.model_year)
+    let brandUsed = b.brand
+    let { status, body } = await lookup(brandUsed, b.model, season)
     if (status !== 200 || !body) {
       rows.push({ ...base, outcome: "error", reason: `http ${status}` }); bump("error"); continue
     }
+    // Rule A: Send It DB spells the brand differently ("Salomon Snowboards" is
+    // "Salomon", "Rome" is "Rome SDS"). Retry once under its suggested spelling.
+    if (!(body.matches ?? []).length && body.brandSuggestions?.length) {
+      const alt = brandAlias(b.brand, body.brandSuggestions)
+      if (alt) {
+        const retry = await lookup(alt, b.model, season)
+        if (retry.status === 200 && retry.body) { brandUsed = alt; body = retry.body }
+      }
+    }
     const matches = Array.isArray(body.matches) ? body.matches : []
+    const via = brandUsed !== b.brand ? ` (as brand "${brandUsed}")` : ""
     if (!matches.length) {
       const outcome = body.brandSuggestions?.length ? "brand_unknown"
         : body.otherSeasons > 0 ? "other_seasons_only" : "no_match"
-      const reason = outcome === "brand_unknown" ? `suggested: ${body.brandSuggestions.slice(0, 3).join(" | ")}`
+      let reason = outcome === "brand_unknown" ? `suggested: ${body.brandSuggestions.slice(0, 3).join(" | ")}`
         : outcome === "other_seasons_only" ? `${body.otherSeasons} in other seasons` : ""
-      rows.push({ ...base, outcome, reason }); bump(outcome); continue
+      if (outcome === "other_seasons_only") reason += await nearestSeason(brandUsed, b.model, b.model_year)
+      rows.push({ ...base, outcome, reason: reason + via }); bump(outcome); continue
     }
-    const nb = norm(b.brand), nm = norm(b.model), season = toSeason(b.model_year)
-    const exact = matches.filter((m) => m.match === "exact" && norm(m.brand) === nb && norm(m.model) === nm && m.season === season)
-    if (exact.length !== 1) {
-      const outcome = exact.length > 1 ? "held_multiple_exact" : "held_partial_only"
+    const pick = chooseMatch(b, matches, season)
+    if (!pick.match) {
       const reason = matches.slice(0, 3).map((m) => `${m.id}:${m.match}:${m.brand} ${m.model} ${m.season} ${m.target ?? ""}`.trim()).join(" | ")
-      rows.push({ ...base, outcome, reason }); bump(outcome); continue
+      rows.push({ ...base, outcome: pick.held, reason: reason + via }); bump(pick.held); continue
     }
-    const m = exact[0]
-    const row = { ...base, senditdb_id: m.id, senditdb_url: m.url, has_thumb: m.thumbUrl ? "yes" : "no" }
+    const m = pick.match
+    const row = { ...base, senditdb_id: m.id, senditdb_url: m.url, has_thumb: m.thumbUrl ? "yes" : "no", rule: pick.rule + (via ? "+brand_alias" : "") }
     const holder = held.get(m.id)
     if (holder && holder !== b.id) {
       rows.push({ ...row, outcome: "collision", reason: `already held by ${holder}` }); bump("collision"); continue
     }
     held.set(m.id, b.id)
     if (m.thumbUrl) withThumb++
-    rows.push({ ...row, outcome: "linked" }); bump("linked")
+    rows.push({ ...row, outcome: "linked", reason: `${m.brand} ${m.model} ${m.season}` }); bump("linked"); bump(`  rule ${row.rule}`)
 
     if (!DRY) {
       await upsertMirror(m, body.builtAt)
@@ -206,7 +267,7 @@ async function backfill() {
   }
 
   mkdirSync(REVIEW, { recursive: true })
-  const cols = ["board_id", "brand", "model", "model_year", "outcome", "senditdb_id", "senditdb_url", "has_thumb", "reason"]
+  const cols = ["board_id", "brand", "model", "model_year", "outcome", "rule", "senditdb_id", "senditdb_url", "has_thumb", "reason"]
   if (DRY) {
     const p = resolve(REVIEW, "senditdb-backfill-dryrun.csv")
     writeFileSync(p, csvOut(rows, cols))
