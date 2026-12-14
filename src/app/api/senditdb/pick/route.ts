@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { requireAuth, getServiceClient } from "@/lib/auth"
 import { readBoard, upsertMirror, ensureSenditImage, senditConfigured } from "@/lib/senditdb"
-import { modelYearOfSeason, normBoardName } from "@/lib/senditdb-shared"
+import { modelYearOfSeason, normBoardName, brandsEquivalent, modelsEquivalent } from "@/lib/senditdb-shared"
 import { insertMemberBoard, ilikeExact, newBoardId } from "@/lib/catalog-board"
 
 // POST /api/senditdb/pick { senditdb_id }
@@ -19,30 +19,59 @@ import { insertMemberBoard, ilikeExact, newBoardId } from "@/lib/catalog-board"
 const BOARD_COLUMNS = "id, brand, model, model_year, shape, external_ref, image_url, community_status, added_by, created_at, senditdb_id"
 const PAGE = 1000
 
-/** D16 step 2: same normalised brand + model at this model year. */
-async function findByName(db: SupabaseClient, brand: string, model: string, year: number) {
+type Candidate = { id: string; brand: string; model: string; senditdb_id: number | null }
+
+/**
+ * D16 step 2: our board for this record at this model year. Uses the same
+ * matching as the backfill (scripts/senditdb-sync.mjs) so a pick never makes a
+ * second copy of a board we already hold under another spelling: the brand may
+ * be spelled longer on either side ("Rome" / "Rome SDS", "Salomon Snowboards" /
+ * "Salomon") and the model may carry audience words, "Snowboard" or a year.
+ * Preference: exact normalised name first, then a board not yet linked (or
+ * linked to this record), then any.
+ */
+async function findByName(db: SupabaseClient, brand: string, model: string, year: number, senditId: number) {
   const nb = normBoardName(brand), nm = normBoardName(model)
+  const hits: Candidate[] = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from("boards").select("id, brand, model, senditdb_id")
       .eq("model_year", year).order("id").range(from, from + PAGE - 1)
-    if (error || !data) return null
-    const hit = data.find((b) => normBoardName(b.brand as string) === nb && normBoardName(b.model as string) === nm)
-    if (hit) return hit as { id: string; brand: string; model: string; senditdb_id: number | null }
-    if (data.length < PAGE) return null
+    if (error || !data) break
+    for (const b of data as Candidate[]) {
+      if (brandsEquivalent(b.brand, brand) && modelsEquivalent(b.model, model)) hits.push(b)
+    }
+    if (data.length < PAGE) break
   }
+  if (!hits.length) return null
+  const free = (c: Candidate) => c.senditdb_id == null || c.senditdb_id === senditId
+  const strict = (c: Candidate) => normBoardName(c.brand) === nb && normBoardName(c.model) === nm
+  return hits.find((c) => strict(c) && free(c)) ?? hits.find(free) ?? hits.find(strict) ?? hits[0]
 }
 
-/** D17: Linestry's existing spelling of the brand when one normalises the same. */
+/**
+ * D17: Linestry's existing spelling of the brand, when we hold one that is the
+ * same brand (the most used, if we hold more than one: "Salomon" and
+ * "Salomon Snowboards"). Otherwise Send It DB's spelling.
+ */
 async function linestryBrandSpelling(db: SupabaseClient, brand: string): Promise<string> {
-  const { data: exact } = await db.from("boards").select("brand").ilike("brand", ilikeExact(brand)).limit(1)
-  if (exact?.[0]?.brand) return exact[0].brand as string
-  const nb = normBoardName(brand)
   const prefix = brand.trim().slice(0, 2)
-  if (!nb || prefix.length < 2) return brand
-  const { data } = await db.from("boards").select("brand").ilike("brand", `${ilikeExact(prefix)}%`).limit(PAGE)
-  const hit = (data ?? []).find((b) => normBoardName(b.brand as string) === nb)
-  return (hit?.brand as string | undefined) ?? brand
+  if (prefix.length < 2) return brand
+  const counts = new Map<string, number>()
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from("boards").select("brand").ilike("brand", `${ilikeExact(prefix)}%`)
+      .order("id").range(from, from + PAGE - 1)
+    if (error || !data) break
+    for (const r of data) {
+      const b = r.brand as string
+      if (brandsEquivalent(b, brand)) counts.set(b, (counts.get(b) ?? 0) + 1)
+    }
+    if (data.length < PAGE) break
+  }
+  let best: string | null = null
+  for (const [b, n] of counts) if (best === null || n > (counts.get(best) ?? 0)) best = b
+  return best ?? brand
 }
 
 export async function POST(req: NextRequest) {
@@ -92,7 +121,7 @@ export async function POST(req: NextRequest) {
   }
 
   // (2) Same normalised brand + model at this model year.
-  const byName = await findByName(db, sb.brand, sb.model, year)
+  const byName = await findByName(db, sb.brand, sb.model, year, sb.id)
   if (byName) {
     if (byName.senditdb_id == null) {
       await db.from("boards").update({ senditdb_id: sb.id }).eq("id", byName.id).is("senditdb_id", null)

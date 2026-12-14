@@ -150,13 +150,15 @@ async function ensureImage(boardId, b) {
 }
 
 // ── matching rules (backfill) ───────────────────────────────────────────────
+// Keep in step with brandsEquivalent / cleanModelName in src/lib/senditdb-shared.ts,
+// which the pick route uses, so picking and the backfill find our boards the same way.
 const lookup = (brand, model, year) =>
   sendit(`/v1/lookup?${new URLSearchParams(year ? { brand, model, year } : { brand, model })}`)
 
 /** Our model name without audience words, "Snowboard" or stray years. */
 const cleanModel = (m) => norm(String(m)
   .replace(/\b(19|20)\d{2}\b/g, "")
-  .replace(/\b(men'?s|women'?s|womens|mens|youth|kids|unisex|snowboard)\b/gi, ""))
+  .replace(/\b((?:wo)?men|kid)['’]?s\b|\b(youth|unisex|snowboard)\b/gi, ""))
 
 /** Rule A: the suggestion that is our brand minus a "Snowboards" suffix, or starts with it. */
 function brandAlias(brand, suggestions) {
