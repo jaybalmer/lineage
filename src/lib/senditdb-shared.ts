@@ -87,3 +87,41 @@ export function isSenditImage(url: string | null | undefined): boolean {
     return false
   }
 }
+
+// ── Matching (shared by POST /api/senditdb/pick; scripts/senditdb-sync.mjs
+//    carries the same rules in plain JS, keep the two in step) ──────────────
+
+/** A brand without a trailing "Snowboards" / "Snowboard", normalised. */
+export function brandKey(brand: string): string {
+  return normBoardName(String(brand).replace(/\s*snowboards?\s*$/i, ""))
+}
+
+/**
+ * Same brand, allowing for either side spelling it longer: our "Rome" is
+ * Send It DB's "Rome SDS", our "Cardiff" is "Cardiff Snowcraft", our
+ * "Salomon Snowboards" is "Salomon". Only ever used together with a model
+ * match, never on its own.
+ */
+export function brandsEquivalent(a: string, b: string): boolean {
+  const x = brandKey(a), y = brandKey(b)
+  if (!x || !y) return false
+  if (x === y) return true
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.length >= 3 && long.startsWith(short)
+}
+
+/** A model name without audience words, "Snowboard" or stray years, normalised. */
+export function cleanModelName(model: string): string {
+  return normBoardName(
+    String(model)
+      .replace(/\b(19|20)\d{2}\b/g, "")
+      .replace(/\b((?:wo)?men|kid)['’]?s\b|\b(youth|unisex|snowboard)\b/gi, ""),
+  )
+}
+
+/** Same model: equal once normalised, or equal once cleaned (both non-empty). */
+export function modelsEquivalent(a: string, b: string): boolean {
+  if (normBoardName(a) === normBoardName(b)) return true
+  const x = cleanModelName(a), y = cleanModelName(b)
+  return !!x && x === y
+}
