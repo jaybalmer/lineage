@@ -4441,3 +4441,15 @@ Boards / Places / Events tiles add entities named alongside the rider in FNRad s
 - tsc: clean
 
 Editors (is_editor or founding) get "Edit details" on unclaimed rider pages for first season, birth year and bio, via new PATCH /api/admin/people/[id] (refuses claimed nodes, validates years). Signed-out path verified on localhost (button hidden, PATCH 401); signed-in editor save NOT exercised, Jay to try on prod.
+
+## 2026-12-14 - Send It DB integration, Part A (feature)
+- type: feature
+- pr: 381
+- branch: feat/senditdb-integration-a
+- ids: none
+- scope: senditdb-integration-a
+- migration: 20261214000001_senditdb_foundation.sql (SAFE, applied 2026-12-14 before merge, verified)
+- status: merged
+- tsc: clean
+
+senditdb_boards mirror + boards.senditdb_id; server lib (key read only in src/lib/senditdb.ts); /api/senditdb/lookup, /pick, /board; shared member board create in src/lib/catalog-board.ts; board page "Board details via Send It DB" line, Colourways strip, "via Send It DB" caption, corner label on covers; scripts/senditdb-sync.mjs. Merged as squash 57c4224. Signed-out routes and the linked board page render verified on localhost (mirror stubbed); signed-in lookup/pick NOT exercised. Live backfill NOT run: waits for Jay after the full dry-run counts (D36). Prerequisite still open: SENDITDB_KEY in Vercel. Parts B and C remain.
