@@ -4704,3 +4704,15 @@ Unverified badge on brand cards shows only when not member-added (display rule; 
 - tsc: clean
 
 Gaps refresh (aa7e789) found 19 unlinked boards with one exact match in their own season: 15 APO 2018 boards, Burton Backhill 1982 and 1983, Performer 1983, Air 1989. All 19 linked (boards.senditdb_id, mirror row, tier 0 picture row where Send It DB has one); 0 year changes, 0 id collisions. Totals: 1,588 boards linked to 1,563 records. Decisions in data/catalog/review/senditdb-link-decisions-2026-12-15.csv.
+
+## 2026-12-15 - Send It DB weekly refresh (feature)
+- type: feature
+- pr: 400
+- branch: feat/senditdb-weekly-refresh
+- ids: none
+- scope: senditdb-integration-a
+- migration: none
+- status: merged
+- tsc: clean
+
+refresh reads first then writes, with --dry-run and a brake (over max(10, 2%) gone or merged is held, exit 2, needs --allow-mass). launchd job com.linestry.senditdb-refresh loaded on Jay's Mac: Mondays 04:00, logs in ~/Library/Logs/linestry-senditdb/. Full dry run: 1,563 records, 0 changes, 0 errors; live 20-record run wrote fetched_at only. Closes the "weekly --refresh not yet scheduled" follow-up.
