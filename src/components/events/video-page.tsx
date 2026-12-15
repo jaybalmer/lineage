@@ -147,7 +147,7 @@ export function VideoView({ instance, stories, setStories }: {
                 {companyText.map((s) => <span key={s}>{s}</span>)}
               </div>
             )}
-            {instance.community_status === "unverified" && <div className="mt-2"><UnverifiedBadge /></div>}
+            {instance.community_status === "unverified" && !instance.added_by && <div className="mt-2"><UnverifiedBadge /></div>}
             {instance.description && <p className="text-muted text-sm mt-2 leading-relaxed">{instance.description}</p>}
             {watch && (
               <a
