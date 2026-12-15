@@ -95,7 +95,7 @@ const PLAN = [
   { n: 41, add: ["Wintersurf", "Pintail", 1987] },
   { n: 42, add: ["Ia Orana", "Asym", 1987] },
   { n: 43, add: ["Saunzee", "Drifter", 1987] },
-  { n: 44, add: ["HOT", "160", 1988] },
+  { n: 44, add: ["HOT", "One Sixty Free", 1988], like: "38d00d3a-71bf-4e11-810f-b9a0f1e2d203" }, // poster: Hot 160 (Jay: same board as One Sixty Free)
   { n: 45, add: ["Seam", "KV Flex", 1987] },
   { n: 46, add: ["Funky", "Pro SE", 1988] },
   { n: 47, attach: "board_1781753036308_k7h4k", year: 1988 }, // poster: Storm Variable Shredder; catalog: Storm Shredder 1988
