@@ -159,12 +159,12 @@ export function BoardCover({
 
   if (imageUrl && !isBroken) {
     return (
-      <div className={cn("relative bg-surface-2 overflow-hidden", className)}>
+      <div className={cn("relative overflow-hidden", isSenditImage(imageUrl) ? "bg-white" : "bg-surface-2", className)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={imageUrl}
           alt={`${board.brand} ${board.model}`}
-          className="w-full h-full object-cover"
+          className={cn("w-full h-full object-contain", isSenditImage(imageUrl) && "p-2")}
           onError={() => {
             setErroredUrl(imageUrl)
             onResolveRef.current?.(false)

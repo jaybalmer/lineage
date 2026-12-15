@@ -11,7 +11,7 @@ import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { usePersonHref } from "@/lib/use-person-href"
 import { useCanonicalPath } from "@/lib/use-canonical-path"
 import { boardSlug, findBoardByLooseSlug, orgSlug } from "@/lib/mock-data"
-import { formatDateRange } from "@/lib/utils"
+import { cn, formatDateRange } from "@/lib/utils"
 import { supabase } from "@/lib/supabase"
 import { clearBoardImageCache } from "@/hooks/use-board-image"
 import { StoryCard as RichStoryCard } from "@/components/feed/story-card"
@@ -21,7 +21,8 @@ import { SignInPrompt } from "@/components/ui/sign-in-prompt"
 import { BrandMark } from "@/components/ui/brand-mark"
 import { BoardSources, BoardImageCatalogueLink, useBoardSources } from "@/components/boards/board-sources"
 import { seededCaption } from "@/lib/board-seeded-image"
-import { SENDIT_CREDIT, type SenditMirror } from "@/lib/senditdb-shared"
+import { isSenditImage, type SenditMirror } from "@/lib/senditdb-shared"
+import { SenditButton } from "@/components/boards/sendit-brand"
 import type { Story } from "@/types"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -175,7 +176,6 @@ export default function BoardPage(props: { params: Promise<{ community: string; 
 function BoardPageInner({ params }: { params: Promise<{ community: string; id: string }> }) {
   const { community, id } = use(params)
   const { catalog, activePersonId } = useLineageStore()
-  const addToast = useLineageStore((s) => s.addToast)
   const personLink = usePersonHref()
   const isAuth = isAuthUser(activePersonId)
 
@@ -374,21 +374,6 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
     }))
   }
 
-  // "Report this image" on a seeded placeholder: a flag vote on the board image
-  // (board_image_votes, surfaced at /admin/board-images). Signed out, prompt sign-in.
-  async function handleReportImage() {
-    if (!isAuth) { setSigninPromptOpen(true); return }
-    if (imageVotes.userVote !== "flag") await handleVote("flag")
-    addToast("Thanks. We will review this image.", "info")
-  }
-
-  // "Replace with your photo": open the existing upload / link form.
-  function handleReplaceImage() {
-    if (!isAuth) { setSigninPromptOpen(true); return }
-    setShowSuggestForm(true)
-    setPhotoError(null)
-  }
-
   // Saves a permanent image URL to board_image_votes and updates display
   async function saveImageUrl(permanentUrl: string) {
     const { data, error } = await supabase.from("board_image_votes").upsert(
@@ -529,14 +514,17 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
               {displayImageUrl ? (
                 <button
                   onClick={() => setLightboxOpen(true)}
-                  className="block w-24 h-24 rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-blue-500 group relative"
+                  className={cn(
+                    "block w-28 h-48 sm:w-32 sm:h-56 rounded-lg overflow-hidden border border-border-default focus:outline-none focus:ring-2 focus:ring-blue-500 group relative",
+                    isSenditImage(displayImageUrl) ? "bg-white p-1.5" : "bg-surface-hover",
+                  )}
                   title="Click to enlarge"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={displayImageUrl}
                     alt={`${boardBrand} ${boardModel}`}
-                    className="w-full h-full object-cover bg-surface-hover transition-transform group-hover:scale-105"
+                    className="w-full h-full object-contain transition-transform group-hover:scale-105"
                     onError={(e) => { (e.target as HTMLImageElement).closest("button")!.style.display = "none" }}
                   />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
@@ -544,7 +532,7 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
                   </div>
                 </button>
               ) : (
-                <div className="w-24 h-24 rounded-lg bg-surface-2 border border-border-default flex items-center justify-center">
+                <div className="w-28 h-48 sm:w-32 sm:h-56 rounded-lg bg-surface-2 border border-border-default flex items-center justify-center">
                   <BrandMark size={44} color="var(--muted)" dotColor="var(--muted)" className="opacity-30" />
                 </div>
               )}
@@ -582,9 +570,11 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
                   </button>
                 </div>
               )}
-              {/* Seeded placeholder: attribution + Replace / Report (D5, D6) */}
-              {showingSeededImage && seededMeta && (
-                <div className="mt-1.5 w-24 text-center leading-tight space-y-1">
+              {/* Seeded placeholder: source credit. Send It DB pictures credit
+                  through the branded button by the title instead. The flag
+                  button and "+ Update photo" cover reporting and replacing. */}
+              {showingSeededImage && seededMeta && !isSenditImage(displayImageUrl) && (
+                <div className="mt-1.5 w-28 sm:w-32 text-center leading-tight">
                   <a
                     href={seededMeta.source_url}
                     target="_blank"
@@ -594,19 +584,6 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
                   >
                     {seededCaption(seededMeta)} ↗
                   </a>
-                  <button
-                    onClick={handleReplaceImage}
-                    className="block w-full text-[10px] text-accent-strong hover:underline"
-                  >
-                    Replace with your photo
-                  </button>
-                  <button
-                    onClick={handleReportImage}
-                    disabled={imageVotes.userVote === "flag"}
-                    className="block w-full text-[10px] text-muted hover:text-red-400 transition-colors disabled:opacity-60 disabled:hover:text-muted"
-                  >
-                    {imageVotes.userVote === "flag" ? "Reported" : "Report this image"}
-                  </button>
                 </div>
               )}
             </div>
@@ -618,17 +595,11 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
               </div>
               <h1 className="text-2xl font-bold text-foreground">{boardBrand} {boardModel}</h1>
               <p className="text-muted text-sm mt-1">{boardYear}</p>
-              {senditMirror && (
-                <p className="text-[11px] text-muted mt-1">
-                  <a
-                    href={senditMirror.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-foreground transition-colors"
-                  >
-                    Board details via Send It DB ↗
-                  </a>
-                </p>
+              {(senditMirror || (showingSeededImage && seededMeta && isSenditImage(displayImageUrl))) && (
+                <SenditButton
+                  href={senditMirror?.url ?? seededMeta!.source_url}
+                  className="mt-2"
+                />
               )}
               {addedByPerson && (
                 <p className="text-[10px] text-muted mt-1">
@@ -751,14 +722,7 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
           <div className="bg-surface border border-border-default rounded-xl p-4 mb-6">
             <div className="flex items-baseline justify-between gap-3 mb-3">
               <h2 className="text-sm font-semibold text-foreground">Colourways</h2>
-              <a
-                href={senditMirror.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[11px] text-muted hover:text-foreground transition-colors"
-              >
-                {SENDIT_CREDIT} ↗
-              </a>
+              <SenditButton href={senditMirror.url} label="via" size="sm" />
             </div>
             <div className="flex gap-3 overflow-x-auto pb-1">
               {senditMirror.variants
