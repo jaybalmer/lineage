@@ -19,7 +19,10 @@
 //               left alone. Several of our boards may share one Send It DB record (a model and
 //               one of its lengths); the pick route takes the oldest. --dry-run touches nothing.
 //   --refresh   Re-read every mirror row through /v1/boards/<id> (D37): update thumb,
-//               variants, fetched_at; follow mergedFrom; stamp gone_at on a 404.
+//               variants, fetched_at; follow mergedFrom; stamp gone_at on a 404. Reads
+//               everything first, then writes. More than max(10, 2%) gone or merged in one
+//               run is held (nothing structural written, exit 2) unless --allow-mass is given.
+//               --dry-run reads and reports only. Runs weekly via scripts/senditdb-refresh.sh.
 //
 // Options: --dry-run (backfill: writes the CSV, touches nothing), --limit N (at most N
 // upstream calls), --board-id ID (backfill one board).
@@ -308,54 +311,73 @@ async function refresh() {
     if (await columnExists(t, "senditdb_variant_key")) pickTables.push(t)
   }
 
-  const c = { refreshed: 0, thumbs_changed: 0, variants_changed: 0, merged: 0, gone: 0, errors: 0 }
+  // Pass 1: read every record from Send It DB. Nothing is written yet.
+  const seen = []
+  let errors = 0
   for (const old of mirrors) {
     if (calls >= LIMIT) break
     const { status, body } = await sendit(`/v1/boards/${old.id}`)
-    if (status === 404) {
-      const now = new Date().toISOString()
-      await db.from("senditdb_boards").update({ gone_at: now }).eq("id", old.id)
-      await db.from("board_sources").update({ status: "removed", removed_reason: "senditdb 404" })
-        .eq("doc_id", `senditdb:${old.id}`).eq("kind", "image").eq("status", "active")
-      c.gone++
-      continue
-    }
-    if (status !== 200 || !body?.board) { c.errors++; continue }
+    if (status === 404) { seen.push({ old, kind: "gone" }); continue }
+    if (status !== 200 || !body?.board) { errors++; continue }
     const b = body.board
-
-    if (body.mergedFrom && b.id !== old.id) {
-      await upsertMirror(b, body.builtAt)
-      await db.from("senditdb_boards").update({ merged_into: b.id }).eq("id", old.id)
-      const linked = await pageAll(() => db.from("boards").select("id").eq("senditdb_id", old.id).order("id"))
-      await db.from("boards").update({ senditdb_id: b.id }).eq("senditdb_id", old.id)
-      // The old picture row belongs to the old record: retire it, attach the new one.
-      await db.from("board_sources").update({ status: "removed", removed_reason: "senditdb merged" })
-        .eq("doc_id", `senditdb:${old.id}`).eq("kind", "image").eq("status", "active")
-      for (const l of linked) await ensureImage(l.id, b)
-      const keys = (b.variants ?? []).map((v) => v.key)
-      for (const t of pickTables) {
-        await db.from(t).update({ senditdb_id: b.id }).eq("senditdb_id", old.id)
-        // Saved keys the merged board does not list fall back to the board alone.
-        let q = db.from(t).update({ senditdb_variant_key: null }).eq("senditdb_id", b.id).not("senditdb_variant_key", "is", null)
-        if (keys.length) q = q.not("senditdb_variant_key", "in", `(${keys.map((k) => `"${k.replace(/"/g, '\\"')}"`).join(",")})`)
-        await q
-      }
-      c.merged++
-      continue
-    }
-
-    const thumbChanged = (old.thumb_url ?? null) !== (b.thumbUrl ?? null)
-    const variantsChanged = JSON.stringify(old.variants ?? []) !== JSON.stringify(b.variants ?? [])
-    await upsertMirror(b, body.builtAt)
-    if (thumbChanged && b.thumbUrl) {
-      await db.from("board_sources").update({ image_url: b.thumbUrl, source_url: b.url })
-        .eq("doc_id", `senditdb:${b.id}`).eq("kind", "image").eq("status", "active")
-    }
-    if (thumbChanged) c.thumbs_changed++
-    if (variantsChanged) c.variants_changed++
-    c.refreshed++
+    seen.push({ old, b, builtAt: body.builtAt, kind: body.mergedFrom && b.id !== old.id ? "merged" : "same" })
   }
-  console.log(`refresh: ${mirrors.length} mirror rows, ${calls} calls. refreshed ${c.refreshed}, thumbs changed ${c.thumbs_changed}, variants changed ${c.variants_changed}, merged ${c.merged}, gone ${c.gone}, errors ${c.errors}.`)
+  const gone = seen.filter((x) => x.kind === "gone")
+  const merged = seen.filter((x) => x.kind === "merged")
+  const same = seen.filter((x) => x.kind === "same")
+  const thumbChanged = (x) => (x.old.thumb_url ?? null) !== (x.b.thumbUrl ?? null)
+  // jsonb stores object keys in its own order, so compare with keys sorted.
+  const canon = (v) => JSON.stringify(v, (_, val) => val && typeof val === "object" && !Array.isArray(val)
+    ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => a.localeCompare(b))) : val)
+  const variantsChanged = (x) => canon(x.old.variants ?? []) !== canon(x.b.variants ?? [])
+
+  // Brake: an unattended run never retires or repoints more than a few records. A burst of
+  // 404s or merges more likely means the API changed or broke than that the catalogue did,
+  // so those wait for a person (rerun by hand with --allow-mass) while ordinary updates go ahead.
+  const MAX_STRUCTURAL = Math.max(10, Math.ceil(mirrors.length * 0.02))
+  const held = gone.length + merged.length > MAX_STRUCTURAL && !argv.includes("--allow-mass")
+  const tag = DRY ? "[dry run] " : ""
+  for (const x of gone) console.log(`  ${tag}${held ? "[held] " : ""}gone: ${x.old.id}`)
+  for (const x of merged) console.log(`  ${tag}${held ? "[held] " : ""}merged: ${x.old.id} -> ${x.b.id}`)
+
+  if (!DRY) {
+    // Pass 2: write.
+    for (const x of same) {
+      await upsertMirror(x.b, x.builtAt)
+      if (thumbChanged(x) && x.b.thumbUrl) {
+        await db.from("board_sources").update({ image_url: x.b.thumbUrl, source_url: x.b.url })
+          .eq("doc_id", `senditdb:${x.b.id}`).eq("kind", "image").eq("status", "active")
+      }
+    }
+    if (!held) {
+      for (const { old } of gone) {
+        const now = new Date().toISOString()
+        await db.from("senditdb_boards").update({ gone_at: now }).eq("id", old.id)
+        await db.from("board_sources").update({ status: "removed", removed_reason: "senditdb 404" })
+          .eq("doc_id", `senditdb:${old.id}`).eq("kind", "image").eq("status", "active")
+      }
+      for (const { old, b, builtAt } of merged) {
+        await upsertMirror(b, builtAt)
+        await db.from("senditdb_boards").update({ merged_into: b.id }).eq("id", old.id)
+        const linked = await pageAll(() => db.from("boards").select("id").eq("senditdb_id", old.id).order("id"))
+        await db.from("boards").update({ senditdb_id: b.id }).eq("senditdb_id", old.id)
+        // The old picture row belongs to the old record: retire it, attach the new one.
+        await db.from("board_sources").update({ status: "removed", removed_reason: "senditdb merged" })
+          .eq("doc_id", `senditdb:${old.id}`).eq("kind", "image").eq("status", "active")
+        for (const l of linked) await ensureImage(l.id, b)
+        const keys = (b.variants ?? []).map((v) => v.key)
+        for (const t of pickTables) {
+          await db.from(t).update({ senditdb_id: b.id }).eq("senditdb_id", old.id)
+          // Saved keys the merged board does not list fall back to the board alone.
+          let q = db.from(t).update({ senditdb_variant_key: null }).eq("senditdb_id", b.id).not("senditdb_variant_key", "is", null)
+          if (keys.length) q = q.not("senditdb_variant_key", "in", `(${keys.map((k) => `"${k.replace(/"/g, '\\"')}"`).join(",")})`)
+          await q
+        }
+      }
+    }
+  }
+  console.log(`${tag}refresh: ${mirrors.length} mirror rows, ${calls} calls. refreshed ${same.length}, thumbs changed ${same.filter(thumbChanged).length}, variants changed ${same.filter(variantsChanged).length}, merged ${merged.length}, gone ${gone.length}, errors ${errors}.${held ? ` HELD: ${gone.length + merged.length} gone or merged is over the limit of ${MAX_STRUCTURAL}; none written. Check, then rerun with --refresh --allow-mass.` : ""}`)
+  if (held || errors > Math.max(10, mirrors.length * 0.05)) process.exitCode = 2
 }
 
 // ── apply-review ──────────────────────────────────────────────────────────────
