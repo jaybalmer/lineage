@@ -4537,3 +4537,15 @@ Jay reviewed data/catalog/review/senditdb-review-2026-12-14.xlsx; decisions in s
 - tsc: clean
 
 Pickers for the exact Send It DB board, season and colourway: Found on Send It DB in Add a new board; version picker in Add Story, My Boards add and shelf Edit; colourway on story chips and shelf rows. Picks validated server side (owned_board only, key must be in the mirror). Verified signed out on localhost against prod (stories GET carries board_picks, pages render, auth routes 401). Signed-in picker flows not exercised.
+
+## 2026-12-14 - Send It DB Part C Story Guide board tray (feature)
+- type: feature
+- pr: 388
+- branch: feat/senditdb-tray
+- ids: none
+- scope: senditdb-integration-c
+- migration: 20261214000004_story_guide_senditdb.sql (SAFE: two nullable columns on story_guide_items; applied and verified before merge)
+- status: merged
+- tsc: clean
+
+Board tray gets Send It DB pictures, adds seasons Linestry lacks (pick finds or creates the board), and a tap-only graphic step; review shows the graphic; save carries both values on the owned_board claim. Lookup sends no season (every season answers exact). Tray builder checked against live lookups; live voice session not exercised.
