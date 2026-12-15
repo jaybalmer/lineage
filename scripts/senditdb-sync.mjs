@@ -11,6 +11,13 @@
 //               under Send It DB's spelling ("Salomon Snowboards" is "Salomon"). Never
 //               links across seasons. A link writes boards.senditdb_id, the senditdb_boards mirror row and
 //               one board_sources image row (tier 0, publisher 'Send It DB', D21).
+//   --apply-review FILE
+//               Apply a person's decisions from a CSV with columns board_id, senditdb_id and
+//               optional new_model_year. Each row reads /v1/boards/<id>, checks the record's
+//               season matches the board's (new) year, then writes the same three things a
+//               backfill link writes, plus model_year when given. A board already linked is
+//               left alone. Several of our boards may share one Send It DB record (a model and
+//               one of its lengths); the pick route takes the oldest. --dry-run touches nothing.
 //   --refresh   Re-read every mirror row through /v1/boards/<id> (D37): update thumb,
 //               variants, fetched_at; follow mergedFrom; stamp gone_at on a 404.
 //
@@ -24,6 +31,7 @@
 //   node scripts/senditdb-sync.mjs --backfill --dry-run [--limit N] [--board-id ID]
 //   node scripts/senditdb-sync.mjs --backfill [--limit N]
 //   node scripts/senditdb-sync.mjs --refresh [--limit N]
+//   node scripts/senditdb-sync.mjs --apply-review data/catalog/review/<decisions>.csv [--dry-run]
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
@@ -37,12 +45,13 @@ const REVIEW = resolve(REPO_ROOT, "data", "catalog", "review")
 // ── args ──────────────────────────────────────────────────────────────────────
 const argv = process.argv.slice(2)
 const arg = (name) => { const i = argv.indexOf(name); return i === -1 ? null : argv[i + 1] ?? null }
-const MODE = argv.includes("--backfill") ? "backfill" : argv.includes("--refresh") ? "refresh" : null
+const APPLY_FILE = arg("--apply-review")
+const MODE = argv.includes("--backfill") ? "backfill" : argv.includes("--refresh") ? "refresh" : APPLY_FILE ? "apply" : null
 const DRY = argv.includes("--dry-run") || argv.includes("--dry")
 const LIMIT = arg("--limit") ? parseInt(arg("--limit"), 10) : Infinity
 const ONLY_BOARD = arg("--board-id")
 if (!MODE) {
-  console.error("Usage: node scripts/senditdb-sync.mjs --backfill|--refresh [--dry-run] [--limit N] [--board-id ID]")
+  console.error("Usage: node scripts/senditdb-sync.mjs --backfill|--refresh|--apply-review FILE [--dry-run] [--limit N] [--board-id ID]")
   process.exit(1)
 }
 
@@ -349,7 +358,58 @@ async function refresh() {
   console.log(`refresh: ${mirrors.length} mirror rows, ${calls} calls. refreshed ${c.refreshed}, thumbs changed ${c.thumbs_changed}, variants changed ${c.variants_changed}, merged ${c.merged}, gone ${c.gone}, errors ${c.errors}.`)
 }
 
-;(MODE === "backfill" ? backfill() : refresh()).catch((e) => {
+// ── apply-review ──────────────────────────────────────────────────────────────
+function csvIn(text) {
+  const rows = []
+  let row = [], cell = "", q = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++ } else if (ch === '"') q = false; else cell += ch
+    } else if (ch === '"') q = true
+    else if (ch === ",") { row.push(cell); cell = "" }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++
+      row.push(cell); cell = ""; if (row.some((c) => c !== "")) rows.push(row); row = []
+    } else cell += ch
+  }
+  row.push(cell); if (row.some((c) => c !== "")) rows.push(row)
+  const [head, ...body] = rows
+  return body.map((r) => Object.fromEntries(head.map((h, i) => [h.trim(), (r[i] ?? "").trim()])))
+}
+
+async function applyReview() {
+  const decisions = csvIn(readFileSync(resolve(REPO_ROOT, APPLY_FILE), "utf8"))
+  const c = { linked: 0, year_fixed: 0, skipped_already_linked: 0, errors: 0 }
+  for (const d of decisions) {
+    const sid = parseInt(d.senditdb_id, 10)
+    const newYear = d.new_model_year ? parseInt(d.new_model_year, 10) : null
+    const { data: b, error } = await db.from("boards").select("id, brand, model, model_year, senditdb_id").eq("id", d.board_id).maybeSingle()
+    if (error || !b) { console.warn(`  ${d.board_id}: board not found`); c.errors++; continue }
+    if (b.senditdb_id) { c.skipped_already_linked++; continue }
+    const { status, body } = await sendit(`/v1/boards/${sid}`)
+    if (status !== 200 || !body?.board) { console.warn(`  ${b.brand} ${b.model}: Send It DB ${sid} http ${status}`); c.errors++; continue }
+    const m = body.board
+    const year = newYear ?? b.model_year
+    if (yearOfSeason(m.season) !== year) {
+      console.warn(`  ${b.brand} ${b.model} ${year}: Send It DB ${m.id} is ${m.season}, not applied`); c.errors++; continue
+    }
+    const tag = `${b.brand} ${b.model} ${b.model_year}${newYear ? ` -> ${newYear}` : ""} => ${m.id} ${m.brand} ${m.model} ${m.season}`
+    if (DRY) { console.log(`  [dry] ${tag}`) } else {
+      await upsertMirror(m, body.builtAt)
+      const patch = newYear ? { senditdb_id: m.id, model_year: newYear } : { senditdb_id: m.id }
+      const { error: ue } = await db.from("boards").update(patch).eq("id", b.id).is("senditdb_id", null)
+      if (ue) throw new Error(`boards update ${b.id}: ${ue.message}`)
+      await ensureImage(b.id, m)
+      console.log(`  ${tag}`)
+    }
+    c.linked++
+    if (newYear) c.year_fixed++
+  }
+  console.log(`${DRY ? "[dry run] " : ""}apply-review: ${decisions.length} decisions, ${calls} calls. linked ${c.linked} (year fixed ${c.year_fixed}), already linked ${c.skipped_already_linked}, errors ${c.errors}.`)
+}
+
+;(MODE === "backfill" ? backfill() : MODE === "apply" ? applyReview() : refresh()).catch((e) => {
   console.error(`Failed: ${e.message}`)
   process.exit(1)
 })
