@@ -4644,3 +4644,15 @@ Unverified badge on places list, events list and video page shows only when not 
 - tsc: n/a (no src changes)
 
 The 50 boards on the Snowboard Design: The First 25 Years (Part 1) poster are in the catalog with pictures credited "photo: thesnowboardmuseum.com" (International Snowboard Museum). New year rows where the poster year differs; Sims 150 FE 1985 kept separate from 1500 FE. Checked live on Snowtech Vector 1979, Kemper Freestyle 1987, Sims 150 FE 1985.
+
+## 2026-12-14 - Board brand link fix and museum poster Part 2 import (feature)
+- type: feature
+- pr: 396
+- branch: fix/board-brand-org-match
+- ids: none
+- scope: museum-poster-board-import
+- migration: none (data-only: 26 orgs, 48 boards, 50 board_sources image rows inserted; Skull Skates org_type shop to brand updated on Jay's request)
+- status: merged
+- tsc: clean
+
+Part 2 of the Snowboard Design: The First 25 Years poster (International Snowboard Museum, formerly Canadian Snowboarding Museum) cataloged with tier-1 pictures credited "photo: thesnowboardmuseum.com". Board brand links now go through findBrandOrg (exact, then whole-word prefix, brand orgs first), fixing Extreme linking to the Extreme Sports shop.
