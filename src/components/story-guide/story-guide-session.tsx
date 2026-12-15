@@ -15,7 +15,7 @@ import { draftToGraphIndex } from "@/lib/story-guide/graph"
 import { findCandidates, matchedName, searchBoards, similarity } from "@/lib/story-guide/match"
 import { seasonOf, type TrayBoard } from "@/lib/story-guide/boards"
 import { rememberSenditRecord, senditLookup, senditPick } from "@/lib/use-sendit"
-import { SENDIT_CREDIT, type SenditBoard } from "@/lib/senditdb-shared"
+import { SENDIT_CREDIT, isSenditImage, type SenditBoard } from "@/lib/senditdb-shared"
 import { senditTray, type TrayOption } from "@/lib/story-guide/sendit-tray"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
@@ -1253,9 +1253,12 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                     <img
                       src={(b.image_url || b.sendit?.thumbUrl)!}
                       alt=""
-                      className={cn("h-24 w-full", b.image_url ? "object-cover" : "object-contain bg-white")}
+                      className={cn(
+                        "h-24 w-full object-contain",
+                        isSenditImage(b.image_url || b.sendit?.thumbUrl) ? "bg-white p-1" : "bg-surface-2",
+                      )}
                     />
-                    {!b.image_url && (
+                    {isSenditImage(b.image_url || b.sendit?.thumbUrl) && (
                       <span className="absolute bottom-0 right-0 rounded-tl bg-black/55 px-1 text-[9px] text-white">Send It DB</span>
                     )}
                   </div>
@@ -1293,7 +1296,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
               >
                 {v.thumbUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={v.thumbUrl} alt={v.name} className="h-20 w-full bg-white object-contain" />
+                  <img src={v.thumbUrl} alt={v.name} className="h-20 w-full bg-white object-contain p-1" />
                 ) : (
                   <div className="h-20 w-full bg-emerald-500/10" />
                 )}

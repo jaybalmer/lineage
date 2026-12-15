@@ -40,7 +40,7 @@ function Thumb({ src, alt, className }: { src: string | null; alt: string; class
     )
   }
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} onError={() => setBroken(true)} className={cn("object-contain bg-white", className)} />
+  return <img src={src} alt={alt} onError={() => setBroken(true)} className={cn("object-contain bg-white p-1", className)} />
 }
 
 export function SendItVersionPicker({
