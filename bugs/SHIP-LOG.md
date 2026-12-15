@@ -4584,3 +4584,15 @@ Catalog tiles and board covers show the whole picture (object-contain), white ba
 - tsc: clean
 
 Shelf thumbnails detect Send It DB pictures by URL (covers and picked colourways), show them on white with the corner label, and every thumbnail shows the whole picture. Checked on a public profile's Boards shelf.
+
+## 2026-12-14 - Pickers and tray white backing for Send It DB pictures (feature)
+- type: feature
+- pr: 391
+- branch: feat/senditdb-white-pickers
+- ids: none
+- scope: senditdb-presentation
+- migration: none
+- status: merged
+- tsc: clean
+
+Version picker, Found on Send It DB block, Story Guide tray and graphic step show Send It DB pictures whole on white with padding; tray detects a Send It DB cover stored on the board. Story chips have no pictures. Signed-in surfaces not viewed in the browser.
