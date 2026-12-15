@@ -604,6 +604,10 @@ export interface Claim {
   // (in their collection), or both. NULL for non-board claims; grandfathered /
   // backfilled board claims are 'rode'.
   board_relationship?: BoardRelationship
+  // Send It DB Part B (owned_board only): the exact Send It DB record and
+  // colourway key the rider picked. Null for every other predicate.
+  senditdb_id?: number | null
+  senditdb_variant_key?: string | null
   // PB-009 Phase 1: paired tag_event for person-implicating claims (NULL for self-claims and grandfathered rows)
   tag_event_id?: string | null
   // BUG-066: a companion `rode_with` points at its parent `rode_at` claim so the
@@ -744,6 +748,12 @@ export interface StoryPhoto {
   created_at: string
 }
 
+export interface StoryBoardPick {
+  board_id: string
+  senditdb_id: number | null
+  variant_key: string | null
+}
+
 export interface Story {
   id: string
   author_id: string
@@ -767,6 +777,9 @@ export interface Story {
   // Joined relations (populated by API)
   photos?: StoryPhoto[]
   board_ids?: string[]
+  // Send It DB Part B: the exact record and colourway picked for a linked board
+  // (only boards with a pick appear; variant_key null means "Not sure").
+  board_picks?: StoryBoardPick[]
   rider_ids?: string[]
   // Community-added connections (populated by GET /api/stories).
   // The author's own linked_place_id / linked_event_id stay separate;

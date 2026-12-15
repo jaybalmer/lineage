@@ -151,7 +151,7 @@ async function resolveEnabledProfile(
 const STORY_JOIN = `
   *,
   photos:story_photos(id, url, caption, sort_order),
-  boards:story_boards(board_id),
+  boards:story_boards(board_id, senditdb_id, senditdb_variant_key),
   author:profiles!author_id(display_name, avatar_url)
 `
 
@@ -256,6 +256,9 @@ async function enrichStories(
   const stories: Story[] = rows.map((s) => ({
     ...(s as unknown as Story),
     board_ids: ((s.boards as { board_id: string }[]) ?? []).map((b) => b.board_id),
+    board_picks: ((s.boards as { board_id: string; senditdb_id: number | null; senditdb_variant_key: string | null }[]) ?? [])
+      .filter((b) => b.senditdb_id != null)
+      .map((b) => ({ board_id: b.board_id, senditdb_id: b.senditdb_id, variant_key: b.senditdb_variant_key ?? null })),
     rider_ids: ridersByStory.get(s.id as string) ?? [],
     community_places: cPlacesByStory.get(s.id as string) ?? [],
     community_events: cEventsByStory.get(s.id as string) ?? [],

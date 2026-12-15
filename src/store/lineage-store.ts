@@ -123,6 +123,9 @@ interface LineageStore {
   userEntities: UserEntities
   addUserPlace: (place: Place, opts?: AddUserOpts) => Promise<boolean>
   addUserBoard: (board: Board, opts?: AddUserOpts) => Promise<boolean>
+  /** Send It DB Part B: put a board the server already saved (POST /api/senditdb/pick)
+   *  into the catalog with no network call. No-op when the id is already there. */
+  addSavedBoard: (board: Board) => void
   addUserOrg: (org: Org, opts?: AddUserOpts) => Promise<boolean>
   addUserEvent: (event: Event, opts?: AddUserOpts) => Promise<boolean>
   addUserSeries: (series: EventSeries, opts?: AddUserOpts) => Promise<boolean>
@@ -674,6 +677,15 @@ export const useLineageStore = create<LineageStore>()(
           get().addToast("Failed to save place. Please try again.")
           return false
         }
+      },
+      addSavedBoard: (board) => {
+        if (get().catalog.boards.some((b) => b.id === board.id)) return
+        set((s) => ({
+          userEntities: s.userEntities.boards.some((b) => b.id === board.id)
+            ? s.userEntities
+            : { ...s.userEntities, boards: [...s.userEntities.boards, board] },
+          catalog: { ...s.catalog, boards: [...s.catalog.boards, board] },
+        }))
       },
       addUserBoard: async (board, opts) => {
         const authed = isAuthUser(get().activePersonId)

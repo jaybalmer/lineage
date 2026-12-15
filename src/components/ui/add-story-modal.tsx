@@ -8,7 +8,8 @@ import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { DateSelect } from "@/components/ui/date-select"
 import { SearchPicker } from "@/components/ui/search-picker"
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock"
-import type { Story, PrivacyLevel } from "@/types"
+import type { Story, PrivacyLevel, StoryBoardPick } from "@/types"
+import { SendItVersionPicker } from "@/components/boards/sendit-version-picker"
 
 type AddableEntity = "place" | "event" | "org" | "board" | "person"
 
@@ -125,6 +126,10 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
   const [selectedOrgId, setSelectedOrgId]       = useState<string | null>(
     editStory?.linked_org_id ?? defaults?.linkedOrgId ?? null
   )
+  // Send It DB Part B: the exact record and colourway per selected board.
+  const [boardPicks, setBoardPicks] = useState<Record<string, StoryBoardPick>>(() =>
+    Object.fromEntries((editStory?.board_picks ?? []).map((p) => [p.board_id, p])),
+  )
   const [selectedBoardIds, setSelectedBoardIds] = useState<string[]>(
     editStory?.board_ids ?? (defaults?.boardId ? [defaults.boardId] : [])
   )
@@ -213,6 +218,9 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
       linked_event_id: selectedEventId || undefined,
       linked_org_id:   selectedOrgId || undefined,
       board_ids:       selectedBoardIds,
+      board_picks:     selectedBoardIds
+        .map((bid) => boardPicks[bid])
+        .filter((p): p is StoryBoardPick => !!p && p.senditdb_id != null),
       rider_ids:       selectedRiderIds,
       youtube_url:     youtubeUrl.trim() || null,
       url:             storyUrl.trim() || null,
@@ -628,6 +636,38 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
                   onAddNew={() => setAddingEntity("board")}
                   addNewLabel="Add a new board"
                 />
+                {isAuthUser(activePersonId) && selectedBoardIds.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {selectedBoardIds.map((bid) => {
+                      const b = allBoards.find((x) => x.id === bid)
+                      if (!b) return null
+                      const p = boardPicks[bid]
+                      return (
+                        <SendItVersionPicker
+                          key={bid}
+                          board={b}
+                          compact={selectedBoardIds.length > 1}
+                          value={p?.senditdb_id != null ? { senditdb_id: p.senditdb_id, variant_key: p.variant_key } : null}
+                          onChange={(v) => setBoardPicks((prev) => {
+                            const next = { ...prev }
+                            if (v) next[bid] = { board_id: bid, senditdb_id: v.senditdb_id, variant_key: v.variant_key }
+                            else delete next[bid]
+                            return next
+                          })}
+                          onSwapBoard={(nb, v) => {
+                            setSelectedBoardIds((prev) => prev.map((x) => (x === bid ? nb.id : x)).filter((x, i, a) => a.indexOf(x) === i))
+                            setBoardPicks((prev) => {
+                              const next = { ...prev }
+                              delete next[bid]
+                              if (v) next[nb.id] = { board_id: nb.id, senditdb_id: v.senditdb_id, variant_key: v.variant_key }
+                              return next
+                            })
+                          }}
+                        />
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Riders */}

@@ -3,6 +3,7 @@ import { requireAuth, getServiceClient } from "@/lib/auth"
 import { fireTagEvents } from "@/lib/invite-tracking-server"
 import { pairClaimTagEvents, isAsserterGloballyBlocked } from "@/lib/tag-events"
 import { awardContributionTokens } from "@/lib/tokens"
+import { validateSenditPicks } from "@/lib/senditdb"
 import { PREDICATES, ENTITY_TYPES, CONFIDENCE, VISIBILITY, BOARD_RELATIONSHIPS, str, optStr } from "./validation"
 
 // Maps a claim object_type to the catalog table that holds the target row.
@@ -93,6 +94,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unknown board_relationship" }, { status: 400 })
   }
 
+  // Send It DB Part B: the exact record and colourway, owned_board only (null
+  // for every other predicate). Validated against the mirror; anything off
+  // saves null. `sentPick` is false when the body carries no pick at all, so a
+  // re-add without one never clears a saved colourway.
+  const sentPick = "senditdb_id" in body || "senditdb_variant_key" in body
+  const [senditPick] = predicate === "owned_board" && sentPick
+    ? await validateSenditPicks(getServiceClient(), [{ senditdb_id: body.senditdb_id, senditdb_variant_key: body.senditdb_variant_key }])
+    : [{ senditdb_id: null, senditdb_variant_key: null }]
+
   // Reporter-supplied timestamp is kept when it parses (it matches the
   // optimistic row already in the client store); otherwise stamp now.
   const rawCreatedAt = optStr(body.created_at, 40)
@@ -148,6 +158,7 @@ export async function POST(req: NextRequest) {
       if (boardRelationship) upd.board_relationship = boardRelationship
       const startDate = optStr(body.start_date, 32)
       if (startDate !== null) upd.start_date = startDate
+      if (sentPick) Object.assign(upd, senditPick)
       if (Object.keys(upd).length > 0) {
         const { error: updErr } = await db.from("claims").update(upd).eq("id", existing.id)
         if (updErr) {
@@ -218,6 +229,8 @@ export async function POST(req: NextRequest) {
     division: optStr(body.division, 120),
     result: optStr(body.result, 120),
     board_relationship: boardRelationship,
+    senditdb_id: senditPick.senditdb_id,
+    senditdb_variant_key: senditPick.senditdb_variant_key,
     parent_claim_id: parentClaimId,
     community_id: optStr(body.community_id, 40),
   })
@@ -243,6 +256,7 @@ export async function POST(req: NextRequest) {
         if (boardRelationship) upd.board_relationship = boardRelationship
         const startDate = optStr(body.start_date, 32)
         if (startDate !== null) upd.start_date = startDate
+        if (sentPick) Object.assign(upd, senditPick)
         if (Object.keys(upd).length > 0) {
           const { error: updErr } = await db.from("claims").update(upd).eq("id", existing.id)
           if (updErr) {
