@@ -4692,3 +4692,15 @@ Snowfish France 1984 and Snowfish Switzerland 1984, both under the Snowfish bran
 - tsc: clean
 
 Unverified badge on brand cards shows only when not member-added (display rule; community_status unchanged). Badges: 679 to 73. Checked the brands page.
+
+## 2026-12-15 - Send It DB links for 19 newly matching boards (chore)
+- type: chore
+- pr: none
+- branch: main
+- ids: none
+- scope: senditdb-integration-a
+- migration: none (data run of scripts/senditdb-sync.mjs --apply-review on Jay's go after a clean dry run)
+- status: merged
+- tsc: clean
+
+Gaps refresh (aa7e789) found 19 unlinked boards with one exact match in their own season: 15 APO 2018 boards, Burton Backhill 1982 and 1983, Performer 1983, Air 1989. All 19 linked (boards.senditdb_id, mirror row, tier 0 picture row where Send It DB has one); 0 year changes, 0 id collisions. Totals: 1,588 boards linked to 1,563 records. Decisions in data/catalog/review/senditdb-link-decisions-2026-12-15.csv.
