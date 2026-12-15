@@ -4608,3 +4608,15 @@ Version picker, Found on Send It DB block, Story Guide tray and graphic step sho
 - tsc: clean
 
 Story board chips lead with a small picture: the Send It DB pick (colourway, else record) or the board's cover; Send It DB pictures on white; no picture keeps the emoji. Checked on /snowboarding/stories (19 of 21 chips with a picture).
+
+## 2026-12-14 - Boards catalog verified rule and Send It DB credit polish (feature)
+- type: feature
+- pr: 393
+- branch: feat/senditdb-catalog-polish
+- ids: none
+- scope: senditdb-presentation
+- migration: none
+- status: merged
+- tsc: clean
+
+Boards show verified when member-added or linked to Send It DB (display rule; community_status unchanged; unverified badges 2,698 to 1,220). Catalog tiles use the branded SEND IT db mark; brand card thumbnails carry no label. Checked on /snowboarding/boards.
