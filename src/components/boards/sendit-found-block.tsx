@@ -79,7 +79,7 @@ export function SenditFoundBlock({
       >
         {m.thumbUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={m.thumbUrl} alt={`${m.brand} ${m.model}`} className="w-full h-24 rounded object-contain bg-white"
+          <img src={m.thumbUrl} alt={`${m.brand} ${m.model}`} className="w-full h-24 rounded object-contain bg-white p-1"
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden" }} />
         ) : (
           <div className="w-full h-24 rounded bg-surface-2" />
