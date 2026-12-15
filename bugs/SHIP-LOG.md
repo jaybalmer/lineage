@@ -4525,3 +4525,15 @@ Send It DB backfill dry run after cleanup: 2,247 unlinked boards checked, 1 woul
 - tsc: clean
 
 Jay reviewed data/catalog/review/senditdb-review-2026-12-14.xlsx; decisions in senditdb-review-decisions-2026-12-14.csv. 168 applied, 0 errors; linked boards 1,400 to 1,568, 0 season mismatches. Gentemstick Stingray corrected from Link 1 (Baby Stingray) to Link 2. Held: Burton Air 1988 (likely duplicate of Mystery Air 1989). 24 boards share a Send It DB record with an existing board; about 8 are true duplicates to merge later.
+
+## 2026-12-14 - Send It DB Part B pickers (feature)
+- type: feature
+- pr: 387
+- branch: feat/senditdb-pickers
+- ids: none
+- scope: senditdb-integration-b
+- migration: 20261214000003_senditdb_picks.sql (GATED: claims_public rebuild; approved by Jay, applied and verified before merge: both columns on the view, count 3815 unchanged, security_invoker kept)
+- status: merged
+- tsc: clean
+
+Pickers for the exact Send It DB board, season and colourway: Found on Send It DB in Add a new board; version picker in Add Story, My Boards add and shelf Edit; colourway on story chips and shelf rows. Picks validated server side (owned_board only, key must be in the mirror). Verified signed out on localhost against prod (stories GET carries board_picks, pages render, auth routes 401). Signed-in picker flows not exercised.
