@@ -4502,3 +4502,14 @@ Prep for Part B: POST /api/senditdb/pick finds our board under either brand spel
 
 merge_board_into(loser, survivor, admin, dry_run, note) repoints every board reference (5 FK tables + claims, community_boards, event_boards, mentions, podcast_staging_nodes, story_guide_items), refuses owned_board claim collisions, carries senditdb_id/image_url/external_ref, logs to board_merge_log. Brands now one spelling each: Salomon, Elan, Sims, Rome, Ride, Capita, YES, Gnu, HOT (orgs keep "X Snowboards" names). Boards 3,674 to 3,647. Old board slugs resolve via findBoardByLooseSlug (no alias table); checked in the browser.
 Send It DB backfill dry run after cleanup: 2,247 unlinked boards checked, 1 would newly link (YES First Basic Kid's 2026, clean_name rule), no_match 1,734, other_seasons_only 403. The sync already tolerated brand spelling (#382/#383), so the cleanup does not unlock more links. Dry run only, nothing linked; CSV at data/catalog/review/senditdb-backfill-dryrun.csv.
+
+## 2026-12-14 - Board brand Snowboards-suffix cleanup (feature)
+- type: feature
+- pr: 385
+- branch: fix/board-brand-suffix-cleanup
+- ids: none
+- scope: board-brand-suffix-cleanup
+- migration: none (GATED one-off data UPDATE of 118 boards.brand rows, approved by Jay and applied via Supabase MCP)
+- status: merged
+- tsc: clean
+- Respelled Blackhole, Endeavor, Apo, Kemper, SG, Furlan, Thrive, Storm, AME to bare names; the 15 2018 "Apocalypse / A Snowboards / APO" boards folded into Apo and the 1991 Jimi Scott became Apocalypse. No board merges, 0 collisions. Org names unchanged (an Apo/Apocalypse org merge remains a separate job). Slug fallback now also ignores singular "Snowboard"; old Apocalypse combo URLs (16 boards, no claims or stories) no longer resolve.
