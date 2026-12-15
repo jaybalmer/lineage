@@ -11,6 +11,7 @@ import { AddClaimModal } from "@/components/ui/add-claim-modal"
 import { BoardRelationshipToggles } from "@/components/ui/board-relationship-toggles"
 import { SendItVersionPicker, type SenditPickValue } from "@/components/boards/sendit-version-picker"
 import { useSenditMirrors, pickVariant } from "@/lib/use-sendit"
+import { isSenditImage } from "@/lib/senditdb-shared"
 import { isAuthUser } from "@/store/lineage-store"
 import {
   type BoardShelfFilter,
@@ -35,13 +36,15 @@ type ShelfRow = {
 
 // ─── Thumbnail ─────────────────────────────────────────────────────────────────
 
-function BoardThumb({ imageUrl, loading, brand, senditLabel }: { imageUrl?: string; loading?: boolean; brand: string; senditLabel?: boolean }) {
+function BoardThumb({ imageUrl, loading, brand }: { imageUrl?: string; loading?: boolean; brand: string }) {
   if (imageUrl) {
+    // Whole picture, never cropped; Send It DB pictures sit on white, as on their site.
+    const sendit = isSenditImage(imageUrl)
     return (
-      <div className="relative w-12 h-16 rounded-lg overflow-hidden border border-border-default flex-shrink-0 bg-surface-2">
+      <div className={cn("relative w-12 h-16 rounded-lg overflow-hidden border border-border-default flex-shrink-0", sendit ? "bg-white" : "bg-surface-2")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageUrl} alt={brand} className={cn("w-full h-full", senditLabel ? "object-contain bg-white" : "object-cover")} />
-        {senditLabel && (
+        <img src={imageUrl} alt={brand} className={cn("w-full h-full object-contain", sendit && "p-0.5 pb-2")} />
+        {sendit && (
           <span className="absolute bottom-0 inset-x-0 text-center text-[7px] leading-tight bg-background/75 text-muted">Send It DB</span>
         )}
       </div>
@@ -122,7 +125,7 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
 
   return (
     <div className="flex items-start gap-3 py-3 border-b border-border-default last:border-0">
-      <BoardThumb imageUrl={imageUrl} loading={imageLoading} brand={brand} senditLabel={!!variantImage} />
+      <BoardThumb imageUrl={imageUrl} loading={imageLoading} brand={brand} />
 
       <div className="flex-1 min-w-0">
         {board && !readOnly ? (
