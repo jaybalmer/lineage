@@ -65,7 +65,7 @@ const PLAN = [
   { n: 11, add: ["Snowsurf", "Snowboard", 1983] },
   { n: 12, add: ["LOFO", "W1", 1983] },
   { n: 13, add: ["Funky", "Prehistoria", 1984] },
-  { n: 14, add: ["Snowfish", "Snowboard (France)", 1984] },
+  { n: 14, add: ["Snowfish", "France", 1984] },
   { n: 15, add: ["Clearwater Boards", "Snowboard", 1984] },
   { n: 16, add: ["Diamond", "Snowboard", 1984] },
   { n: 17, add: ["Kemper", "Freestyle", 1984], like: "a01b2fb7-9705-4bb6-afa7-89c8d101a38a" },
@@ -74,7 +74,7 @@ const PLAN = [
   { n: 20, attach: "51d79fb3-4f04-4ab4-ab24-67c282fbf236", year: 1984 }, // Snowtech Vector 1984 (Part 1 #25 is the same row)
   { n: 21, add: ["Snurf", "LOC2", 1984] },
   { n: 22, add: ["DEA", "Snowboard", 1984] },
-  { n: 23, add: ["Snowfish", "Snowboard (Switzerland)", 1984] },
+  { n: 23, add: ["Snowfish", "Switzerland", 1984] },
   { n: 24, add: ["Bird Surf", "Pintail", 1984] },
   { n: 25, add: ["Carbon Surf", "Snowboard", 1985] },
   { n: 26, add: ["Outland", "160", 1985] },
