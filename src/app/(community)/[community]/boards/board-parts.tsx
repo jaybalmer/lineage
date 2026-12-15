@@ -15,6 +15,16 @@ import { boardSlug } from "@/lib/mock-data"
 import { toBoardRelationship, boardRelationshipBadges } from "@/lib/board-relationship"
 import { cn } from "@/lib/utils"
 import { isSenditImage } from "@/lib/senditdb-shared"
+import { SenditWordmark } from "@/components/boards/sendit-brand"
+
+/**
+ * A board counts as verified once a member added it or it is linked to Send It
+ * DB (Jay, Dec 14); only boards from bulk imports with neither stay unverified.
+ * Display rule only: community_status itself is unchanged.
+ */
+export function isUnverifiedBoard(board: Board): boolean {
+  return board.community_status === "unverified" && !board.added_by && board.senditdb_id == null
+}
 import { CommunityLink } from "@/components/ui/community-link"
 import { ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
 import type { Board } from "@/types"
@@ -110,6 +120,7 @@ export function BoardCover({
   orgLogoUrl,
   className,
   markSize = 44,
+  senditCredit = "small",
   overrideUrl,
   onResolve,
 }: {
@@ -117,6 +128,8 @@ export function BoardCover({
   orgLogoUrl?: string
   className?: string
   markSize?: number
+  /** How a Send It DB picture is credited: "large" on catalog tiles, none on brand cards. */
+  senditCredit?: "large" | "small" | "none"
   /** A known image URL (e.g. a fresh community suggestion) that takes precedence
    * over board.image_url and the auto lookup, and skips the (cached) auto probe. */
   overrideUrl?: string
@@ -172,7 +185,15 @@ export function BoardCover({
         />
         {/* Send It DB pictures carry a small credit label on every tile (senditdb
             brief D24); the full linked "via Send It DB" credit is on the board page. */}
-        {isSenditImage(imageUrl) && (
+        {isSenditImage(imageUrl) && senditCredit === "large" && (
+          <span
+            className="absolute bottom-1.5 right-1.5 inline-flex items-center rounded-md border border-[#B9C8D8] bg-gradient-to-r from-[#DCE6F0] to-[#EEF3F8] px-1.5 py-1 shadow-sm pointer-events-none"
+            title="Picture via Send It DB"
+          >
+            <SenditWordmark className="text-[10px]" />
+          </span>
+        )}
+        {isSenditImage(imageUrl) && senditCredit === "small" && (
           <span
             className="absolute bottom-1 right-1 rounded bg-background/75 backdrop-blur-sm px-1 py-0.5 text-[8px] leading-none font-medium text-muted pointer-events-none"
             title="Picture via Send It DB"
@@ -380,7 +401,7 @@ export function BoardTile({
   ownCount: number
   addedByName?: string
 }) {
-  const isUnverified = board.community_status === "unverified"
+  const isUnverified = isUnverifiedBoard(board)
   const yearShort = `'${String(board.model_year).slice(2)}`
   const href = `/boards/${boardSlug(board)}`
   const counts = countParts(rodeCount, ownCount)
@@ -389,7 +410,7 @@ export function BoardTile({
     <div>
       <div className="relative">
         <CommunityLink href={href} className="block">
-          <BoardCover board={board} orgLogoUrl={orgLogoUrl} overrideUrl={imageOverride} className={cn("aspect-[3/4] rounded-xl border-2", ENTITY_FRAME_CLASS.board)} markSize={48} />
+          <BoardCover board={board} orgLogoUrl={orgLogoUrl} overrideUrl={imageOverride} className={cn("aspect-[3/4] rounded-xl border-2", ENTITY_FRAME_CLASS.board)} markSize={48} senditCredit="large" />
         </CommunityLink>
         {isUnverified && (
           <UnverifiedBadge className="absolute top-2 left-2 bg-background/80 backdrop-blur-sm pointer-events-none" />
@@ -433,7 +454,7 @@ export function BoardListRow({
   ownCount: number
   addedByName?: string
 }) {
-  const isUnverified = board.community_status === "unverified"
+  const isUnverified = isUnverifiedBoard(board)
   const yearShort = `'${String(board.model_year).slice(2)}`
   const href = `/boards/${boardSlug(board)}`
   const counts = countParts(rodeCount, ownCount)
@@ -544,6 +565,7 @@ export function BrandIndexCard({
               onResolve={(has) => report(b.id, has)}
               className={cn("w-12 h-16 rounded-lg border-2 shrink-0", ENTITY_FRAME_CLASS.board)}
               markSize={18}
+              senditCredit="none"
             />
           </div>
         ))}
