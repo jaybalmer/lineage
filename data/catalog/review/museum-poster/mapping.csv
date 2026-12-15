@@ -1,0 +1,51 @@
+n,poster_board,poster_year,proposed_action,board_id,catalog_match,current_picture
+1,Poppen/Brunswick Snurfer,1965-1980,attach,board_1781822179499_obqyt,Snurfer Snurfer 1967,tier3 michigansnowboardmuseum.com
+2,Poppen/Brunswick Snurfer (second),1965-1980,attach,board_1781822179499_obqyt,Snurfer Snurfer 1967,tier3 michigansnowboardmuseum.com
+3,Winterstick Roundtail,1976-82,add_board,,,none
+4,Sims Lonnie Toft Skiboard,1977,add_board,,,none
+5,Winterstick Swallowtail,1976-82,attach,5a07aa03-539d-4df7-9585-1a646503169e,Winterstick Swallowtail 1981 (also a 1970 row),tier3 ebay.com
+6,Barfoot #5,1979,add_board,,,none
+7,Barfoot Prototype #2,1979,add_board,,,none
+8,Barfoot Snoboard #7,1979,add_board,,,none
+9,"Burton BB1 ""Londonderry""",1979,attach,ae0656e1-1d10-4c98-8c6a-d7f3b15853ef,Burton Backhill (BB1) 1978,tier3 vintagewinter.com
+10,Snowtech Vector,1979,add_board,,,none (new brand)
+11,Burton BB2,1980,attach,001386d6-6005-4060-b5f3-7b3569122d96,Burton Backyard (BBII) 1979,Send It DB
+12,Burton Backhill,1981,review,84b5baa6-2078-4a1f-b7ce-1fa2534691e7,Burton Backhill 1980 (or add a 1981 row),Send It DB
+13,Burton Backyard,1981,review,5ba72484-d92d-4974-8f2e-9a1c56468bf7,Burton Backyard 1982 (or add a 1981 row),Send It DB
+14,Barfoot BC152,1982,add_board,,,none
+15,Burton Backhill,1982,review,,add a 1982 row?,none
+16,Wee Willi Winkies Transition,1982,add_board,,,none (new brand)
+17,Sims 1400 Silver Surfer,1982-83,add_board,,,none
+18,Burton Backhill,1983,review,board_1789019561522_9h2m6,Burton Backhill 1985 (or add a 1983 row),boards.image_url (member)
+19,Burton Performer,1983,review,2db45218-23db-4d91-afcb-9a833051534f,Burton Performer 1985 (or add a 1983 row),Send It DB
+20,Burton Performer Experimental (poster: Powdergun Experimental),1983,attach,board_1789052857149_fl9jm,Burton Performer experimental 1983,boards.image_url (member)
+21,Barfoot Kloek,1983,attach,board_1781887884408_9zu47,Barfoot Kloek 1983,none
+22,Snowtech Alpha,1983,add_board,,,none (new brand)
+23,Burton Performer Competition,1984,attach,02e76c1c-5216-42b9-b22a-89dcfd239f1e,Burton Performer Competition 1984 (duplicate row 45b70e89 Competition Performer),Send It DB
+24,Flite Comp 140,1984,add_board,,,none
+25,Snowtech Vector,1984,add_board,,,none (new brand)
+26,Powderstick 1590 Freestyle,1985,add_board,,,none (new brand)
+27,Skiboard Yellow Banana,1985,add_board,,,none (new brand)
+28,Sims 150 FE,1985,add_board,2b79ee90-c1df-4099-9844-89523142d7b1,new (separate from 1500 FE),none
+29,Sims Kidwell Roundtail,1985,attach,sims_1985_kidwell,Sims Terry Kidwell 1985,RetroSnow
+30,Barfoot Freekin' Freestyle Scott Starr,1986,review,b6f3ee04-fdbd-4f81-8daf-c23d15236c14,Barfoot Freakstyle 1989 (or add),RetroSnow
+31,Burton Cruiser,1986,review,9530e3e1-7f6e-47dc-a4fc-d53ac291076a,Burton Cruzer 1980 (or add a 1986 row),RetroSnow
+32,Powderstick 155 Freestyle,1986,add_board,,,none (new brand)
+33,Sims 1500 FE,1986,review,,add a 1986 row next to 1500 FE 1985?,none
+34,Winterstick Roundtail Plus,1986,add_board,,,none
+35,Barfoot Twin Tip Daffern/Achenbach,1986,attach,4815f701-2674-49a1-b1b5-59466dcf5ae9,Barfoot Twin Tip 1987,RetroSnow
+36,Burton Air,1987,review,98a431c2-d515-4515-892c-3d27f14ca531,Burton Air 1988 (or add a 1987 row),Send It DB
+37,Sims 1710 Blade,1987,attach,a82e6770-8e11-41c8-9b1e-93f31f418bf1,Sims 1710 Blade 1986,tier3 retrosnow.com
+38,Gnu Antigravity,1988,attach,board_1787669361279_8xhw7,Gnu Antigravity 1988,tier3 agnarchy.com
+39,Kemper Freestyle,1988,attach,a01b2fb7-9705-4bb6-afa7-89c8d101a38a,Kemper Freestyle 1987,tier3 backcountry.com
+40,Barfoot Twin Tip,1988,review,4815f701-2674-49a1-b1b5-59466dcf5ae9,Barfoot Twin Tip 1987 (same row as #35?),RetroSnow
+41,Burton Air,1988,attach,98a431c2-d515-4515-892c-3d27f14ca531,Burton Air 1988,Send It DB
+42,K2 Gyrator,1988,attach,4fd9db14-e106-476f-b010-e2328190be8e,K2 Gyrator 1988,RetroSnow
+43,Gordon & Smith Halfpipe,1988,add_board,,,none (new brand)
+44,Sims Switchblade ATV,1988,attach,board_1781885829526_ulq28,Sims Switchblade 1988,none
+45,Skull Skates Crystal Ocean Bomber,1988,add_board,,,none (new brand)
+46,Burton Mystery Air,1989,attach,833f8a5b-7d17-4c8e-a507-87070dc6d8b5,Burton Mystery Air 1989,Send It DB
+47,Burton Air,1989,review,,add a 1989 row next to Air 1988?,none
+48,Avalanche Kick Freestyle Damian 175,1989,review,9510011e-dcc9-4c7b-a5fa-3e6707cc0766,Avalanche Damian 1990 (or Kick 1988 752fd6bf),tier3 ebay.com
+49,Morrow Blaze,1989,attach,1d3413ff-9756-4037-9c4c-509680195313,Morrow Blaze 1990,RetroSnow
+50,Burton Craig Kelly Mystery Air,1990,attach,93751117-a189-46fc-8106-e9cc383fee92,Burton Craig Kelly Mystery Air 1990,Send It DB
