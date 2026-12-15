@@ -73,3 +73,17 @@ export function entityHref(id: string, type: string, catalog: CatalogLike): stri
       return "#"
   }
 }
+
+/**
+ * The org a board's `brand` text belongs to. Exact name first, then a whole-word
+ * prefix ("Kemper" -> "Kemper Snowboards"); among candidates an org_type "brand"
+ * wins, so "Extreme" never lands on the "Extreme Sports" shop when a brand exists.
+ */
+export function findBrandOrg<T extends Pick<Org, "name" | "org_type">>(brand: string, orgs: T[]): T | undefined {
+  const b = brand.trim().toLowerCase()
+  if (!b) return undefined
+  const exact = orgs.filter((o) => o.name.toLowerCase() === b)
+  const prefix = orgs.filter((o) => o.name.toLowerCase().startsWith(b + " "))
+  const pick = (list: T[]) => list.find((o) => o.org_type === "brand") ?? list[0]
+  return pick(exact) ?? pick(prefix)
+}

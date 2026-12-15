@@ -9,6 +9,7 @@ import { SignInPrompt } from "@/components/ui/sign-in-prompt"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { boardRelationshipFlags } from "@/lib/board-relationship"
 import { cn } from "@/lib/utils"
+import { findBrandOrg } from "@/lib/entity-links"
 import { CommunityLink } from "@/components/ui/community-link"
 import type { Board, Org } from "@/types"
 import {
@@ -184,16 +185,12 @@ function BoardsPageInner() {
     return m
   }, [catalog.people])
 
-  // Brand → org match (lowercased exact-or-prefix), precomputed once per brand.
+  // Brand → org match (exact, then whole-word prefix; brands win), precomputed once per brand.
   const orgByBrand = useMemo(() => {
     const map = new Map<string, Org>()
     const brands = new Set(catalog.boards.map((b) => b.brand))
     brands.forEach((brand) => {
-      const org = catalog.orgs.find(
-        (o) =>
-          o.name.toLowerCase() === brand.toLowerCase() ||
-          o.name.toLowerCase().startsWith(brand.toLowerCase() + " ")
-      )
+      const org = findBrandOrg(brand, catalog.orgs)
       if (org) map.set(brand, org)
     })
     return map
