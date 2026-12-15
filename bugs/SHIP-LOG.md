@@ -4668,3 +4668,15 @@ Part 2 of the Snowboard Design: The First 25 Years poster (International Snowboa
 - tsc: n/a (script only)
 
 Hot 160 (1988) is the same board line as the HOT One Sixty Free; the 1988 row now groups with the 1990 row. Checked live.
+
+## 2026-12-14 - Poster Part 2: Snowfish boards named France and Switzerland (feature)
+- type: feature
+- pr: 398
+- branch: chore/poster-part2-snowfish
+- ids: none
+- scope: museum-poster-board-import
+- migration: none (data: renamed this session's two Snowfish 1984 rows to models France and Switzerland, on Jay's call)
+- status: merged
+- tsc: n/a (script only)
+
+Snowfish France 1984 and Snowfish Switzerland 1984, both under the Snowfish brand. Checked live.
