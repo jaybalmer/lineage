@@ -22,6 +22,7 @@ import { BrandMark } from "@/components/ui/brand-mark"
 import { BoardSources, BoardImageCatalogueLink, useBoardSources } from "@/components/boards/board-sources"
 import { seededCaption } from "@/lib/board-seeded-image"
 import { isSenditImage, type SenditMirror } from "@/lib/senditdb-shared"
+import { findBrandOrg } from "@/lib/entity-links"
 import { SenditButton } from "@/components/boards/sendit-brand"
 import type { Story } from "@/types"
 
@@ -203,7 +204,7 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
   const ownedClaims = catalog.claims.filter((c) => c.object_id === boardId && c.predicate === "owned_board")
   const riderIds = [...new Set(ownedClaims.map((c) => c.subject_id))]
   const sameBrand = catalog.boards.filter((b) => b.brand === board.brand && b.id !== board.id).sort((a, b) => b.model_year - a.model_year)
-  const brandOrg = catalog.orgs.find((o) => o.name.toLowerCase().startsWith(boardBrand.toLowerCase()))
+  const brandOrg = findBrandOrg(boardBrand, catalog.orgs)
 
   // BUG-162: the "+ Add to my profile" CTA is shown signed out; gate it.
   const [signinPromptOpen, setSigninPromptOpen] = useState(false)
