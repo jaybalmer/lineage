@@ -4680,3 +4680,15 @@ Hot 160 (1988) is the same board line as the HOT One Sixty Free; the 1988 row no
 - tsc: n/a (script only)
 
 Snowfish France 1984 and Snowfish Switzerland 1984, both under the Snowfish brand. Checked live.
+
+## 2026-12-15 - Brands verified rule (feature)
+- type: feature
+- pr: 399
+- branch: feat/verified-brands
+- ids: none
+- scope: catalog-verified-rule
+- migration: none
+- status: merged
+- tsc: clean
+
+Unverified badge on brand cards shows only when not member-added (display rule; community_status unchanged). Badges: 679 to 73. Checked the brands page.
