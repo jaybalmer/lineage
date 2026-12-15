@@ -4,6 +4,7 @@ import { requireAuth, getServiceClient } from "@/lib/auth"
 import { disableClaimTagEventsForDeletion, reverseClaimAwardOnDecline } from "@/lib/tag-events"
 import { logTagActions } from "@/lib/tag-action-log"
 import { reverseContributionTokens } from "@/lib/tokens"
+import { validateSenditPicks } from "@/lib/senditdb"
 import { ENTITY_TYPES, CONFIDENCE, VISIBILITY, BOARD_RELATIONSHIPS, str } from "../validation"
 
 // PATCH  /api/claims/[id]  edit a claim you asserted
@@ -37,7 +38,7 @@ import { ENTITY_TYPES, CONFIDENCE, VISIBILITY, BOARD_RELATIONSHIPS, str } from "
 async function loadClaim(db: SupabaseClient, id: string) {
   const { data } = await db
     .from("claims")
-    .select("id, asserted_by, object_type, subject_id, object_id")
+    .select("id, asserted_by, object_type, subject_id, object_id, predicate")
     .eq("id", id)
     .maybeSingle()
   return data as {
@@ -46,6 +47,7 @@ async function loadClaim(db: SupabaseClient, id: string) {
     object_type: string | null
     subject_id: string | null
     object_id: string | null
+    predicate: string | null
   } | null
 }
 
@@ -187,6 +189,18 @@ export async function PATCH(
         return NextResponse.json({ error: "Unknown board_relationship" }, { status: 400 })
       }
       updates.board_relationship = rel
+    }
+  }
+  // Send It DB Part B: exact record and colourway, owned_board only. An
+  // explicit null clears both; a bad id or a key not in the mirror saves null.
+  if ("senditdb_id" in body || "senditdb_variant_key" in body) {
+    if (claim.predicate !== "owned_board" || body.senditdb_id === null) {
+      updates.senditdb_id = null
+      updates.senditdb_variant_key = null
+    } else {
+      const [pick] = await validateSenditPicks(db, [{ senditdb_id: body.senditdb_id, senditdb_variant_key: body.senditdb_variant_key }])
+      updates.senditdb_id = pick.senditdb_id
+      updates.senditdb_variant_key = pick.senditdb_variant_key
     }
   }
 

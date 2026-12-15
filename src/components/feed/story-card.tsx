@@ -16,6 +16,7 @@ import { getRiderTier, RIDER_TIER_CHIP_CLASS } from "@/components/ui/rider-avata
 import { MemberBadge } from "@/components/ui/member-badge"
 import { ENTITY_CHIP_CLASS, ENTITY_DOT_CLASS, ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
 import type { Story, TagEventDeclineCategory } from "@/types"
+import { useSenditMirrors, pickVariant } from "@/lib/use-sendit"
 
 interface StoryCardProps {
   story: Story
@@ -118,6 +119,10 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
   const linkedOrg = displayStory.linked_org_id
     ? catalog.orgs.find((o) => o.id === displayStory.linked_org_id)
     : null
+  // Send It DB Part B: mirror rows for the picks that name a colourway (D29).
+  const { mirrors: senditMirrors } = useSenditMirrors(
+    (displayStory.board_picks ?? []).filter((p) => p.variant_key).map((p) => p.senditdb_id),
+  )
   const linkedBoards = (displayStory.board_ids ?? [])
     .map((id) => catalog.boards.find((b) => b.id === id))
     .filter(Boolean)
@@ -617,6 +622,12 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
               className={cn("inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full", ENTITY_CHIP_CLASS.board)}
             >
               🏂 {board.brand} {board.model} &apos;{String(board.model_year).slice(2)}
+              {(() => {
+                // D29: the colourway the author picked, from the Send It DB mirror.
+                const p = displayStory.board_picks?.find((x) => x.board_id === board.id)
+                const v = p ? pickVariant(senditMirrors.get(p.senditdb_id ?? -1), p.variant_key) : null
+                return v ? <> · {v.name}</> : null
+              })()}
             </CommunityLink>
           ))}
           {taggedRiders.map((rider) => {

@@ -9,6 +9,7 @@ import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { InviteRiderModal } from "@/components/ui/invite-rider-modal"
 import { BoardRelationshipToggles } from "@/components/ui/board-relationship-toggles"
 import { toBoardRelationship, boardRelationshipFlags } from "@/lib/board-relationship"
+import { SendItVersionPicker, type SenditPickValue } from "@/components/boards/sendit-version-picker"
 import { RiderAvatar, getInitials } from "@/components/ui/rider-avatar"
 import { UnverifiedBadge } from "@/components/ui/badge"
 import { isInvitableNodeStatus } from "@/lib/invite-tracking"
@@ -359,6 +360,10 @@ export function AddClaimModal({ defaultFilter = "all", onClose }: AddClaimModalP
   const [boardRode, setBoardRode] = useState(true)
   const [boardOwn, setBoardOwn] = useState(false)
   const [boardYear, setBoardYear] = useState("")
+  // Send It DB Part B: the exact record and colourway for this board. A pick
+  // that swapped to another board (other season) rides across the swap.
+  const [boardPick, setBoardPick] = useState<SenditPickValue>(null)
+  const [swapPick, setSwapPick] = useState<{ boardId: string; pick: SenditPickValue } | null>(null)
 
   // Companion riders state
   const [companions, setCompanions] = useState<string[]>([])
@@ -433,6 +438,13 @@ export function AddClaimModal({ defaultFilter = "all", onClose }: AddClaimModalP
         setBoardOwn(false)
         setBoardYear("")
       }
+      setBoardPick(
+        swapPick?.boardId === entityId
+          ? swapPick.pick
+          : existing?.senditdb_id
+            ? { senditdb_id: existing.senditdb_id, variant_key: existing.senditdb_variant_key ?? null }
+            : null,
+      )
     }
   }
 
@@ -558,6 +570,7 @@ export function AddClaimModal({ defaultFilter = "all", onClose }: AddClaimModalP
         updateClaim(existing.id, {
           board_relationship: rel,
           ...(yearDate ? { start_date: yearDate } : {}),
+          ...(boardPick ? { senditdb_id: boardPick.senditdb_id, senditdb_variant_key: boardPick.variant_key } : {}),
         })
       } else {
         addClaim({
@@ -574,6 +587,7 @@ export function AddClaimModal({ defaultFilter = "all", onClose }: AddClaimModalP
           created_at: new Date().toISOString(),
           note: note.trim() || undefined,
           board_relationship: rel,
+          ...(boardPick ? { senditdb_id: boardPick.senditdb_id, senditdb_variant_key: boardPick.variant_key } : {}),
         })
       }
       onClose()
@@ -1031,6 +1045,16 @@ export function AddClaimModal({ defaultFilter = "all", onClose }: AddClaimModalP
             {/* Section 3 (boards): relationship + optional single year */}
             {predicate && entityId && isBoardClaim && (
               <div>
+                {isAuthUser(activePersonId) && selectedEntity && (
+                  <div className="mb-4">
+                    <SendItVersionPicker
+                      board={selectedEntity as unknown as Board}
+                      value={boardPick}
+                      onChange={setBoardPick}
+                      onSwapBoard={(nb, pick) => { setSwapPick({ boardId: nb.id, pick }); setEntityId(nb.id) }}
+                    />
+                  </div>
+                )}
                 <div className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">Your relationship</div>
                 <BoardRelationshipToggles
                   rode={boardRode}

@@ -7,6 +7,7 @@ import { PLACES, EVENT_SERIES, getPersonById } from "@/lib/mock-data"
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock"
 import { supabase } from "@/lib/supabase"
 import type { PlaceType, OrgType, EventType, EventSeries } from "@/types"
+import { SenditFoundBlock } from "@/components/boards/sendit-found-block"
 
 type AddEntityType = "place" | "board" | "org" | "event" | "person"
 
@@ -398,6 +399,9 @@ export function AddEntityModal({ entityType, initialName = "", initialSeriesId =
                   className={inputCls}
                 />
               </Field>
+              {isAuth && (
+                <SenditFoundBlock brand={brand} model={model} year={modelYear || null} onPicked={onAdded} />
+              )}
               {isAuth && (
                 <Field label="Photo">
                   <BoardImagePicker

@@ -195,3 +195,58 @@ export async function ensureSenditImage(
   }
   return true
 }
+
+// ── Part B: validating a saved pick (B2) ─────────────────────────────────────
+
+export type SenditPick = { senditdb_id: number | null; senditdb_variant_key: string | null }
+
+/**
+ * Clean the picks a client sent, against the mirror. `senditdb_id` must be a
+ * positive integer with a mirror row; `variant_key` must be a string of at most
+ * 80 characters listed in that row's variants. Anything else saves as null
+ * rather than failing the write; a key without an id is dropped.
+ * Reads the mirror (service-role client), never the live API, so it works with
+ * the key unset too.
+ */
+export async function validateSenditPicks(
+  db: SupabaseClient,
+  picks: { senditdb_id?: unknown; senditdb_variant_key?: unknown }[],
+): Promise<SenditPick[]> {
+  const ids = picks.map((p) => {
+    const n = typeof p.senditdb_id === "number" ? p.senditdb_id : Number(p.senditdb_id)
+    return Number.isInteger(n) && n > 0 ? n : null
+  })
+  const wanted = [...new Set(ids.filter((n): n is number => n !== null))]
+  const variantsById = new Map<number, Set<string>>()
+  if (wanted.length) {
+    const { data } = await db.from("senditdb_boards").select("id, variants").in("id", wanted)
+    const rows = ((data ?? []) as { id: number; variants: unknown }[]).slice()
+    // A record picked straight from a lookup has no mirror row yet: read it
+    // once from Send It DB (server side) and mirror it. Capped so one write
+    // never fans out; with the key unset this finds nothing and saves null.
+    const missing = wanted.filter((id) => !rows.some((r) => r.id === id)).slice(0, 5)
+    for (const id of missing) {
+      const r = await readBoard(id)
+      if (!r.ok) continue
+      await upsertMirror(db, r.board, r.builtAt)
+      if (r.board.id === id) rows.push({ id, variants: r.board.variants })
+    }
+    for (const row of rows) {
+      const keys = new Set<string>()
+      if (Array.isArray(row.variants)) {
+        for (const v of row.variants) {
+          const k = (v as { key?: unknown })?.key
+          if (typeof k === "string") keys.add(k)
+        }
+      }
+      variantsById.set(row.id, keys)
+    }
+  }
+  return picks.map((p, i) => {
+    const id = ids[i]
+    if (id === null || !variantsById.has(id)) return { senditdb_id: null, senditdb_variant_key: null }
+    const k = p.senditdb_variant_key
+    const key = typeof k === "string" && k.length > 0 && k.length <= 80 && variantsById.get(id)!.has(k) ? k : null
+    return { senditdb_id: id, senditdb_variant_key: key }
+  })
+}

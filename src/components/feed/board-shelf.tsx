@@ -9,6 +9,9 @@ import { boardSlug } from "@/lib/mock-data"
 import { cn } from "@/lib/utils"
 import { AddClaimModal } from "@/components/ui/add-claim-modal"
 import { BoardRelationshipToggles } from "@/components/ui/board-relationship-toggles"
+import { SendItVersionPicker, type SenditPickValue } from "@/components/boards/sendit-version-picker"
+import { useSenditMirrors, pickVariant } from "@/lib/use-sendit"
+import { isAuthUser } from "@/store/lineage-store"
 import {
   type BoardShelfFilter,
   toBoardRelationship,
@@ -32,12 +35,15 @@ type ShelfRow = {
 
 // ─── Thumbnail ─────────────────────────────────────────────────────────────────
 
-function BoardThumb({ imageUrl, loading, brand }: { imageUrl?: string; loading?: boolean; brand: string }) {
+function BoardThumb({ imageUrl, loading, brand, senditLabel }: { imageUrl?: string; loading?: boolean; brand: string; senditLabel?: boolean }) {
   if (imageUrl) {
     return (
-      <div className="w-12 h-16 rounded-lg overflow-hidden border border-border-default flex-shrink-0 bg-surface-2">
+      <div className="relative w-12 h-16 rounded-lg overflow-hidden border border-border-default flex-shrink-0 bg-surface-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={imageUrl} alt={brand} className="w-full h-full object-cover" />
+        <img src={imageUrl} alt={brand} className={cn("w-full h-full", senditLabel ? "object-contain bg-white" : "object-cover")} />
+        {senditLabel && (
+          <span className="absolute bottom-0 inset-x-0 text-center text-[7px] leading-tight bg-background/75 text-muted">Send It DB</span>
+        )}
       </div>
     )
   }
@@ -57,12 +63,17 @@ function BoardThumb({ imageUrl, loading, brand }: { imageUrl?: string; loading?:
 // ─── Row ─────────────────────────────────────────────────────────────────────
 
 function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolean; readOnly?: boolean }) {
-  const { removeClaim, updateClaim } = useLineageStore()
+  const { removeClaim, updateClaim, activePersonId } = useLineageStore()
   const board = row.board
+
+  // Send It DB Part B (D30): the colourway this rider picked, from the mirror.
+  const { mirrors, configured } = useSenditMirrors([row.claim.senditdb_id])
+  const variant = pickVariant(mirrors.get(row.claim.senditdb_id ?? -1), row.claim.senditdb_variant_key)
 
   const manualImage = board?.image_url
   const autoImage = useBoardImage(board?.brand, board?.model, board?.model_year, board?.id)
-  const imageUrl = manualImage ?? (autoImage || undefined)
+  const variantImage = configured && variant?.thumbUrl ? variant.thumbUrl : undefined
+  const imageUrl = variantImage ?? manualImage ?? (autoImage || undefined)
   const imageLoading = !!board && !manualImage && autoImage === undefined
 
   const [menuOpen, setMenuOpen] = useState(false)
@@ -73,6 +84,10 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
   const [editRode, setEditRode] = useState(flags.rode)
   const [editOwn, setEditOwn] = useState(flags.own)
   const [editYear, setEditYear] = useState(row.year ?? "")
+  const savedPick: SenditPickValue = row.claim.senditdb_id
+    ? { senditdb_id: row.claim.senditdb_id, variant_key: row.claim.senditdb_variant_key ?? null }
+    : null
+  const [editPick, setEditPick] = useState<SenditPickValue>(savedPick)
 
   const brand = board?.brand ?? "Board"
   const model = board?.model ?? ""
@@ -83,6 +98,7 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
     setEditRode(flags.rode)
     setEditOwn(flags.own)
     setEditYear(row.year ?? "")
+    setEditPick(savedPick)
     setEditing(true)
     setMenuOpen(false)
   }
@@ -93,6 +109,7 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
     updateClaim(row.claim.id, {
       board_relationship: rel,
       ...(editYear.length === 4 ? { start_date: `${editYear}-01-01` } : {}),
+      ...(editPick ? { senditdb_id: editPick.senditdb_id, senditdb_variant_key: editPick.variant_key } : {}),
     })
     setEditing(false)
   }
@@ -105,7 +122,7 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
 
   return (
     <div className="flex items-start gap-3 py-3 border-b border-border-default last:border-0">
-      <BoardThumb imageUrl={imageUrl} loading={imageLoading} brand={brand} />
+      <BoardThumb imageUrl={imageUrl} loading={imageLoading} brand={brand} senditLabel={!!variantImage} />
 
       <div className="flex-1 min-w-0">
         {board && !readOnly ? (
@@ -115,6 +132,7 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
         ) : (
           <div className="truncate">{titleNode}</div>
         )}
+        {variant && <div className="text-[11px] text-muted truncate">{variant.name}</div>}
 
         <div className="mt-1 flex items-center gap-1.5 flex-wrap">
           {badges.map((b) => (
@@ -132,6 +150,9 @@ function BoardShelfRow({ row, isOwn, readOnly }: { row: ShelfRow; isOwn?: boolea
 
         {editing && (
           <div className="mt-3 space-y-2">
+            {board && isAuthUser(activePersonId) && (
+              <SendItVersionPicker board={board} value={editPick} onChange={setEditPick} />
+            )}
             <BoardRelationshipToggles
               size="sm"
               rode={editRode}

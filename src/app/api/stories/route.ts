@@ -11,6 +11,38 @@ import { maybeMarkActivated } from "@/lib/activation"
 import { invalidateStoryGraph } from "@/lib/story-graph-invalidate"
 import { normalizeStoryAnchor, type StoryDatePrecision } from "@/lib/utils"
 import type { StoryReactionType } from "@/types"
+import { validateSenditPicks } from "@/lib/senditdb"
+import type { SupabaseClient } from "@supabase/supabase-js"
+
+/**
+ * Send It DB Part B (B2): the story_boards rows for a story. `board_ids` is the
+ * list of linked boards; a pick only decorates a board in it. When the body
+ * carries no `board_picks`, `carry` (the rows being replaced) supplies each
+ * surviving board's saved pick, so a client that sends board_ids alone never
+ * strips a colourway.
+ */
+async function storyBoardRows(
+  db: SupabaseClient,
+  storyId: string,
+  boardIds: string[],
+  boardPicks: unknown,
+  carry: Map<string, { senditdb_id: number | null; senditdb_variant_key: string | null }> | null,
+) {
+  const sent = new Map<string, { senditdb_id?: unknown; senditdb_variant_key?: unknown }>()
+  if (Array.isArray(boardPicks)) {
+    for (const p of boardPicks as Record<string, unknown>[]) {
+      if (p && typeof p.board_id === "string") {
+        sent.set(p.board_id, { senditdb_id: p.senditdb_id, senditdb_variant_key: p.variant_key ?? p.senditdb_variant_key })
+      }
+    }
+  }
+  const usePicks = Array.isArray(boardPicks)
+  const raw = boardIds.map((bid) =>
+    usePicks ? (sent.get(bid) ?? {}) : (carry?.get(bid) ?? {}),
+  )
+  const clean = await validateSenditPicks(db, raw)
+  return boardIds.map((bid, i) => ({ story_id: storyId, board_id: bid, ...clean[i] }))
+}
 
 // Whitelist an incoming date_precision to the three valid values, defaulting
 // to 'day' (a full date) for anything absent or malformed. Never let an
@@ -74,7 +106,7 @@ export async function GET(req: NextRequest) {
       .select(`
         *,
         photos:story_photos(id, url, caption, sort_order),
-        boards:story_boards(board_id),
+        boards:story_boards(board_id, senditdb_id, senditdb_variant_key),
         author:profiles!author_id(display_name, avatar_url)
       `)
       .order(orderColumn, { ascending: false })
@@ -281,6 +313,9 @@ export async function GET(req: NextRequest) {
     const stories = (data ?? []).map((s: Record<string, unknown>) => ({
       ...s,
       board_ids: ((s.boards as { board_id: string }[]) ?? []).map((b) => b.board_id),
+      board_picks: ((s.boards as { board_id: string; senditdb_id: number | null; senditdb_variant_key: string | null }[]) ?? [])
+        .filter((b) => b.senditdb_id != null)
+        .map((b) => ({ board_id: b.board_id, senditdb_id: b.senditdb_id, variant_key: b.senditdb_variant_key ?? null })),
       rider_ids: ridersByStory.get(s.id as string) ?? [],
       community_places: communityPlacesByStory.get(s.id as string) ?? [],
       community_events: communityEventsByStory.get(s.id as string) ?? [],
@@ -319,6 +354,7 @@ export async function POST(req: NextRequest) {
       on_timeline = true,
       linked_event_id, linked_place_id, linked_org_id,
       board_ids = [], rider_ids = [],
+      board_picks,   // Send It DB Part B: [{ board_id, senditdb_id, variant_key }]
       photos = [],   // [{ url, caption?, sort_order? }]
       youtube_url,
       url,
@@ -386,7 +422,7 @@ export async function POST(req: NextRequest) {
 
     if (board_ids.length > 0) {
       const { error } = await supabase.from("story_boards").insert(
-        board_ids.map((bid: string) => ({ story_id: storyId, board_id: bid }))
+        await storyBoardRows(supabase, storyId, board_ids as string[], board_picks, null)
       )
       if (error) throw new Error(`story_boards insert failed: ${error.message}`)
     }
@@ -486,6 +522,7 @@ export async function PATCH(req: NextRequest) {
       on_timeline,
       linked_event_id, linked_place_id, linked_org_id,
       board_ids = [], rider_ids = [],
+      board_picks,   // optional; absent means "keep each surviving board's saved pick"
       keep_photo_ids = [],
       new_photos = [],
       youtube_url,
@@ -602,11 +639,21 @@ export async function PATCH(req: NextRequest) {
       )
     }
 
-    // Boards junction — boards don't tag persons, so wipe-and-rebuild is fine.
+    // Boards junction: boards don't tag persons, so wipe-and-rebuild is fine.
+    // Read the saved Send It DB picks first so the rebuild can carry them
+    // across when this body has no board_picks (Story Guide, older clients).
+    const { data: priorBoards } = await supabase
+      .from("story_boards")
+      .select("board_id, senditdb_id, senditdb_variant_key")
+      .eq("story_id", id)
+    const carry = new Map(
+      ((priorBoards ?? []) as { board_id: string; senditdb_id: number | null; senditdb_variant_key: string | null }[])
+        .map((r) => [r.board_id, { senditdb_id: r.senditdb_id, senditdb_variant_key: r.senditdb_variant_key }]),
+    )
     await supabase.from("story_boards").delete().eq("story_id", id)
     if (board_ids.length > 0) {
       const { error } = await supabase.from("story_boards").insert(
-        (board_ids as string[]).map((bid) => ({ story_id: id, board_id: bid }))
+        await storyBoardRows(supabase, id, board_ids as string[], board_picks, carry)
       )
       if (error) throw new Error(`story_boards insert failed: ${error.message}`)
     }
