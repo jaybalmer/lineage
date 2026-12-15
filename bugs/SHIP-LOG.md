@@ -4620,3 +4620,15 @@ Story board chips lead with a small picture: the Send It DB pick (colourway, els
 - tsc: clean
 
 Boards show verified when member-added or linked to Send It DB (display rule; community_status unchanged; unverified badges 2,698 to 1,220). Catalog tiles use the branded SEND IT db mark; brand card thumbnails carry no label. Checked on /snowboarding/boards.
+
+## 2026-12-14 - Places and events verified rule (feature)
+- type: feature
+- pr: 394
+- branch: feat/verified-places-events
+- ids: none
+- scope: catalog-verified-rule
+- migration: none
+- status: merged
+- tsc: clean
+
+Unverified badge on places list, events list and video page shows only when not member-added (display rule; community_status unchanged). Badges: places 468 to 0, events 335 to 222. Checked both list pages.
