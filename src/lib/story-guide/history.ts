@@ -80,6 +80,8 @@ function liveItem(ref: string, source: LiveSource, confirmed: boolean, f: LiveFi
     saved_ref: null,
     edit_of: null,
     approved: null,
+    senditdb_id: null,
+    senditdb_variant_key: null,
     ...f,
   }
   item.live = {

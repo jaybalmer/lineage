@@ -68,6 +68,9 @@ export type DraftItem = {
    * the person has said, null when they have not. Review starts from it.
    */
   approved: boolean | null
+  /** Send It DB Part C: the record and colourway picked in the board tray. */
+  senditdb_id: number | null
+  senditdb_variant_key: string | null
   /** Part B: set on items loaded from the timeline, never stored. */
   live?: LiveMeta
 }
@@ -75,8 +78,9 @@ export type DraftItem = {
 export type Visibility = "public" | "shared" | "private"
 
 /** Defaults for the Phase 2 fields, for items built in the browser. */
-export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of" | "approved"> => ({
+export const phase2Defaults = (): Pick<DraftItem, "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of" | "approved" | "senditdb_id" | "senditdb_variant_key"> => ({
   visibility: "public", on_timeline: true, photos: [], youtube_url: null, link_url: null, saved_ref: null, edit_of: null, approved: null,
+  senditdb_id: null, senditdb_variant_key: null,
 })
 
 /** Fields the guide (or a tap on a card) may set on an item. */
@@ -85,6 +89,7 @@ export type ItemPatch = Partial<
     DraftItem,
     "kind" | "name" | "matched_type" | "matched_id" | "match_confirmed" | "predicate" | "start_year" | "end_year" | "approximate" | "body" | "links" | "status"
     | "visibility" | "on_timeline" | "photos" | "youtube_url" | "link_url" | "saved_ref" | "edit_of" | "approved"
+    | "senditdb_id" | "senditdb_variant_key"
   >
 >
 

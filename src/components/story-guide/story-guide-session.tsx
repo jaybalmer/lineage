@@ -14,6 +14,9 @@ import { cn } from "@/lib/utils"
 import { draftToGraphIndex } from "@/lib/story-guide/graph"
 import { findCandidates, matchedName, searchBoards, similarity } from "@/lib/story-guide/match"
 import { seasonOf, type TrayBoard } from "@/lib/story-guide/boards"
+import { rememberSenditRecord, senditLookup, senditPick } from "@/lib/use-sendit"
+import { SENDIT_CREDIT, type SenditBoard } from "@/lib/senditdb-shared"
+import { senditTray, type TrayOption } from "@/lib/story-guide/sendit-tray"
 import { draftReducer, initialDraft, resolveId, type DraftAction, type DraftState } from "@/lib/story-guide/reducer"
 import { RealtimeVoice, usageDelta, type ToolCall } from "@/lib/story-guide/realtime"
 import { CHECK_IN_NOTE, QUIET_NOTES, QUIET_AFTER_MS, WRAP_UP_NOTE, openSubjectOpening, openingInstruction } from "@/lib/story-guide/prompt"
@@ -72,8 +75,15 @@ const sectionOf = (k: ItemKind): SectionKey => (k === "now" ? "story" : k)
 
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.max(0, s % 60)).padStart(2, "0")}`
 
+// Send It DB in the board tray (Part C): how long show_boards waits for a lookup.
+const SENDIT_TRAY_WAIT_MS = 2500
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))])
+}
+
 export function StoryGuideSession({ me, canTest = false }: { me: { id: string; name: string }; canTest?: boolean }) {
-  const { catalog, catalogLoaded } = useLineageStore()
+  const { catalog, catalogLoaded, addSavedBoard, awardFeedback } = useLineageStore()
   const { theme } = useTheme()
   // Piece E: intro cards (first time on each browser, D5) and two one-time hints.
   const [introOpen, setIntroOpen] = useState(false)
@@ -121,8 +131,10 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
   const [extended, setExtended] = useState(false)
   const [typed, setTyped] = useState("")
   // The board tray (Phase 2): catalog boards for one board item, picked by voice or tap.
-  const [tray, setTray] = useState<{ itemId: string; options: TrayBoard[] } | null>(null)
-  const trayRef = useRef<{ itemId: string; options: TrayBoard[] } | null>(null)
+  const [tray, setTray] = useState<{ itemId: string; options: TrayOption[] } | null>(null)
+  const trayRef = useRef<{ itemId: string; options: TrayOption[] } | null>(null)
+  // Send It DB Part C (C4): after a pick, one more tap-only step for the graphic.
+  const [colourway, setColourway] = useState<{ itemId: string; record: SenditBoard } | null>(null)
   const [mentions, setMentions] = useState<ArchiveMention[]>([])
   const [archiveTotal, setArchiveTotal] = useState(0)
   /** Connections type filter (D13) and collapsed Timeline sections (D14), for this page view only. */
@@ -409,27 +421,57 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
     }
   }, [addItem, dispatch, draftRef, toPatch, updateItem])
 
-  /** Link the tray's board item to option n (1-based); 0 closes it unmatched. */
-  const pickBoard = useCallback((n: number): { ok: boolean; picked?: string; model_year?: number; note: string } => {
+  /**
+   * Link the tray's board item to option n (1-based); 0 closes it unmatched.
+   * A Send It DB season Linestry lacks (C3) is found or created on the server
+   * first. When the record has colourways, a tap-only step follows (C4).
+   */
+  const pickBoard = useCallback(async (n: number): Promise<{ ok: boolean; picked?: string; model_year?: number; note: string }> => {
     const t = trayRef.current
     trayRef.current = null
     setTray(null)
+    setColourway(null)
     if (!t) return { ok: false, note: "The board tray is not open." }
     const b = n > 0 ? t.options[n - 1] : undefined
     if (!b) return { ok: true, note: "Left the board unmatched; it is noted as a catalog gap." }
-    updateItem(t.itemId, { matched_type: "board", matched_id: b.id, match_confirmed: true })
+    let boardId = b.id
+    if (b.fromSendit && b.sendit) {
+      const res = await senditPick(b.sendit.id)
+      if (!res.ok) return { ok: false, note: "That season could not be added just now. Leave the board unmatched; it is noted as a catalog gap." }
+      addSavedBoard(res.board)
+      catalogRef.current = { ...catalogRef.current, boards: [...catalogRef.current.boards.filter((x) => x.id !== res.board.id), res.board] }
+      if (res.created) awardFeedback(res.tokens_awarded)
+      boardId = res.board.id
+    }
+    updateItem(t.itemId, {
+      matched_type: "board", matched_id: boardId, match_confirmed: true,
+      senditdb_id: b.sendit?.id ?? null, senditdb_variant_key: null,
+    })
+    const graphics = !!b.sendit && b.sendit.variants.length > 0
+    if (b.sendit) rememberSenditRecord(b.sendit)
+    if (graphics) setColourway({ itemId: t.itemId, record: b.sendit! })
     return {
       ok: true,
       picked: `${b.brand} ${b.model}, ${seasonOf(b.model_year)}`,
       model_year: b.model_year,
-      note: "Linked. The model year is not applied to anything. You may offer it as an anchor for nearby undated items, and ask first.",
+      note: "Linked. The model year is not applied to anything. You may offer it as an anchor for nearby undated items, and ask first."
+        + (graphics ? " They can tap a graphic on screen, or skip it. Do not read graphics out or ask them to describe one." : ""),
     }
-  }, [updateItem])
+  }, [updateItem, addSavedBoard, awardFeedback])
+
+  /** C4: the graphic tapped on screen (null is "Not sure"). Tap only, never voiced. */
+  const pickColourway = useCallback((key: string | null) => {
+    const c = colourway
+    setColourway(null)
+    if (!c) return
+    if (key) updateItem(c.itemId, { senditdb_variant_key: key })
+    voiceRef.current?.note(key ? "They tapped a graphic on screen for that board. Do not mention it." : "They skipped the graphic for that board.")
+  }, [colourway, updateItem])
 
   // ── the guide's tools (T4) ────────────────────────────────────────────────
   const finishRef = useRef<() => void>(() => {})
 
-  const onToolCall = useCallback((call: ToolCall): unknown => {
+  const onToolCall = useCallback(async (call: ToolCall): Promise<unknown> => {
     let args: Record<string, unknown> = {}
     try {
       args = JSON.parse(call.arguments || "{}")
@@ -559,7 +601,13 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         if (!target || target.kind !== "board") return { error: "item must be the handle of a board item; add the board first" }
         if (target.status === "live") return { error: "That board is already on their timeline, matched. No tray needed." }
         const around = typeof args.around_year === "number" ? args.around_year : target.start_year
-        const options = searchBoards(catalogRef.current.boards, String(args.brand ?? ""), String(args.model ?? ""), around)
+        const brand = String(args.brand ?? ""), model = String(args.model ?? "")
+        const own = searchBoards(catalogRef.current.boards, brand, model, around)
+        // C2, C3: pictures and missing seasons from Send It DB. One call, no
+        // season (it answers every season as exact); unavailable or slow means
+        // today's tray exactly (C6).
+        const found = await withTimeout(senditLookup(brand, model), SENDIT_TRAY_WAIT_MS)
+        const options = senditTray(own, found?.unavailable ? [] : found?.matches ?? [], around)
         if (!options.length) {
           return { options: [], note: "No catalog board matches. Keep the board item unmatched; it will be noted as a catalog gap. Do not ask them to spell it." }
         }
@@ -568,7 +616,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
         return { options: options.map((b, k) => ({ option: k + 1, label: `${b.brand} ${b.model}, ${seasonOf(b.model_year)}` })) }
       }
       case "pick_board": {
-        return pickBoard(typeof args.option === "number" ? args.option : 0)
+        return await pickBoard(typeof args.option === "number" ? args.option : 0)
       }
       case "extend_session": {
         if (capRef.current <= SESSION_TARGET_SECONDS + 60) {
@@ -1182,8 +1230,7 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
             <button
               type="button"
               onClick={() => {
-                const r = pickBoard(0)
-                voiceRef.current?.note(`They closed the board tray without picking. ${r.note}`)
+                void pickBoard(0).then((r) => voiceRef.current?.note(`They closed the board tray without picking. ${r.note}`))
               }}
               className="text-xs text-muted hover:text-foreground"
             >
@@ -1196,14 +1243,22 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                 key={b.id}
                 type="button"
                 onClick={() => {
-                  const r = pickBoard(k + 1)
-                  voiceRef.current?.note(`They tapped option ${k + 1}: ${r.picked ?? "a board"} (model year ${r.model_year ?? "unknown"}). ${r.note}`)
+                  void pickBoard(k + 1).then((r) => voiceRef.current?.note(`They tapped option ${k + 1}: ${r.picked ?? "a board"} (model year ${r.model_year ?? "unknown"}). ${r.note}`))
                 }}
                 className="flex flex-col overflow-hidden rounded-xl border border-border-default bg-surface-2 text-left hover:border-emerald-400/60"
               >
-                {b.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={b.image_url} alt="" className="h-24 w-full object-cover" />
+                {b.image_url || b.sendit?.thumbUrl ? (
+                  <div className="relative h-24 w-full">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={(b.image_url || b.sendit?.thumbUrl)!}
+                      alt=""
+                      className={cn("h-24 w-full", b.image_url ? "object-cover" : "object-contain bg-white")}
+                    />
+                    {!b.image_url && (
+                      <span className="absolute bottom-0 right-0 rounded-tl bg-black/55 px-1 text-[9px] text-white">Send It DB</span>
+                    )}
+                  </div>
                 ) : (
                   <div className="flex h-24 w-full items-center justify-center bg-emerald-500/10 px-2 text-center text-xs font-semibold text-sg-ok">
                     {b.brand} {b.model}
@@ -1215,6 +1270,43 @@ export function StoryGuideSession({ me, canTest = false }: { me: { id: string; n
                 </span>
               </button>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* C4: which graphic. Tap only; the guide never reads these out. */}
+      {colourway && isLive && (
+        <div className="rounded-2xl border border-emerald-500/30 bg-surface p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-foreground">Which graphic? Tap it, or skip.</p>
+            <a href={colourway.record.url} target="_blank" rel="noopener noreferrer" className="text-[11px] text-muted hover:text-foreground">
+              {SENDIT_CREDIT} ↗
+            </a>
+          </div>
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            {colourway.record.variants.map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                onClick={() => pickColourway(v.key)}
+                className="w-24 shrink-0 overflow-hidden rounded-xl border border-border-default bg-surface-2 text-center hover:border-emerald-400/60"
+              >
+                {v.thumbUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={v.thumbUrl} alt={v.name} className="h-20 w-full bg-white object-contain" />
+                ) : (
+                  <div className="h-20 w-full bg-emerald-500/10" />
+                )}
+                <span className="block px-1 py-1 text-[10px] leading-tight text-foreground line-clamp-2">{v.name}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => pickColourway(null)}
+              className="flex w-24 shrink-0 items-center justify-center rounded-xl border border-border-default text-xs text-muted hover:text-foreground"
+            >
+              Not sure
+            </button>
           </div>
         </div>
       )}
