@@ -4572,3 +4572,15 @@ _Auto-stub from the SessionEnd hook (agent did not log this session). Expand to 
 - tsc: clean
 
 Catalog tiles and board covers show the whole picture (object-contain), white backing behind Send It DB pictures, taller board cover frame, Replace/Report links removed from under the cover, and a branded SEND IT db button as the link to the board on Send It DB. Checked in the browser on Salomon Indicator 2027.
+
+## 2026-12-14 - Board shelf white backing for Send It DB pictures (feature)
+- type: feature
+- pr: 390
+- branch: feat/senditdb-shelf-white
+- ids: none
+- scope: senditdb-presentation
+- migration: none
+- status: merged
+- tsc: clean
+
+Shelf thumbnails detect Send It DB pictures by URL (covers and picked colourways), show them on white with the corner label, and every thumbnail shows the whole picture. Checked on a public profile's Boards shelf.
