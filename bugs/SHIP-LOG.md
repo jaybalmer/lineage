@@ -4549,3 +4549,26 @@ Pickers for the exact Send It DB board, season and colourway: Found on Send It D
 - tsc: clean
 
 Board tray gets Send It DB pictures, adds seasons Linestry lacks (pick finds or creates the board), and a tap-only graphic step; review shows the graphic; save carries both values on the owned_board claim. Lookup sends no season (every season answers exact). Tray builder checked against live lookups; live voice session not exercised.
+
+## 2026-12-14 - PENDING auto-stub (feat/senditdb-presentation)
+- type: feature
+- pr: (open PR)
+- branch: feat/senditdb-presentation
+- commit: 44f1c42
+- ids: none
+- status: pending
+- tsc: n/a
+
+_Auto-stub from the SessionEnd hook (agent did not log this session). Expand to a one-line summary and flip status to merged during the daily reconcile._
+
+## 2026-12-14 - Send It DB presentation pass (feature)
+- type: feature
+- pr: 389
+- branch: feat/senditdb-presentation
+- ids: none
+- scope: senditdb-presentation
+- migration: none
+- status: merged
+- tsc: clean
+
+Catalog tiles and board covers show the whole picture (object-contain), white backing behind Send It DB pictures, taller board cover frame, Replace/Report links removed from under the cover, and a branded SEND IT db button as the link to the board on Send It DB. Checked in the browser on Salomon Indicator 2027.
