@@ -552,12 +552,12 @@ export function boardSlug(board: Board): string {
 }
 
 // Board slugs carry the brand spelling, and there is no board slug alias table.
-// When a brand is respelled ("Salomon Snowboards" -> "Salomon") or a duplicate
+// When a brand is respelled ("Salomon Snowboards" -> "Salomon", "AME Snowboard" -> "AME") or a duplicate
 // is folded by merge_board_into ("Hi-Fi" vs "Hifi"), old slug links stop
-// matching exactly. This key ignores case, punctuation and a "Snowboards"
+// matching exactly. This key ignores case, punctuation and a "Snowboard(s)"
 // token so those links still resolve.
 function looseBoardSlugKey(slug: string): string {
-  return slug.toLowerCase().replace(/(^|_)snowboards(?=_)/g, "$1").replace(/[^a-z0-9]/g, "")
+  return slug.toLowerCase().replace(/(^|_)snowboards?(?=_)/g, "$1").replace(/[^a-z0-9]/g, "")
 }
 
 /** Fallback for a slug with no exact match: the one board whose loose key
