@@ -44,7 +44,8 @@ const EMPTY_CONN: ConnCounts = { people: 0, boards: 0, events: 0, places: 0, tot
 
 function OrgCard({ org, conn }: { org: Org; conn: ConnCounts }) {
   const initial = org.name[0].toUpperCase()
-  const isUnverified = org.community_status === "unverified"
+  // Verified once a member added it (Jay, Dec 14); display rule only.
+  const isUnverified = org.community_status === "unverified" && !org.added_by
   const isCurated = org.curation_tier === "curated" || org.curation_tier === "founding"
 
   // Breakdown of the connection total (only non-zero parts), e.g. "1 rider · 9 events"
