@@ -15,8 +15,10 @@ import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { getRiderTier, RIDER_TIER_CHIP_CLASS } from "@/components/ui/rider-avatar"
 import { MemberBadge } from "@/components/ui/member-badge"
 import { ENTITY_CHIP_CLASS, ENTITY_DOT_CLASS, ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
-import type { Story, TagEventDeclineCategory } from "@/types"
+import type { Board, Story, TagEventDeclineCategory } from "@/types"
 import { useSenditMirrors, pickVariant } from "@/lib/use-sendit"
+import { useBoardImage } from "@/hooks/use-board-image"
+import { isSenditImage } from "@/lib/senditdb-shared"
 
 interface StoryCardProps {
   story: Story
@@ -120,8 +122,8 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
     ? catalog.orgs.find((o) => o.id === displayStory.linked_org_id)
     : null
   // Send It DB Part B: mirror rows for the picks that name a colourway (D29).
-  const { mirrors: senditMirrors } = useSenditMirrors(
-    (displayStory.board_picks ?? []).filter((p) => p.variant_key).map((p) => p.senditdb_id),
+  const { mirrors: senditMirrors, configured: senditConfigured } = useSenditMirrors(
+    (displayStory.board_picks ?? []).map((p) => p.senditdb_id),
   )
   const linkedBoards = (displayStory.board_ids ?? [])
     .map((id) => catalog.boards.find((b) => b.id === id))
@@ -621,12 +623,20 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
               href={`/boards/${boardSlug(board)}`}
               className={cn("inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full", ENTITY_CHIP_CLASS.board)}
             >
-              🏂 {board.brand} {board.model} &apos;{String(board.model_year).slice(2)}
               {(() => {
-                // D29: the colourway the author picked, from the Send It DB mirror.
+                // D29: the colourway the author picked, from the Send It DB mirror;
+                // its picture (else the record's, else the board's own) leads the chip.
                 const p = displayStory.board_picks?.find((x) => x.board_id === board.id)
-                const v = p ? pickVariant(senditMirrors.get(p.senditdb_id ?? -1), p.variant_key) : null
-                return v ? <> · {v.name}</> : null
+                const m = p ? senditMirrors.get(p.senditdb_id ?? -1) : undefined
+                const v = p ? pickVariant(m, p.variant_key) : null
+                const picked = senditConfigured ? (v?.thumbUrl ?? m?.thumb_url ?? undefined) : undefined
+                return (
+                  <>
+                    <BoardChipThumb board={board} src={picked} />
+                    {board.brand} {board.model} &apos;{String(board.model_year).slice(2)}
+                    {v ? <> · {v.name}</> : null}
+                  </>
+                )
               })()}
             </CommunityLink>
           ))}
@@ -778,5 +788,25 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
       />
     </div>
     </>
+  )
+}
+
+
+/**
+ * A tiny board picture at the start of a story's board chip: the Send It DB
+ * pick when there is one, else the board's cover (stored or looked up). Send It
+ * DB pictures sit on white, as on their site. No picture keeps the old emoji.
+ */
+function BoardChipThumb({ board, src }: { board: Board; src?: string }) {
+  const direct = src ?? board.image_url ?? undefined
+  const auto = useBoardImage(direct ? undefined : board.brand, direct ? undefined : board.model, board.model_year, board.id)
+  const url = direct ?? (auto || undefined)
+  const [broken, setBroken] = useState<string | null>(null)
+  if (!url || broken === url) return <span aria-hidden>🏂</span>
+  return (
+    <span className={cn("inline-block h-5 w-4 overflow-hidden rounded-sm border border-black/10 shrink-0", isSenditImage(url) ? "bg-white" : "bg-surface-2")}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" loading="lazy" onError={() => setBroken(url)} className="h-full w-full object-contain" />
+    </span>
   )
 }
