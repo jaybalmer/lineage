@@ -4596,3 +4596,15 @@ Shelf thumbnails detect Send It DB pictures by URL (covers and picked colourways
 - tsc: clean
 
 Version picker, Found on Send It DB block, Story Guide tray and graphic step show Send It DB pictures whole on white with padding; tray detects a Send It DB cover stored on the board. Story chips have no pictures. Signed-in surfaces not viewed in the browser.
+
+## 2026-12-14 - Story chip board thumbnails (feature)
+- type: feature
+- pr: 392
+- branch: feat/story-chip-thumbs
+- ids: none
+- scope: senditdb-presentation
+- migration: none
+- status: merged
+- tsc: clean
+
+Story board chips lead with a small picture: the Send It DB pick (colourway, else record) or the board's cover; Send It DB pictures on white; no picture keeps the emoji. Checked on /snowboarding/stories (19 of 21 chips with a picture).
