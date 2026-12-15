@@ -51,6 +51,12 @@ export type StoryPlan = { item: DraftItem; body: Record<string, unknown>; droppe
 
 const yr = (y: number | null) => (y ? String(y) : null)
 
+/** Send It DB Part C (C5): the tray pick of the first item in the group that has one. */
+function senditPickOf(its: DraftItem[]): Record<string, unknown> {
+  const p = its.find((i) => i.senditdb_id)
+  return p ? { senditdb_id: p.senditdb_id, senditdb_variant_key: p.senditdb_variant_key } : {}
+}
+
 /**
  * Claims for the chosen matched items. Two items matched to the same catalog
  * thing with the same predicate become one claim spanning both (the Westbeach
@@ -85,7 +91,7 @@ export function planClaims(items: DraftItem[], meId: string, newId: () => string
         approximate: its.some((i) => i.approximate),
         visibility,
         confidence: "self-reported",
-        ...(predicate === "owned_board" ? { board_relationship: "rode" } : {}),
+        ...(predicate === "owned_board" ? { board_relationship: "rode", ...senditPickOf(its) } : {}),
         note: "Added with the Story Guide",
       },
     }

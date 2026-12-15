@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react"
 import type { Board } from "@/types"
-import type { SenditLookupResult, SenditMirror } from "@/lib/senditdb-shared"
+import type { SenditBoard, SenditLookupResult, SenditMirror } from "@/lib/senditdb-shared"
 
 export async function senditLookup(brand: string, model: string, year?: string | null): Promise<SenditLookupResult> {
   const empty: SenditLookupResult = { matches: [], total: 0, unavailable: true }
@@ -69,6 +69,19 @@ function loadMirrors(ids: number[]): Promise<void> {
     }
   })
   return flush
+}
+
+/**
+ * Seed the cache with a record read from a lookup (Story Guide tray, Part C),
+ * so its colourway names show before any mirror row exists. The server mirrors
+ * it when the claim saves.
+ */
+export function rememberSenditRecord(b: SenditBoard): void {
+  if (mirrorCache.get(b.id)) return
+  mirrorCache.set(b.id, {
+    id: b.id, brand: b.brand, model: b.model, season: b.season, target: b.target ?? null, url: b.url,
+    thumb_url: b.thumbUrl, variants: b.variants, merged_into: null, gone_at: null,
+  })
 }
 
 /** Mirror rows for saved picks, plus whether Send It DB pictures may show. */

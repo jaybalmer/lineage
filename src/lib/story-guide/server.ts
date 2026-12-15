@@ -14,7 +14,7 @@ export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID
 const isLiveRef = (v: unknown): v is string => typeof v === "string" && /^live:(claim|story|mention):[^\s]{1,80}$/.test(v)
 
 export const ITEM_COLUMNS =
-  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref, edit_of, approved"
+  "id, session_id, kind, name, matched_type, matched_id, match_confirmed, predicate, start_year, end_year, approximate, body, links, status, created_at, visibility, on_timeline, photos, youtube_url, link_url, saved_ref, edit_of, approved, senditdb_id, senditdb_variant_key"
 
 const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null)
 const webUrl = (v: unknown) => {
@@ -51,6 +51,9 @@ export function cleanPatch(body: Record<string, unknown>): ItemPatch {
   if ("link_url" in body) p.link_url = webUrl(body.link_url)
   if ("edit_of" in body) p.edit_of = typeof body.edit_of === "string" && /^(claim|story):[^\s]{1,80}$/.test(body.edit_of) ? body.edit_of : null
   if ("approved" in body) p.approved = typeof body.approved === "boolean" ? body.approved : null
+  // Send It DB Part C: shape only here; POST /api/claims checks both against the mirror on save.
+  if ("senditdb_id" in body) p.senditdb_id = Number.isInteger(body.senditdb_id) && (body.senditdb_id as number) > 0 ? (body.senditdb_id as number) : null
+  if ("senditdb_variant_key" in body) p.senditdb_variant_key = text(body.senditdb_variant_key, 80)
   return p
 }
 

@@ -12,6 +12,7 @@ import Link from "next/link"
 import { useLineageStore } from "@/store/lineage-store"
 import { cn, PREDICATE_LABELS } from "@/lib/utils"
 import { findCandidates, matchedName, similarity } from "@/lib/story-guide/match"
+import { useSenditMirrors, pickVariant } from "@/lib/use-sendit"
 import { planTidy, type TidyAction } from "@/lib/story-guide/dedupe"
 import { describeChange, hasChange, mergeHistory, planEdit, storyPatchBody, type EditPlan } from "@/lib/story-guide/history"
 import { DEFAULT_PREDICATE, PREDICATE_CHOICES, isStoryKind, itemState, planClaims, planStory, type ExistingClaim, type ItemState } from "@/lib/story-guide/save"
@@ -434,6 +435,9 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
   const saved = state === "saved"
   const selectable = state === "ready" || state === "on_timeline"
   const match = catalog ? matchedName(catalog, item.matched_type, item.matched_id) : null
+  // Send It DB Part C (C5): the graphic picked in the tray, by name.
+  const { mirrors } = useSenditMirrors(item.kind === "board" && item.senditdb_variant_key ? [item.senditdb_id] : [])
+  const graphic = item.kind === "board" ? pickVariant(mirrors.get(item.senditdb_id ?? -1), item.senditdb_variant_key) : null
   const dropped = story ? planStory(item, all, meId).dropped : []
   const predicate = item.predicate ?? DEFAULT_PREDICATE[item.kind]
   const yearInput = "w-16 rounded-md border border-border-default bg-surface-2 px-1.5 py-1 text-xs text-foreground focus:border-[#3B82F6]/60 focus:outline-none disabled:opacity-50"
@@ -467,6 +471,7 @@ function ReviewRow({ item, state, checked, onToggle, onPatch, result, catalog, m
               {match ? (
                 <>
                   Linked to <span className="text-foreground">{match}</span>
+                  {graphic && <span className="text-foreground"> · {graphic.name}</span>}
                 </>
               ) : item.matched_id ? (
                 "Linked to a catalog entry"
