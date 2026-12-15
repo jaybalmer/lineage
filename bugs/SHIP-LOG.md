@@ -4513,3 +4513,15 @@ Send It DB backfill dry run after cleanup: 2,247 unlinked boards checked, 1 woul
 - status: merged
 - tsc: clean
 - Respelled Blackhole, Endeavor, Apo, Kemper, SG, Furlan, Thrive, Storm, AME to bare names; the 15 2018 "Apocalypse / A Snowboards / APO" boards folded into Apo and the 1991 Jimi Scott became Apocalypse. No board merges, 0 collisions. Org names unchanged (an Apo/Apocalypse org merge remains a separate job). Slug fallback now also ignores singular "Snowboard"; old Apocalypse combo URLs (16 boards, no claims or stories) no longer resolve.
+
+## 2026-12-14 - Send It DB apply-review (feature)
+- type: feature
+- pr: 386
+- branch: feat/senditdb-apply-review
+- ids: none
+- scope: senditdb-integration-a
+- migration: none (GATED row update approved by Jay and applied via scripts/senditdb-sync.mjs --apply-review: 168 boards, 99 links + 69 model_year fixes)
+- status: merged
+- tsc: clean
+
+Jay reviewed data/catalog/review/senditdb-review-2026-12-14.xlsx; decisions in senditdb-review-decisions-2026-12-14.csv. 168 applied, 0 errors; linked boards 1,400 to 1,568, 0 season mismatches. Gentemstick Stingray corrected from Link 1 (Baby Stingray) to Link 2. Held: Burton Air 1988 (likely duplicate of Mystery Air 1989). 24 boards share a Send It DB record with an existing board; about 8 are true duplicates to merge later.
