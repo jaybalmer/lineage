@@ -4656,3 +4656,15 @@ The 50 boards on the Snowboard Design: The First 25 Years (Part 1) poster are in
 - tsc: clean
 
 Part 2 of the Snowboard Design: The First 25 Years poster (International Snowboard Museum, formerly Canadian Snowboarding Museum) cataloged with tier-1 pictures credited "photo: thesnowboardmuseum.com". Board brand links now go through findBrandOrg (exact, then whole-word prefix, brand orgs first), fixing Extreme linking to the Extreme Sports shop.
+
+## 2026-12-14 - Poster Part 2: Hot 160 folded into HOT One Sixty Free (feature)
+- type: feature
+- pr: 397
+- branch: chore/poster-part2-hot-160
+- ids: none
+- scope: museum-poster-board-import
+- migration: none (data: renamed this session's HOT 160 1988 row to One Sixty Free, model_id hot--one-sixty-free, on Jay's call)
+- status: merged
+- tsc: n/a (script only)
+
+Hot 160 (1988) is the same board line as the HOT One Sixty Free; the 1988 row now groups with the 1990 row. Checked live.
