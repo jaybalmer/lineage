@@ -65,7 +65,8 @@ function EventCard({ event }: { event: Event }) {
     ).map((c) => c.subject_id)
   )]
   const addedByPerson = event.added_by ? catalog.people.find((p) => p.id === event.added_by) : null
-  const isUnverified = event.community_status === "unverified"
+  // Verified once a member added it (Jay, Dec 14); display rule only.
+  const isUnverified = event.community_status === "unverified" && !event.added_by
 
   return (
     <div className="flex items-center gap-2">

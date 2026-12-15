@@ -45,7 +45,8 @@ function PlaceCard({ place }: { place: Place }) {
   )].sort()
 
   const addedByPerson = place.added_by ? catalog.people.find((p) => p.id === place.added_by) : null
-  const isUnverified = place.community_status === "unverified"
+  // Verified once a member added it (Jay, Dec 14); display rule only.
+  const isUnverified = place.community_status === "unverified" && !place.added_by
 
   return (
     <div className="flex items-center gap-2">
