@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect, Suspense } from "react"
 import { useSearchParams, useRouter, usePathname } from "next/navigation"
 import { Nav } from "@/components/ui/nav"
+import { CatalogListGate } from "@/components/ui/catalog-gate"
 import { orgSlug } from "@/lib/mock-data"
 import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { SignInPrompt } from "@/components/ui/sign-in-prompt"
@@ -646,7 +647,9 @@ function BoardsPageInner() {
 export default function BoardsPage() {
   return (
     <Suspense>
-      <BoardsPageInner />
+      <CatalogListGate>
+        <BoardsPageInner />
+      </CatalogListGate>
     </Suspense>
   )
 }
