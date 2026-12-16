@@ -4,6 +4,7 @@ import { useState, useMemo, Suspense } from "react"
 import { useSearchParams, useParams } from "next/navigation"
 import { CommunityLink } from "@/components/ui/community-link"
 import { Nav } from "@/components/ui/nav"
+import { CatalogListGate } from "@/components/ui/catalog-gate"
 import { orgSlug } from "@/lib/mock-data"
 import { ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
 import { AddEntityModal } from "@/components/ui/add-entity-modal"
@@ -439,7 +440,9 @@ function BrandsPageInner() {
 export default function BrandsPage() {
   return (
     <Suspense>
-      <BrandsPageInner />
+      <CatalogListGate>
+        <BrandsPageInner />
+      </CatalogListGate>
     </Suspense>
   )
 }

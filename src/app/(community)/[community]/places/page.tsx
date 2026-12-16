@@ -3,6 +3,7 @@
 import { useState, useMemo, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Nav } from "@/components/ui/nav"
+import { CatalogListGate } from "@/components/ui/catalog-gate"
 import { placeSlug } from "@/lib/mock-data"
 import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { SignInPrompt } from "@/components/ui/sign-in-prompt"
@@ -273,7 +274,9 @@ function PlacesPageInner() {
 export default function PlacesPage() {
   return (
     <Suspense>
-      <PlacesPageInner />
+      <CatalogListGate>
+        <PlacesPageInner />
+      </CatalogListGate>
     </Suspense>
   )
 }

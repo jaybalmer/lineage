@@ -3,6 +3,7 @@
 import { useState, useMemo, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Nav } from "@/components/ui/nav"
+import { CatalogListGate } from "@/components/ui/catalog-gate"
 import { eventSlug, seriesSlug } from "@/lib/mock-data"
 import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { SignInPrompt } from "@/components/ui/sign-in-prompt"
@@ -518,7 +519,9 @@ function EventsPageInner() {
 export default function EventsPage() {
   return (
     <Suspense>
-      <EventsPageInner />
+      <CatalogListGate>
+        <EventsPageInner />
+      </CatalogListGate>
     </Suspense>
   )
 }
