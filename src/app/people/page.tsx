@@ -3,7 +3,6 @@
 import { useState, useMemo, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Nav } from "@/components/ui/nav"
-import { getPlaceById, getPersonById } from "@/lib/mock-data"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { usePersonHref } from "@/lib/use-person-href"
 import { AddEntityModal } from "@/components/ui/add-entity-modal"
@@ -16,6 +15,7 @@ import { isInvitableNodeStatus, trackInviteEvent } from "@/lib/invite-tracking"
 import { CommunityLink } from "@/components/ui/community-link"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
+import { BrandMark } from "@/components/ui/brand-mark"
 import type { Person } from "@/types"
 
 type SortTab = "all" | "entries" | "origin" | "riders" | "resort" | "unclaimed"
@@ -63,20 +63,31 @@ const SECTION_LABELS: Record<RiderKind, string> = {
 
 // ── RiderRow ─────────────────────────────────────────────────────────────────
 
-function RiderRow({ person, isMe, connected, onInvite, claims, activeCommunitySlug }: {
-  person: Person
-  isMe: boolean
-  connected: boolean
-  onInvite?: (p: Person) => void
-  claims: import("@/types").Claim[]
+// Everything a row needs that depends on the whole catalog is computed once by
+// the page and handed down. The directory renders every rider (2,000+), so any
+// per-row scan of catalog.people or catalog.claims is quadratic: that used to
+// freeze the page for seconds after the catalog landed.
+type RowContext = {
+  activePersonId: string
   activeCommunitySlug: string
-}) {
-  const personLink = usePersonHref()
-  const claimCount = claims.filter((c) => c.subject_id === person.id).length
-  const placeCount = claims.filter((c) => c.subject_id === person.id && c.predicate === "rode_at").length
-  const homeResort = person.home_resort_id ? getPlaceById(person.home_resort_id) : null
-  const href = isMe ? `/${activeCommunitySlug}/profile` : personLink(person)
-  const addedByPerson = person.added_by ? getPersonById(person.added_by) : null
+  myRiderIds: Set<string>
+  claimCounts: Map<string, number>
+  placeCounts: Map<string, number>
+  placeNames: Map<string, string>
+  peopleById: Map<string, Person>
+  personLink: (p: Person) => string
+  onInvite: (p: Person) => void
+}
+
+function RiderRow({ person, ctx }: { person: Person; ctx: RowContext }) {
+  const isMe = person.id === ctx.activePersonId
+  const connected = !isMe && ctx.myRiderIds.has(person.id)
+  const onInvite = ctx.onInvite
+  const claimCount = ctx.claimCounts.get(person.id) ?? 0
+  const placeCount = ctx.placeCounts.get(person.id) ?? 0
+  const homeResortName = person.home_resort_id ? ctx.placeNames.get(person.home_resort_id) : undefined
+  const href = isMe ? `/${ctx.activeCommunitySlug}/profile` : ctx.personLink(person)
+  const addedByPerson = person.added_by ? ctx.peopleById.get(person.added_by) : undefined
   const kind = getRiderKind(person)
   const meta = KIND_META[kind]
 
@@ -127,8 +138,8 @@ function RiderRow({ person, isMe, connected, onInvite, claims, activeCommunitySl
             {person.bio && (
               <p className="text-xs text-muted mt-0.5 truncate">{person.bio}</p>
             )}
-            {homeResort && (
-              <p className="text-[11px] text-muted mt-0.5">🏔 {homeResort.name}</p>
+            {homeResortName && (
+              <p className="text-[11px] text-muted mt-0.5">🏔 {homeResortName}</p>
             )}
             {kind === "unclaimed" && addedByPerson && (
               <div className="flex items-center gap-1 mt-1 text-[10px] text-muted">
@@ -204,7 +215,8 @@ function SectionHeader({ label, count, color }: { label: string; count: number; 
 function RidersPageInner() {
   const searchParams = useSearchParams()
   const yearParam = searchParams.get("year")
-  const { activePersonId, userEntities, catalog, activeCommunitySlug, profileOverride } = useLineageStore()
+  const { activePersonId, userEntities, catalog, catalogLoaded, catalogError, activeCommunitySlug, profileOverride } = useLineageStore()
+  const personLink = usePersonHref()
   const isAuth = isAuthUser(activePersonId)
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<SortTab>(yearParam ? "origin" : "all")
@@ -262,11 +274,41 @@ function RidersPageInner() {
   }, [activePersonId, allClaims])
 
   // Claim counts computed once
-  const claimCounts = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of allClaims) map.set(c.subject_id, (map.get(c.subject_id) ?? 0) + 1)
-    return map
+  const { claimCounts, placeCounts } = useMemo(() => {
+    const claimCounts = new Map<string, number>()
+    const placeCounts = new Map<string, number>()
+    for (const c of allClaims) {
+      claimCounts.set(c.subject_id, (claimCounts.get(c.subject_id) ?? 0) + 1)
+      if (c.predicate === "rode_at") placeCounts.set(c.subject_id, (placeCounts.get(c.subject_id) ?? 0) + 1)
+    }
+    return { claimCounts, placeCounts }
   }, [allClaims])
+
+  // Home resort names and "Added by" riders resolve against the live catalog
+  // (they used to read the mock seed, so real resorts never showed).
+  const placeNames = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const pl of [...catalog.places, ...(userEntities.places ?? [])]) map.set(pl.id, pl.name)
+    return map
+  }, [catalog.places, userEntities.places])
+
+  const peopleById = useMemo(() => {
+    const map = new Map<string, Person>()
+    for (const p of allPeople) map.set(p.id, p)
+    return map
+  }, [allPeople])
+
+  const rowCtx: RowContext = {
+    activePersonId,
+    activeCommunitySlug,
+    myRiderIds,
+    claimCounts,
+    placeCounts,
+    placeNames,
+    peopleById,
+    personLink,
+    onInvite: setInvitePerson,
+  }
 
   // Search + mine filter
   const searched = useMemo(() => {
@@ -352,9 +394,8 @@ function RidersPageInner() {
 
       const resortMap = new Map<string, { name: string; items: Person[] }>()
       for (const p of withResort) {
-        const resort = getPlaceById(p.home_resort_id!)
         const key = p.home_resort_id!
-        if (!resortMap.has(key)) resortMap.set(key, { name: resort?.name ?? "Unknown", items: [] })
+        if (!resortMap.has(key)) resortMap.set(key, { name: placeNames.get(key) ?? "Unknown", items: [] })
         resortMap.get(key)!.items.push(p)
       }
       const groups: { label: string; items: Person[] }[] = [...resortMap.entries()]
@@ -368,7 +409,7 @@ function RidersPageInner() {
     }
 
     return { type: "flat" as const, items: copy }
-  }, [searched, sort, claimCounts])
+  }, [searched, sort, claimCounts, placeNames])
 
   const totalCount = searched.length
 
@@ -386,7 +427,7 @@ function RidersPageInner() {
             <p className="text-sm text-muted mt-1 max-w-md">
               Your crew, the locals, the ones who shaped your scene. Some of them are on here already
               and most of them are not. Add the riders you rode with. That is how the lines start crossing.
-              {totalCount ? ` ${totalCount} rider${totalCount !== 1 ? "s" : ""} so far.` : ""}
+              {catalogLoaded && totalCount ? ` ${totalCount} rider${totalCount !== 1 ? "s" : ""} so far.` : ""}
             </p>
           </div>
           <div className="flex shrink-0">
@@ -448,8 +489,24 @@ function RidersPageInner() {
           )}
         </div>
 
-        {/* List */}
-        {totalCount === 0 ? (
+        {/* List. Until the live catalog lands, catalog.people still holds the
+            mock seed riders, so show a loader instead of placeholder names. */}
+        {!catalogLoaded ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-16 text-sm text-muted">
+            {catalogError ? (
+              <>
+                <span>Could not load riders.</span>
+                <button onClick={() => window.location.reload()} className="text-blue-500 hover:text-blue-400">
+                  Try again
+                </button>
+              </>
+            ) : (
+              <div className="animate-pulse text-accent">
+                <BrandMark size={30} />
+              </div>
+            )}
+          </div>
+        ) : totalCount === 0 ? (
           <div className="text-sm text-muted text-center py-12 border border-dashed border-border-default rounded-xl">
             No riders found.{" "}
             <button onClick={openAdd} className="text-blue-500 hover:text-blue-400">
@@ -459,7 +516,7 @@ function RidersPageInner() {
         ) : result.type === "flat" ? (
           <div className="space-y-2">
             {result.items.map((person) => (
-              <RiderRow key={person.id} person={person} isMe={person.id === activePersonId} connected={person.id !== activePersonId && myRiderIds.has(person.id)} onInvite={setInvitePerson} claims={allClaims} activeCommunitySlug={activeCommunitySlug} />
+              <RiderRow key={person.id} person={person} ctx={rowCtx} />
             ))}
           </div>
         ) : result.type === "kind-grouped" ? (
@@ -469,7 +526,7 @@ function RidersPageInner() {
                 <SectionHeader label={label} count={items.length} color={KIND_META[kind].color} />
                 <div className="space-y-2">
                   {items.map((person) => (
-                    <RiderRow key={person.id} person={person} isMe={person.id === activePersonId} connected={person.id !== activePersonId && myRiderIds.has(person.id)} onInvite={setInvitePerson} claims={allClaims} activeCommunitySlug={activeCommunitySlug} />
+                    <RiderRow key={person.id} person={person} ctx={rowCtx} />
                   ))}
                 </div>
               </div>
@@ -482,7 +539,7 @@ function RidersPageInner() {
                 <SectionHeader label={label} count={items.length} color="#52525b" />
                 <div className="space-y-2">
                   {items.map((person) => (
-                    <RiderRow key={person.id} person={person} isMe={person.id === activePersonId} connected={person.id !== activePersonId && myRiderIds.has(person.id)} onInvite={setInvitePerson} claims={allClaims} activeCommunitySlug={activeCommunitySlug} />
+                    <RiderRow key={person.id} person={person} ctx={rowCtx} />
                   ))}
                 </div>
               </div>
