@@ -4728,3 +4728,15 @@ refresh reads first then writes, with --dry-run and a brake (over max(10, 2%) go
 - tsc: clean
 
 Reported: /people breaks on refresh and sometimes shows placeholder rider names. Store seeds catalog.people with the mock riders and the page had no catalogLoaded gate (about 4s of Theo Bellamy etc. on prod per refresh); now a loader with retry on catalogError. Per-row usePersonHref() plus two full claim scans per row made rendering quadratic (2.2s long tasks); hoisted to the page. Home resort and "Added by" now read the live catalog instead of mock-data.
+
+## 2026-12-15 - List pages flash mock places, boards, events, brands (bug)
+- type: bug
+- pr: 402
+- branch: fix/list-pages-mock-flash
+- ids: none
+- scope: catalog-list-pages-loading
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #401. Places, Boards, Events and Brands rendered the mock-data seed (server HTML and first seconds of each refresh) because none gated on catalogLoaded. New CatalogListGate (nav + loader, retry on catalogError) wraps all four. Verified localhost SSR has no demo names and each page renders the live catalog.
