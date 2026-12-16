@@ -4716,3 +4716,15 @@ Gaps refresh (aa7e789) found 19 unlinked boards with one exact match in their ow
 - tsc: clean
 
 refresh reads first then writes, with --dry-run and a brake (over max(10, 2%) gone or merged is held, exit 2, needs --allow-mass). launchd job com.linestry.senditdb-refresh loaded on Jay's Mac: Mondays 04:00, logs in ~/Library/Logs/linestry-senditdb/. Full dry run: 1,563 records, 0 changes, 0 errors; live 20-record run wrote fetched_at only. Closes the "weekly --refresh not yet scheduled" follow-up.
+
+## 2026-12-15 - /people placeholder riders on refresh + render freeze (bug)
+- type: bug
+- pr: 401
+- branch: fix/people-page-loading
+- ids: none
+- scope: people-directory-loading
+- migration: none
+- status: merged
+- tsc: clean
+
+Reported: /people breaks on refresh and sometimes shows placeholder rider names. Store seeds catalog.people with the mock riders and the page had no catalogLoaded gate (about 4s of Theo Bellamy etc. on prod per refresh); now a loader with retry on catalogError. Per-row usePersonHref() plus two full claim scans per row made rendering quadratic (2.2s long tasks); hoisted to the page. Home resort and "Added by" now read the live catalog instead of mock-data.
