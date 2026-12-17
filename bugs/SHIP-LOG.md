@@ -4740,3 +4740,15 @@ Reported: /people breaks on refresh and sometimes shows placeholder rider names.
 - tsc: clean
 
 Follow-up to #401. Places, Boards, Events and Brands rendered the mock-data seed (server HTML and first seconds of each refresh) because none gated on catalogLoaded. New CatalogListGate (nav + loader, retry on catalogError) wraps all four. Verified localhost SSR has no demo names and each page renders the live catalog.
+
+## 2026-12-17 - Blunt magazine preview (feature)
+- type: feature
+- pr: 403
+- branch: feat/blunt-magazine-preview
+- ids: none
+- scope: blunt-magazine-preview
+- migration: none
+- status: merged
+- tsc: clean
+
+Password-protected Blunt Issue 4.0 pilot at /snowboarding/brands/blunt (route handlers + src/magazine-preview/blunt, gate in src/lib/magazine-preview.ts). Verified locally: gate states, assets, image modes, spreads, People > Shaun Palmer, burton brand page unaffected; next build traces all 114 preview files into both routes only. BLUNT_PREVIEW_PASSWORD set in Vercel by Jay; squash-merged 74ef496.
