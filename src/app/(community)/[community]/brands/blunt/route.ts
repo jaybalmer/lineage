@@ -1,7 +1,9 @@
 // Password-protected magazine preview (see src/magazine-preview/README.md).
 // A route handler, so it renders outside the app layout and nav.
-import { NextRequest, NextResponse } from "next/server"
+import { randomUUID } from "node:crypto"
+import { NextRequest, NextResponse, after } from "next/server"
 import { PREVIEW_COOKIE, cookieIsValid, previewEnabled, readPreviewFile, tokenForPassword } from "@/lib/magazine-preview"
+import { VISITOR_COOKIE, emailUnlock, trackPreviewEvent, visitInfo } from "@/lib/magazine-preview-tracking"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -32,6 +34,9 @@ export async function GET(req: NextRequest) {
   if (!cookieIsValid(req.cookies.get(PREVIEW_COOKIE)?.value)) {
     return new NextResponse(gatePage(false), { status: 401, headers: HEADERS })
   }
+  const info = visitInfo(req)
+  const visitorId = req.cookies.get(VISITOR_COOKIE)?.value ?? null
+  after(() => trackPreviewEvent("blunt_preview_viewed", info, visitorId))
   const page = await readPreviewFile("index.html")
   return new NextResponse(new Uint8Array(page), { headers: HEADERS })
 }
@@ -41,15 +46,32 @@ export async function POST(req: NextRequest) {
   const form = await req.formData().catch(() => null)
   const given = form?.get("password")
   const token = typeof given === "string" ? tokenForPassword(given) : null
-  if (!token) return new NextResponse(gatePage(true), { status: 401, headers: HEADERS })
+  const info = visitInfo(req)
+  const knownVisitor = req.cookies.get(VISITOR_COOKIE)?.value ?? null
+  if (!token) {
+    after(() => trackPreviewEvent("blunt_preview_wrong_password", info, knownVisitor))
+    return new NextResponse(gatePage(true), { status: 401, headers: HEADERS })
+  }
   const pathname = req.nextUrl.pathname.replace(/\/$/, "")
+  const visitorId = knownVisitor ?? randomUUID()
+  const previewUrl = new URL(pathname, req.url).toString()
+  after(async () => {
+    await Promise.all([
+      trackPreviewEvent("blunt_preview_unlocked", info, visitorId),
+      emailUnlock(info, previewUrl),
+    ])
+  })
   const res = NextResponse.redirect(new URL(pathname, req.url), 303)
-  res.cookies.set(PREVIEW_COOKIE, token, {
+  const cookie = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    sameSite: "lax" as const,
     path: pathname,
     maxAge: 60 * 60 * 24 * 30,
-  })
+  }
+  res.cookies.set(PREVIEW_COOKIE, token, cookie)
+  // Anonymous id so /admin/activity can tell one visitor's return visits apart
+  // from a second person; set once, kept for a year.
+  res.cookies.set(VISITOR_COOKIE, visitorId, { ...cookie, maxAge: 60 * 60 * 24 * 365 })
   return res
 }
