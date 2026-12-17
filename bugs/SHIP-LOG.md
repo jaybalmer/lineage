@@ -4764,3 +4764,15 @@ Password-protected Blunt Issue 4.0 pilot at /snowboarding/brands/blunt (route ha
 - tsc: clean
 
 Follow-up to #403. Unlock/view/wrong-password on /snowboarding/brands/blunt write analytics_events rows (category content, blunt_preview_*) shown at /admin/activity, with Vercel geo + browser, no IP; each unlock emails jay@lineage.community. Anonymous blunt_preview_vid cookie links return visits. Verified locally: 3 rows written, email delivered (3 local test rows from Vancouver/Chrome on Mac remain in analytics_events).
+
+## 2026-12-17 - Blunt preview Photos chip counts article photos (bug)
+- type: bug
+- pr: 405
+- branch: feat/blunt-preview-photos-chip
+- ids: none
+- scope: blunt-magazine-preview-photos-chip
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #403. "In this issue" Photos chip showed 3 (cover/photo/gallery kinds only); now keeps every non-ad item with credited photos (11) and tags each row with its photo count. Photo stories count toward the narrowest item on their page (no double count of the Temple spread inside Europe). Verified in the browser locally.
