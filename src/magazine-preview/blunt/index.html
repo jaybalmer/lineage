@@ -217,11 +217,24 @@ function storyCard(s){
   ${s.flag&&s.photographer?`<div class="ask">${esc(s.flag)}</div>`:""}
   <div class="foot"><span>${ISSUE}, page ${s.page}</span><a href="#host-${s.page}">View page in the archive ↗</a></div></div></article>`;
 }
+// Photos printed in an item: its photo credits, or the photo stories that sit on
+// its pages when that is the larger number.
+function inPages(it,page){const [a,b]=it.pages.split("-").map(Number);return page>=a&&page<=(b||a)}
+function photoCount(it){
+  const credits=LIVE.filter(m=>m.item===it.id&&m.role==="photographer").length;
+  // A story belongs to the narrowest item on its page (the Temple Cummins
+  // spread sits inside the Europe feature), so no photo is counted twice.
+  const span=x=>{const [a,b]=x.pages.split("-").map(Number);return (b||a)-a};
+  const owner=page=>Object.values(ITEMS).filter(x=>!x.skip&&x.kind!=="ad"&&inPages(x,page)).sort((x,y)=>span(x)-span(y))[0];
+  const stories=D.stories.filter(st=>owner(st.page)===it).length;
+  return Math.max(credits,stories);
+}
 function itemRow(it){
+  const n=it.kind==="ad"?0:photoCount(it);
   const ms=LIVE.filter(m=>m.item===it.id&&!m.role.startsWith("staff:")&&!(it.id==="masthead"));
   const seen=new Set(),chips=[];
   ms.forEach(m=>{const k=key(m.type,m.name);if(!seen.has(k)){seen.add(k);chips.push(eLink(m.type,m.name))}});
-  return `<div class="row"><div class="l">${pg(it.first)}<span class="tag">${KIND[it.kind]||it.kind}</span>${thumb(it.first)}</div><div><h3>${esc(it.title)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="chips">${chips.slice(0,28).join("")}${chips.length>28?`<span class="tag">+${chips.length-28} more</span>`:""}</div></div></div>`;
+  return `<div class="row"><div class="l">${pg(it.first)}<span class="tag">${KIND[it.kind]||it.kind}</span>${n?`<span class="tag">${n} photo${n>1?"s":""}</span>`:""}${thumb(it.first)}</div><div><h3>${esc(it.title)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="chips">${chips.slice(0,28).join("")}${chips.length>28?`<span class="tag">+${chips.length-28} more</span>`:""}</div></div></div>`;
 }
 function shell(active,body){
   const tabs=[["issue","The issue"],["stories","Photo stories"],["people","People"],["brands","Brands"],["places","Places"],["org-blunt","Blunt"]];
@@ -234,7 +247,7 @@ const MODES=[["none","None"],["page","Page thumbnails"],["cut","Photo cut-outs"]
 const thumb=p=>mode==="none"||D.noimg.includes(p)?"":`<a class="rthumb" href="#host-${p}">${img(p)}</a>`;
 function vIssue(){
   const its=D.items.map(a=>ITEMS[a[0]]).filter(i=>!i.skip&&i.id!=="masthead");
-  const groups={all:()=>true,features:i=>["feature","interview","profile","news","column","promo"].includes(i.kind),photos:i=>["cover","photo","gallery"].includes(i.kind),ads:i=>i.kind==="ad"};
+  const groups={all:()=>true,features:i=>["feature","interview","profile","news","column","promo"].includes(i.kind),photos:i=>i.kind!=="ad"&&(["cover","photo","gallery"].includes(i.kind)||photoCount(i)>0),ads:i=>i.kind==="ad"};
   const labels={all:"Everything",features:"Articles",photos:"Photos",ads:"Ads"};
   const shown=its.filter(groups[itemFilter]);
   const staff=LIVE.filter(m=>m.item==="masthead"&&m.role.startsWith("staff:"));
