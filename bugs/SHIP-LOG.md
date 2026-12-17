@@ -4752,3 +4752,15 @@ Follow-up to #401. Places, Boards, Events and Brands rendered the mock-data seed
 - tsc: clean
 
 Password-protected Blunt Issue 4.0 pilot at /snowboarding/brands/blunt (route handlers + src/magazine-preview/blunt, gate in src/lib/magazine-preview.ts). Verified locally: gate states, assets, image modes, spreads, People > Shaun Palmer, burton brand page unaffected; next build traces all 114 preview files into both routes only. BLUNT_PREVIEW_PASSWORD set in Vercel by Jay; squash-merged 74ef496.
+
+## 2026-12-17 - Blunt preview visit tracking + unlock email (feature)
+- type: feature
+- pr: 404
+- branch: feat/blunt-preview-visit-tracking
+- ids: none
+- scope: blunt-magazine-preview-tracking
+- migration: none
+- status: merged
+- tsc: clean
+
+Follow-up to #403. Unlock/view/wrong-password on /snowboarding/brands/blunt write analytics_events rows (category content, blunt_preview_*) shown at /admin/activity, with Vercel geo + browser, no IP; each unlock emails jay@lineage.community. Anonymous blunt_preview_vid cookie links return visits. Verified locally: 3 rows written, email delivered (3 local test rows from Vancouver/Chrome on Mac remain in analytics_events).
