@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linestry magazine pilot</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="claude:search" content="Clickable prototype of how one indexed snowboard magazine issue could appear on Linestry. Browse the issue page, photo stories, people and brand pages built from the pilot index, and follow page links into a stand-in archive host viewer. Light interface with a magazine page reader. Also called a magazine archive demo or source intake preview.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Linestry light tokens (from globals.css). Layout: sticky app chrome, one centered column, cards on a near-white surface. */
+:root{--bg:#FFFFFF;--surface:#F6F6F5;--surface-2:#FAFAFA;--surface-active:#E7E5E4;--border:#E7E5E4;--fg:#1C1917;--muted:#78716C;--accent:#3B82F6;--accent-strong:#2563EB;--accent-tint:#EFF6FF;
+--story:#6d28d9;--event:#b45309;--board:#0284c7;--brand:#4338ca;--place:#15803d;--rider:#be123c;--warn:#b45309;--warn-tint:#FEF3C7;
+--host-bg:#1F2328;--host-panel:#2A2F36;--host-line:#3B424B;--host-fg:#E8EAED;--host-muted:#9AA3AE;
+--display:"Geologica",system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--display);font-weight:300;font-size:15px;line-height:1.5}
+a{color:var(--accent-strong);text-decoration:none}a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3{font-weight:800;line-height:1.15;margin:0;text-wrap:balance}
+img{max-width:100%;height:auto;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.proto{background:var(--fg);color:#fff;font-size:12.5px;padding:6px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.proto b{font-weight:600}
+.switch{display:flex;background:#3a3532;border-radius:999px;padding:2px}
+.switch a{color:#d6d3d1;padding:3px 12px;border-radius:999px;font-weight:500}
+.switch a.on{background:#fff;color:var(--fg)}
+.switch a:hover{text-decoration:none}
+
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border)}
+.nav .row{max-width:1040px;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:6px;overflow-x:auto}
+.nav .r1{height:48px;justify-content:space-between}
+.word{font-weight:800;font-size:20px;color:var(--fg);letter-spacing:-.01em}
+.word:hover{text-decoration:none}
+.r2{padding-bottom:8px!important}
+.tab{white-space:nowrap;padding:5px 12px;border-radius:999px;color:var(--muted);font-weight:500;font-size:13.5px}
+.tab:hover{background:var(--surface);text-decoration:none}
+.tab.on{background:var(--surface-active);color:var(--fg)}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 64px}
+
+.crumbs{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.head{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-bottom:22px}
+.head .cover{width:150px;flex:none;border-radius:6px;border:1px solid var(--border);overflow:hidden}
+.head .txt{flex:1;min-width:240px}
+.head h1{font-size:30px}
+.sub{color:var(--muted);margin-top:6px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+.stat b{display:block;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+h2{font-size:18px;margin:28px 0 12px}
+.note{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:13.5px;color:#44403C;max-width:70ch}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.fbtn{font:inherit;font-size:13px;font-weight:500;border:1px solid var(--border);background:var(--bg);color:var(--muted);padding:4px 11px;border-radius:999px;cursor:pointer}
+.fbtn.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:999px;padding:2px 9px 2px 7px;font-size:12.5px;font-weight:500;color:var(--fg);background:var(--bg);white-space:nowrap}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--muted))}
+.chip:hover{text-decoration:none;border-color:var(--c)}
+.chip small{color:var(--muted);font-weight:300}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.t-person{--c:var(--rider)}.t-org{--c:var(--brand)}.t-place{--c:var(--place)}.t-event,.t-video{--c:var(--event)}.t-board{--c:var(--board)}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;background:var(--surface-active);color:#57534E;white-space:nowrap}
+.tag.warn{background:var(--warn-tint);color:var(--warn)}
+.pg{display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;font-size:12px;border:1px solid var(--accent);color:var(--accent-strong);background:var(--accent-tint);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.pg:hover{text-decoration:none;background:var(--accent);color:#fff}
+
+.rows{border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.row{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:12px 14px;border-top:1px solid var(--border)}
+.row:first-child{border-top:0}
+.row h3{font-size:15px;font-weight:600}
+.row p{margin:3px 0 8px;color:#57534E;font-size:13.5px;max-width:70ch}
+.row .l{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.mrow{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:9px 14px;border-top:1px solid var(--border);font-size:13.5px}
+.mrow:first-child{border-top:0}
+.mrow .what{font-weight:500}
+.mrow .why{color:var(--muted)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-items:start}
+.card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(28,25,23,.05)}
+.card .ph{display:block;background:var(--surface)}
+.card .ph img{width:100%;height:auto}
+.card .b{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.card .src{font-size:12px;color:var(--story);font-weight:600}
+.card h3{font-size:16px}
+.card p{margin:0;font-size:13.5px;color:#57534E}
+.card .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--border);padding-top:9px;font-size:12.5px}
+.ask{font-size:12.5px;background:var(--warn-tint);color:#7c2d12;border-radius:8px;padding:6px 9px}
+.adcard .ph{aspect-ratio:4/3;overflow:hidden}
+.adcard .ph img{width:100%;height:100%;object-fit:cover;object-position:top}
+
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.pcard{display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:9px 11px;color:var(--fg)}
+.pcard:hover{text-decoration:none;border-color:var(--accent)}
+.av{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--surface);border:2px dashed var(--accent);color:var(--accent-strong)}
+.av.sq{border-radius:9px;border:2px solid var(--c);color:var(--c)}
+.av.big{width:72px;height:72px;font-size:22px}
+.pcard b{font-weight:600;display:block;line-height:1.2}
+.pcard span{font-size:12px;color:var(--muted)}
+.claim{margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.claim button{font:inherit;font-weight:600;font-size:13px;border:1px dashed var(--accent);background:var(--accent-tint);color:var(--accent-strong);border-radius:999px;padding:5px 13px}
+
+.imgsw{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);white-space:nowrap}
+.imgsw div{display:flex;border:1px solid var(--border);border-radius:999px;padding:2px;background:var(--surface)}
+.imgsw button{font:inherit;font-weight:500;font-size:12px;border:0;background:transparent;color:var(--muted);padding:3px 10px;border-radius:999px;cursor:pointer}
+.imgsw button.on{background:var(--fg);color:#fff}
+.card.th{display:grid;grid-template-columns:104px 1fr}
+.card.th .ph{border-right:1px solid var(--border)}
+.rthumb{width:64px;border:1px solid var(--border);border-radius:4px;overflow:hidden;display:block}
+.mrow.wt{grid-template-columns:64px 44px 1fr}
+.mrow .rthumb{width:44px}
+.pf{border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:14px;background:#fff}
+.pf .ban{height:92px;background:linear-gradient(160deg,#1e293b,#475569)}
+.pf .in{padding:0 18px 16px;text-align:center}
+.pf .av{margin:-36px auto 8px;background:#fff}
+.pf h1{font-size:26px}
+.pst{display:grid;grid-template-columns:repeat(4,1fr);background:var(--surface);border-radius:10px;margin-top:14px}
+.pst div{padding:10px 4px;border-left:1px solid var(--border)}.pst div:first-child{border-left:0}
+.pst b{display:block;font-weight:800;font-size:18px}.pst span{font-size:10.5px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;display:block}.pst small{font-size:11px;color:var(--muted)}
+.lk{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:10px;background:#fff}
+.lk b{font-weight:600;display:block}.lk span{font-size:12.5px;color:var(--muted)}
+.lk.new,.ent.new{border-color:var(--story);box-shadow:inset 3px 0 0 var(--story)}
+.newtag{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:#EDE9FE;color:var(--story);border-radius:4px;padding:1px 6px}
+.col{max-width:640px;margin:0 auto}
+.dec{font-weight:800;font-size:20px;margin:26px 0 10px;display:flex;justify-content:space-between;align-items:baseline}.dec small{font-weight:300;font-size:12px;color:var(--muted)}
+.ent{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff;display:grid;grid-template-columns:44px 1fr;gap:12px}
+.ent .yr{font-weight:800;color:var(--muted);font-size:13px}
+.ent h3{font-size:15px;font-weight:600}.ent p{margin:3px 0 0;font-size:13px;color:#57534E}
+.ent .meta{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:2px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ent .with{font-size:12.5px;color:var(--muted);margin-top:4px}
+.ent .rthumb{margin-top:8px;width:54px}
+.intro{border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:10px;background:#fff}.intro h3{font-size:11px;letter-spacing:.07em;color:var(--muted);margin-bottom:8px}.intro p{margin:0 0 8px;font-size:14px}.intro small{color:var(--muted)}
+.magsw{display:flex;gap:10px;align-items:center;justify-content:center;margin:4px 0 16px;font-size:13px}
+.col .card{margin-bottom:10px}
+/* stand-in archive host */
+.host{background:var(--host-bg);color:var(--host-fg);min-height:100vh;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:400}
+.host a{color:#8AB4F8}
+.hbar{background:var(--host-panel);border-bottom:1px solid var(--host-line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.hbar .sim{background:#F9AB00;color:#1F2328;font-weight:700;font-size:11px;border-radius:4px;padding:2px 7px;text-transform:uppercase;letter-spacing:.04em}
+.url{flex:1;min-width:220px;background:var(--host-bg);border:1px solid var(--host-line);border-radius:999px;padding:5px 14px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--host-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.url b{color:var(--host-fg);font-weight:400}
+.hmain{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;max-width:1180px;margin:0 auto;padding:18px 16px 60px}
+@media (max-width:860px){.hmain{grid-template-columns:1fr}}
+.viewer{display:flex;flex-direction:column;gap:10px;align-items:center}
+.vnav{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--host-muted)}
+.vnav a{border:1px solid var(--host-line);border-radius:6px;padding:4px 12px;color:var(--host-fg)}
+.vnav a:hover{background:var(--host-line);text-decoration:none}
+.vnav a.off{opacity:.35;pointer-events:none}
+.leaf{background:#111;border-radius:4px;box-shadow:0 8px 30px rgba(0,0,0,.5);overflow:hidden;max-width:100%}
+.spread{display:flex;justify-content:center;max-width:100%}
+.spread.stack{flex-direction:column}
+.spread>*{min-width:0;flex:0 1 auto}
+.spread img{max-height:80vh;width:auto;max-width:100%}
+.spread.stack img{max-height:44vh}
+.spread .cur{box-shadow:inset 0 0 0 3px #8AB4F8}
+.pglab{display:flex;justify-content:space-around;width:100%;font-size:12px;color:var(--host-muted)}
+.leaf .none{width:min(380px,42vw);aspect-ratio:3/4;display:grid;place-items:center;text-align:center;padding:24px;color:var(--host-muted);font-size:14px}
+.side{background:var(--host-panel);border:1px solid var(--host-line);border-radius:10px;padding:14px;align-self:start;font-size:13.5px}
+.side h2{font-size:12px;font-weight:700;margin:0 0 4px;text-transform:uppercase;letter-spacing:.05em;color:var(--host-muted)}
+.side h3{font-size:15px;font-weight:600;margin:10px 0 2px}
+.side .it{border-top:1px solid var(--host-line);padding:10px 0}
+.side .it:first-of-type{border-top:0}
+.side .chip{background:transparent;color:var(--host-fg);border-color:var(--host-line)}
+.side .chip small{color:var(--host-muted)}
+.side p{margin:4px 0 8px;color:var(--host-muted)}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:8px 16px;background:var(--host-panel);border-top:1px solid var(--host-line);position:sticky;bottom:0}
+.strip a{flex:none;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums;border:1px solid var(--host-line);border-radius:4px;padding:2px 7px;color:var(--host-muted)}
+.strip a.on{background:#8AB4F8;color:#1F2328;border-color:#8AB4F8;font-weight:700}
+.strip a.has{color:var(--host-fg)}
+@media (max-width:520px){.row{grid-template-columns:1fr}.head h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="proto"><span><b>Prototype.</b> Pilot data from one issue, Blunt Issue 4.0 (1995). Nothing here is live on Linestry.</span>
+<nav class="switch" aria-label="Which site"><a id="sw-l" href="#issue">Linestry</a><a id="sw-h" href="#host-1">Archive host</a></nav></div>
+<div id="app"><div class="wrap">Loading the pilot index…</div></div>
+<script>
+const $=s=>document.querySelector(s);
+const BASE=location.pathname.replace(/\/?$/,"/");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const slug=s=>s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const pad=n=>String(n).padStart(3,"0");
+const ISSUE="Blunt Issue 4.0";
+let D,ITEMS={},ENT={},LIVE=[];
+const KIND={cover:"Cover",ad:"Ad",masthead:"Staff",column:"Column",promo:"Promo",news:"News",feature:"Feature",interview:"Interview",photo:"Photo",profile:"Profile",gallery:"Photo section"};
+const TYPE={person:"People",org:"Brands",place:"Places",event:"Events",video:"Videos",board:"Boards"};
+function roleText(r,kind){
+  if(r==="rider")return kind==="ad"?"Rider in ad":"Pictured";
+  if(r==="photographer")return "Photo credit";
+  if(r.startsWith("staff:"))return "Staff: "+r.slice(6);
+  return ({writer:"Writer",subject:"Mentioned",brand:kind==="ad"?"Advertiser":"Brand",sponsor:"Named as sponsor",distributor:"Distributor",publisher:"Publisher",location:"Location",rode:"Board ridden",organizer:"Organizer",filmer:"Filmer",illustrator:"Illustrator",shop:"Shop",magazine:"Magazine",production:"Production company"})[r]||r;
+}
+const key=(t,n)=>t+"-"+slug(n);
+const eLink=(t,n,extra)=>`<a class="chip t-${t}" href="#${key(t,n)}">${esc(n)}${extra?` <small>${esc(extra)}</small>`:""}</a>`;
+const pg=p=>`<a class="pg" href="#host-${p}" title="Open page ${p} in the archive host">p${p} ↗</a>`;
+const img=(p,cls="")=>D.noimg.includes(p)?"":`<img class="${cls}" loading="lazy" src="${BASE}pages/p${pad(p)}.jpg" width="${D.dims[p][0]}" height="${D.dims[p][1]}" alt="Page ${p} of ${ISSUE}">`;
+const holdTag=m=>m.hold==="rumor"?`<span class="tag warn">as printed, unverified</span>`:m.hold==="spelling"?`<span class="tag warn">spelling to confirm</span>`:m.hold==="unresolved"?`<span class="tag warn">name to resolve</span>`:m.conf==="likely"?`<span class="tag warn">credit to confirm</span>`:"";
+
+function prep(){
+  D.items.forEach(a=>ITEMS[a[0]]={id:a[0],pages:a[1],first:+a[1].split("-")[0],kind:a[2],title:a[3],skip:a[4]==="skip",note:a[5]});
+  LIVE=D.mentions.map(a=>({item:a[0],page:a[1],type:a[2],role:a[3],name:a[4],printed:a[5],conf:a[6],hold:a[7],note:a[8]})).filter(m=>!ITEMS[m.item].skip);
+  LIVE.forEach(m=>{const k=key(m.type,m.name);(ENT[k]??={k,type:m.type,name:m.name,rows:[],printed:new Set()}).rows.push(m);if(m.printed)ENT[k].printed.add(m.printed)});
+  ENT["org-blunt"]??={k:"org-blunt",type:"org",name:"Blunt",rows:[],printed:new Set()};
+}
+const storiesFor=e=>D.stories.filter(s=>e.type==="person"?(s.riders.includes(e.name)||s.photographer===e.name):e.type==="place"&&s.place===e.name);
+const pagesOf=e=>new Set(e.rows.map(r=>r.page)).size;
+const initials=n=>n.replace(/"[^"]*"/g,"").split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+
+function storyCard(s){
+  const chips=s.riders.map(r=>eLink("person",r,"rider")).join("")+(s.photographer?eLink("person",s.photographer,"photo"):"")+(s.place&&ENT[key("place",s.place)]?eLink("place",s.place):"");
+  const pic=mode==="cut"?`<a class="ph" href="#host-${s.page}"><img loading="lazy" src="${BASE}stories/${s.id}.jpg" width="${s.w}" height="${s.h}" alt="${esc(s.title)}"></a>`:mode==="page"?`<a class="ph" href="#host-${s.page}">${img(s.page)}</a>`:"";
+  return `<article class="card ${mode==="page"?"th":""}">${pic}<div class="b">
+  <div class="src">Photo story · 1995</div><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p><div class="chips">${chips}</div>
+  ${s.photographer?"":`<div class="ask">Know who shot this? A member could add the photographer here.</div>`}
+  ${s.flag&&s.photographer?`<div class="ask">${esc(s.flag)}</div>`:""}
+  <div class="foot"><span>${ISSUE}, page ${s.page}</span><a href="#host-${s.page}">View page in the archive ↗</a></div></div></article>`;
+}
+function itemRow(it){
+  const ms=LIVE.filter(m=>m.item===it.id&&!m.role.startsWith("staff:")&&!(it.id==="masthead"));
+  const seen=new Set(),chips=[];
+  ms.forEach(m=>{const k=key(m.type,m.name);if(!seen.has(k)){seen.add(k);chips.push(eLink(m.type,m.name))}});
+  return `<div class="row"><div class="l">${pg(it.first)}<span class="tag">${KIND[it.kind]||it.kind}</span>${thumb(it.first)}</div><div><h3>${esc(it.title)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="chips">${chips.slice(0,28).join("")}${chips.length>28?`<span class="tag">+${chips.length-28} more</span>`:""}</div></div></div>`;
+}
+function shell(active,body){
+  const tabs=[["issue","The issue"],["stories","Photo stories"],["people","People"],["brands","Brands"],["places","Places"],["org-blunt","Blunt"]];
+  return `<header class="nav"><div class="row r1"><a class="word" href="#issue">Linestry</a><div class="imgsw"><span>Images on Linestry</span><div>${MODES.map(([k,l])=>`<button class="${mode===k?"on":""}" data-mode="${k}">${l}</button>`).join("")}</div></div></div>
+  <div class="row r2">${tabs.map(([h,l])=>`<a class="tab ${active===h?"on":""}" href="#${h}">${l}</a>`).join("")}</div></header><main class="wrap">${body}</main>`;
+}
+let itemFilter="all",peopleFilter="all",mode="cut";
+try{mode=localStorage.getItem("mag-pilot-images")||"cut"}catch(e){}
+const MODES=[["none","None"],["page","Page thumbnails"],["cut","Photo cut-outs"]];
+const thumb=p=>mode==="none"||D.noimg.includes(p)?"":`<a class="rthumb" href="#host-${p}">${img(p)}</a>`;
+function vIssue(){
+  const its=D.items.map(a=>ITEMS[a[0]]).filter(i=>!i.skip&&i.id!=="masthead");
+  const groups={all:()=>true,features:i=>["feature","interview","profile","news","column","promo"].includes(i.kind),photos:i=>["cover","photo","gallery"].includes(i.kind),ads:i=>i.kind==="ad"};
+  const labels={all:"Everything",features:"Articles",photos:"Photos",ads:"Ads"};
+  const shown=its.filter(groups[itemFilter]);
+  const staff=LIVE.filter(m=>m.item==="masthead"&&m.role.startsWith("staff:"));
+  const people=Object.values(ENT).filter(e=>e.type==="person").length,orgs=Object.values(ENT).filter(e=>e.type==="org").length-1;
+  return shell("issue",`<div class="crumbs"><a href="#org-blunt">Blunt</a> / Issues</div>
+  <div class="head">${mode==="none"?"":`<a class="cover" href="#host-1">${img(1)}</a>`}<div class="txt"><h1>${ISSUE}</h1>
+  <div class="sub">1995 · ${esc(D.issue.publisher)} · 98 pages · Cover: ${eLink("person","Shaun Palmer")} by ${eLink("person","Vance Fox")}</div>
+  <div class="stats"><div class="stat"><b>${its.length}</b><span>items indexed</span></div><div class="stat"><b>${people}</b><span>people</span></div><div class="stat"><b>${orgs}</b><span>brands and orgs</span></div><div class="stat"><b>${D.stories.length}</b><span>photo stories</span></div></div>
+  <div class="claim"><a class="pg" href="#host-1">Read the issue in the archive ↗</a><span>Every page number on this site opens that page at the archive host.</span></div></div></div>
+  <h2>Who made it</h2><div class="chips">${staff.map(m=>eLink("person",m.name,m.role.slice(6))).join("")}</div>
+  <h2>In this issue</h2><div class="filters">${Object.keys(groups).map(g=>`<button class="fbtn ${itemFilter===g?"on":""}" data-if="${g}">${labels[g]} ${its.filter(groups[g]).length}</button>`).join("")}</div>
+  <div class="rows">${shown.map(itemRow).join("")}</div>
+  <p class="sub" style="font-size:12.5px">Fiction, record reviews, two humor pieces and two skateboarding ads are in the index but not shown.</p>`);
+}
+function vStories(){
+  return shell("stories",`<h1 style="font-size:26px">Photo stories from ${ISSUE}</h1><p class="sub" style="max-width:70ch">Each credited photo becomes a story dated 1995. It lands on the timelines of the rider, the photographer and the place, and links back to the printed page. Use the Images switch above to compare text only, page thumbnails and photo cut-outs.</p>
+  <div class="grid" style="margin-top:18px">${D.stories.map(storyCard).join("")}</div>`);
+}
+function vList(type,tab){
+  let es=Object.values(ENT).filter(e=>e.type===type&&e.rows.length);
+  if(type==="org")es=es.concat(Object.values(ENT).filter(e=>["event","video","board"].includes(e.type)));
+  const roles=e=>new Set(e.rows.map(r=>r.role.startsWith("staff:")?"staff":r.role));
+  if(type==="person"&&peopleFilter!=="all")es=es.filter(e=>peopleFilter==="writer"?(roles(e).has("writer")||roles(e).has("staff")):roles(e).has(peopleFilter));
+  es.sort((a,b)=>(pagesOf(b)+storiesFor(b).length)-(pagesOf(a)+storiesFor(a).length)||a.name.localeCompare(b.name));
+  const f=type==="person"?`<div class="filters">${[["all","Everyone"],["rider","Riders"],["photographer","Photographers"],["writer","Writers and staff"]].map(([k,l])=>`<button class="fbtn ${peopleFilter===k?"on":""}" data-pf="${k}">${l}</button>`).join("")}</div>`:"";
+  const card=e=>{const n=pagesOf(e),s=storiesFor(e).length;return `<a class="pcard" href="#${e.k}"><span class="av ${e.type==="person"?"":"sq t-"+e.type}">${esc(initials(e.name))}</span><span><b>${esc(e.name)}</b><span>${e.type==="person"||e.type===type?"":TYPE[e.type].slice(0,-1)+" · "}${n} page${n===1?"":"s"}${s?` · ${s} photo stor${s===1?"y":"ies"}`:""}</span></span></a>`};
+  const title={person:"People in this issue",org:"Brands, events and boards in this issue",place:"Places in this issue"}[type];
+  return shell(tab,`<h1 style="font-size:26px">${title}</h1><p class="sub">${es.length} found. New names come in as unclaimed profiles, the same as podcast and video credits.</p><div style="margin-top:16px">${f}<div class="pgrid">${es.map(card).join("")}</div></div>`);
+}
+function vEntity(e){
+  const st=storiesFor(e),isP=e.type==="person";
+  const byItem={};e.rows.forEach(m=>(byItem[m.item]??=[]).push(m));
+  const ads=Object.keys(byItem).filter(i=>ITEMS[i].kind==="ad");
+  const roles=[...new Set(e.rows.map(r=>r.role.startsWith("staff:")?r.role.slice(6):({rider:"rider",photographer:"photographer",writer:"writer"})[r.role]).filter(Boolean))];
+  const tab={person:"people",org:"brands",place:"places"}[e.type]||"brands";
+  let h=`<div class="crumbs"><a href="#${tab}">${TYPE[e.type]}</a></div><div class="head"><span class="av big ${isP?"":"sq t-"+e.type}">${esc(initials(e.name))}</span><div class="txt"><h1>${esc(e.name)}</h1>
+  <div class="sub">${isP?(roles.length?esc(roles.join(", ")):"mentioned"):TYPE[e.type].slice(0,-1)}${e.rows.length?` · on ${pagesOf(e)} page${pagesOf(e)===1?"":"s"} of ${ISSUE}`:""}${e.printed.size?` · also printed as ${[...e.printed].map(esc).join(", ")}`:""}</div>
+  ${isP?`<div class="claim"><span class="tag">Unclaimed profile</span><button disabled title="Not active in this prototype">Is this you? Claim this profile</button><span>Not active in this prototype.</span></div>`:""}</div></div>`;
+  if(e.k==="org-blunt"){
+    h+=`<div class="note">Snowboard magazine, founded by Ken Block in 1993. Issue 4.0 is the first issue under the Big Brother owners, as its own intro page says.</div><h2>Issues</h2><div class="grid"><article class="card">${mode==="none"?"":`<a class="ph" href="#issue">${img(1)}</a>`}<div class="b"><h3>${ISSUE}</h3><p>1995 · 98 pages · ${D.stories.length} photo stories</p><div class="foot"><a href="#issue">Open the issue</a>${pg(1)}</div></div></article></div><p class="sub" style="font-size:12.5px;margin-top:14px">More issues appear here as they are indexed.</p>`;
+    return shell("org-blunt",h);
+  }
+  if(st.length)h+=`<h2>1995 · Photo stories</h2><div class="grid">${st.map(storyCard).join("")}</div>`;
+  if(e.type==="org"&&ads.length){
+    h+=`<h2>Ads in ${ISSUE}</h2><div class="grid">${ads.map(i=>{const it=ITEMS[i],riders=LIVE.filter(m=>m.item===i&&m.role==="rider");return `<article class="card adcard">${mode==="none"?"":`<a class="ph" href="#host-${it.first}">${img(it.first)}</a>`}<div class="b"><div class="src" style="color:var(--brand)">Ad · 1995</div><h3>${esc(it.title)}</h3>${riders.length?`<div class="chips">${riders.map(m=>eLink("person",m.name)).join("")}</div>`:""}<div class="foot"><span>${ISSUE}, page ${it.pages}</span><a href="#host-${it.first}">View page ↗</a></div></div></article>`}).join("")}</div>`;
+  }
+  if(isP&&ads.length){
+    const brands=[...new Set(ads.flatMap(i=>LIVE.filter(m=>m.item===i&&m.role==="brand").map(m=>m.name)))];
+    if(brands.length&&e.rows.some(r=>r.role==="rider"&&ITEMS[r.item].kind==="ad"))h+=`<h2>Appears in ads for</h2><div class="chips" style="margin-bottom:10px">${brands.map(b=>eLink("org",b)).join("")}</div><div class="note">An ad shows a rider next to a brand in 1995. It is kept as evidence, and it does not add a sponsorship to the timeline. Sponsors are for the rider, or members who know, to add.</div>`;
+  }
+  if(e.type==="org"&&e.rows.some(r=>r.role==="sponsor"||(r.role==="brand"&&ITEMS[r.item].kind==="ad")))h+=`<div class="note" style="margin-top:16px">Riders shown with this brand are evidence from print. No sponsorship claims are created from them. Members fill those in.</div>`;
+  if(e.rows.length)h+=`<h2>In ${ISSUE}</h2><div class="rows">${Object.keys(byItem).map(i=>{const it=ITEMS[i],ms=byItem[i],seen=new Set();return ms.filter(m=>{const k=m.page+m.role+m.note;return seen.has(k)?false:seen.add(k)}).map(m=>`<div class="mrow ${mode==="none"?"":"wt"}"><div>${pg(m.page)}</div>${mode==="none"?"":`<div>${thumb(m.page)}</div>`}<div><span class="what">${esc(roleText(m.role,it.kind))}</span> in <a href="#host-${it.first}">${esc(it.title)}</a> ${holdTag(m)}${m.note?`<div class="why">${esc(m.note)}</div>`:""}</div></div>`).join("")}).join("")}</div>`;
+  return shell(tab,h);
+}
+const SPREADS=[[1]].concat(Array.from({length:48},(_,i)=>[2*i+2,2*i+3]),[[98]]);
+const spreadOf=p=>SPREADS.find(s=>s.includes(p));
+const sLabel=s=>s.join("-");
+function vHost(p){
+  p=Math.min(98,Math.max(1,p|0));
+  const sp=spreadOf(p),i=SPREADS.indexOf(sp),prev=SPREADS[i-1],next=SPREADS[i+1];
+  const stack=sp.length===2&&sp.every(n=>D.dims[n][0]>D.dims[n][1]);
+  const leaf=n=>img(n,sp.length===2&&n===p?"":"")||`<div class="none">Page ${n} is left out of the prototype. It is a fiction page that is not indexed.</div>`;
+  const side=sp.map(n=>{
+    const its=Object.values(ITEMS).filter(it=>{const[a,b]=it.pages.split("-").map(Number);return n>=a&&n<=(b||a)});
+    const blocks=its.map(it=>{
+      const ms=LIVE.filter(m=>m.item===it.id&&m.page===n&&!m.role.startsWith("staff:")),seen=new Set();
+      const chips=ms.filter(m=>{const k=key(m.type,m.name);return seen.has(k)?false:seen.add(k)}).map(m=>eLink(m.type,m.name,roleText(m.role,it.kind).toLowerCase())).join("");
+      return chips?`<h3>${esc(it.title)}</h3><p>${KIND[it.kind]||it.kind} · pages ${it.pages}</p><div class="chips">${chips}</div>`:""}).join("");
+    return blocks?`<div class="it"><h2>Page ${n}</h2>${blocks}</div>`:""}).join("")||`<div class="it"><p>Nothing indexed on ${sp.length>1?"these pages":"this page"}.</p></div>`;
+  const st=D.stories.filter(s=>sp.includes(s.page));
+  const has=new Set(LIVE.map(m=>m.page));
+  return `<div class="host"><div class="hbar"><span class="sim">Simulated</span><div class="url">archive-host.example<b>/blunt/issue-4-0/pages/${sLabel(sp)}</b></div><a href="#issue">Back to Linestry</a></div>
+  <div class="hmain"><div class="viewer"><div class="vnav"><a class="${prev?"":"off"}" href="#host-${prev?prev[0]:1}">← Previous</a><span>${sp.length>1?"Pages":"Page"} ${sLabel(sp)} of 98</span><a class="${next?"":"off"}" href="#host-${next?next[0]:98}">Next →</a></div>
+  <div class="leaf"><div class="spread ${stack?"stack":""}">${sp.map(leaf).join("")}</div></div>${sp.length>1&&!stack?`<div class="pglab"><span>${sp[0]}</span><span>${sp[1]}</span></div>`:""}</div>
+  <aside class="side"><h2>From the Linestry index</h2><p>People, brands and places found on ${sp.length>1?"this spread":"this page"}. Each one opens its Linestry page.</p>${side}
+  ${st.length?`<div class="it"><h3>Photo story on Linestry</h3>${st.map(s=>`<p><a href="#stories">${esc(s.title)}</a></p>`).join("")}</div>`:""}
+  <div class="it"><p>This is a stand-in for the real archive. The host is not decided. Linestry stores one address per issue, so the links point wherever the scans end up.</p></div></aside></div>
+  <nav class="strip" aria-label="Spreads">${SPREADS.map(s=>`<a class="${s===sp?"on":s.some(n=>has.has(n))?"has":""}" href="#host-${s[0]}">${sLabel(s)}</a>`).join("")}</nav></div>`;
+}
+let magOn=true;
+function vPalmer(e){
+  const M=magOn, N=`<span class="newtag">New from Blunt</span>`;
+  const ent=(yr,meta,title,sub,extra="",cls="")=>`<div class="ent ${cls}"><div class="yr">${yr}</div><div><div class="meta">${meta}</div><h3>${title}</h3>${sub?`<p>${sub}</p>`:""}${extra}</div></div>`;
+  const fn=(when,title,who)=>ent("","Mentioned on FNRad Podcast · "+when,esc(title),esc(who),`<div class="with">Read the line →</div>`);
+  const fy=(n,eps,y)=>ent("","FNRad Podcast",`Talked about ${n} times in ${eps} FNRad Podcast episodes in ${y}`,"",`<div class="with">Show the ${eps} episodes</div>`);
+  const con=(y,name,how,wth)=>ent("’"+String(y).slice(2),"Contest · competed at · "+how,esc(name),"",wth?`<div class="with">With ${esc(wth)}</div>`:"");
+  const mem=(date,title,body,tags)=>ent("’86","Story · Jay Balmer · "+date,esc(title),esc(body),`<div class="chips" style="margin-top:8px">${tags}</div>`);
+  const mag=(yr,meta,title,sub,p)=>ent(yr,`${meta} ${N}`,esc(title),esc(sub),`<div class="with">${pg(p)} ${ISSUE}</div>${mode==="none"?"":thumb(p)}`,"new");
+  const st=D.stories.filter(s=>s.riders.includes("Shaun Palmer"));
+  const chip=(n)=>`<span class="chip t-person">${esc(n)}</span>`;
+  return shell("people",`<div class="crumbs"><a href="#people">People</a> / Shaun Palmer</div><div class="col">
+  <div class="magsw"><span>Compare his page</span><div class="filters" style="margin:0"><button class="fbtn ${M?"":"on"}" data-mag="0">As it is today</button><button class="fbtn ${M?"on":""}" data-mag="1">With Blunt Issue 4.0</button></div></div>
+  <div class="pf"><div class="ban"></div><div class="in"><span class="av big">SP</span><h1>Shaun Palmer</h1>
+  <div class="pst"><div><b>1</b><span>Boards</span><small>1 from FNRad</small></div><div><b>31</b><span>Places</span><small>31 from FNRad</small></div><div><b>18</b><span>Events</span><small>11 from FNRad</small></div><div><b>–</b><span>Riding</span><small>&nbsp;</small></div></div></div></div>
+  <div class="lk"><div><b>See Shaun's path in the FNRad Archive</b><span>185 stories across 90 episodes, year by year</span></div><span>→</span></div>
+  <div class="lk"><div><b>Shaun's graph across Linestry</b><span>${M?"191 stories: 185 from FNRad · 3 from magazines · 2 from members · 1 from videos":"188 stories: 185 from FNRad · 2 from members · 1 from videos"}</span></div><span>→</span></div>
+  ${M?`<a class="lk new" href="#issue" style="color:inherit;text-decoration:none"><div><b>Shaun in the magazines ${N}</b><span>Cover and interview in ${ISSUE}, 1995 · on 6 pages · 2 photo stories</span></div><span>→</span></a>`:""}
+  <div class="intro"><h3>FNRAD INTRODUCTION: SHAUN PALMER</h3><p>I don't follow hockey or baseball, so it'd be weird for me to say Shaun Palmer is snowboarding's Wayne Gretzky or Michael Jordan, so let me just say that Shaun Palmer is one of the most successful competitive pro snowboarders who ever lived. Shaun started snowboarding as Mini Shred, a beer swilling, pot smoking South Lake Tahoe skate punk kid who gave zero shits what anybody said. He won the Baker Banked Slalom twice before he was 20, and then he went on to compete for nearly 30 more years professionally.</p><small>Erik Traulsen introducing Shaun Palmer, FNRad Podcast Special, December 2016 · Watch at 0:27 ↗</small></div>
+  <div class="intro"><h3>THIS PROFILE HASN'T BEEN CLAIMED YET</h3><p style="font-size:13px;color:#57534E">Shaun Palmer exists in the graph because another member mentioned them. Added by Jay Balmer.</p></div>
+  <div class="intro"><h3>RESULTS · 8 RESULTS</h3><p style="font-size:13.5px">2nd · Air and Style, big air, 1994<br>3rd · 1991 US Open Snowboarding Championships, halfpipe<br>2nd · 1990 US Open Snowboarding Championships, halfpipe<br>1st · 1987 Mt. Baker Legendary Banked Slalom, pro men</p><small>Show all 8 results</small></div>
+  <div class="intro"><h3>APPEARS IN</h3><p style="font-size:13.5px">This Is Snowboarding · Rider · 1986${M?`<br><a href="#issue">${ISSUE}</a> · Cover and interview · 1995 ${N}`:""}</p></div>
+  <div class="dec">2020s <small>9 entries</small></div>
+  ${fn("S12 E4 · 1:15:46","Imitating his favorite riders","Peter Strom · 21 Oct 2026")}${fn("S11 E23 · 1:24:58","Contest beef with Shaun Palmer, Jimmy Scott and Terje","Brin Alexander · 15 Apr 2026")}${fn("S11 E12 · 10:26","The riders he watched growing up","Chris Steeves · 21 Jan 2026")}
+  ${fy(11,8,2025)}${fy(34,13,2024)}<p class="sub" style="font-size:12px;text-align:center">2023 to 2020 follow the same pattern on the live page.</p>
+  <div class="dec">2010s <small>6 entries</small></div>
+  ${fy(7,5,2019)}${fy(21,9,2018)}${ent("","FNRad Podcast · Episode · 13 Dec 2016","Palmer","Guest: Shaun Palmer",`<div class="with">See the episode → · Watch on YouTube ↗</div>`)}${fn("Special · 13:38","Selling a personality on top of the skills","Tom Burt · 23 Dec 2015")}
+  <div class="dec">1990s <small>${M?"8 entries":"3 entries"}</small></div>
+  ${M?mag("’95","Magazine · Cover","On the cover of Blunt Issue 4.0","Photo by Vance Fox.",1)
+    +mag("’95","Magazine · Interview","Shaun Palmer","Interview by Matt and Plip Goodman on his 11th year as a pro, his own company, and leaving South Lake Tahoe for the desert. Studio photos by Vance Fox, action photos by Justin Hostynek.",36)
+    +st.filter(s=>s.page!==1).map(s=>`<div style="position:relative">${storyCard(s)}</div>`).join("")
+    +mag("’95","Magazine · Ad","Palmer: Here's my first one","His own brand's ad, showing a homemade board marked made in 8th grade.",80)
+    +mag("’95","Magazine · News","Whiskey II filming in Tahoe","Named in the news column with Sean Johnson, Nathan Yant and Ian Ruhter.",26):""}
+  ${con(1994,"Air and Style","1994 · Documented","Reto Lamm, Bryan Iguchi")}${con(1991,"1991 US Open Snowboarding Championships","1991 · Documented","Tara Eberhard, Jimi Scott, Craig Kelly +3 more")}${con(1990,"1990 US Open Snowboarding Championships","1990 · Documented","Tara Eberhard, Craig Kelly, Jeff Brushie +3 more")}
+  <div class="dec">1980s <small>${M?"7 entries":"6 entries"}</small></div>
+  ${con(1987,"1987 Mt. Baker Legendary Banked Slalom","1987 · Documented","Sean \"SPUD\" Balmer, Jay Balmer, Amy Howat")}
+  ${mem("24 Mar 1986","1986 World Championships Breckenridge TV news","Linking up a video from Youtube of the 1986 World Championships",chip("Jay Balmer")+chip("Tom Sims")+chip("Shaun Palmer"))}
+  ${mem("15 Mar 1986","Damian and Palmer","Found a couple photos, I didn’t know. I was taking them too early until they were developed.",chip("Shaun Palmer")+chip("Damian Sanders"))}
+  ${con(1986,"1986 Snowboarding World Championships","1986 · Self-reported","Sean \"SPUD\" Balmer, Damian Sanders, Jay Balmer +3 more")}${con(1986,"1986 Mt. Baker Legendary Banked Slalom","1986 · Documented","")}${con(1986,"1986 US Open Snowboarding Championships","1986 · Documented","Andy Coghlan, James Klassen, Chris Forrest +3 more")}
+  ${M?mag("c.’84","Magazine · Told in his interview","Hitch-hiking to North Shore to ride Slide Mountain with Terry Kidwell","From the 1995 interview, where he places it about eleven years earlier. Dated the way a podcast story is dated, from what the teller said.",40):""}
+  <p class="sub" style="font-size:12px;text-align:center;margin-top:18px">Everything not marked New from Blunt is sample content copied from his live Linestry page on Dec 17, 2026. The FNRad rows are a selection.</p></div>`);
+}
+function render(){
+  const h=location.hash.slice(1)||"issue";let out;
+  const host=h.startsWith("host-");
+  if(host)out=vHost(+h.slice(5));
+  else if(h==="issue")out=vIssue();
+  else if(h==="stories")out=vStories();
+  else if(h==="people")out=vList("person","people");
+  else if(h==="brands")out=vList("org","brands");
+  else if(h==="places")out=vList("place","places");
+  else if(h==="person-shaun-palmer")out=vPalmer(ENT[h]);
+  else if(ENT[h])out=vEntity(ENT[h]);
+  else out=vIssue();
+  $("#app").innerHTML=out;
+  $("#sw-l").classList.toggle("on",!host);$("#sw-h").classList.toggle("on",host);
+  if(host){const on=$(".strip .on");on&&on.scrollIntoView({inline:"center",block:"nearest"})}
+  window.scrollTo(0,0);
+}
+document.addEventListener("click",e=>{
+  const a=e.target.closest("[data-if]"),b=e.target.closest("[data-pf]"),c=e.target.closest("[data-mode]");
+  if(c){mode=c.dataset.mode;try{localStorage.setItem("mag-pilot-images",mode)}catch(x){}const y=scrollY;render();scrollTo(0,y)}
+  if(a){itemFilter=a.dataset.if;const y=scrollY;render();scrollTo(0,y)}
+  if(b){peopleFilter=b.dataset.pf;render()}
+  const g=e.target.closest("[data-mag]");if(g){magOn=g.dataset.mag==="1";const y=scrollY;render();scrollTo(0,y)}
+});
+document.addEventListener("keydown",e=>{
+  const h=location.hash;if(!h.startsWith("#host-"))return;const p=+h.slice(6);
+  const i=SPREADS.indexOf(spreadOf(Math.min(98,Math.max(1,p))));
+  if(e.key==="ArrowRight"&&SPREADS[i+1])location.hash="host-"+SPREADS[i+1][0];
+  if(e.key==="ArrowLeft"&&SPREADS[i-1])location.hash="host-"+SPREADS[i-1][0];
+});
+addEventListener("hashchange",render);
+fetch(BASE+"data.json").then(r=>r.json()).then(d=>{D=d;prep();render()}).catch(()=>{$("#app").innerHTML='<div class="wrap">The pilot index did not load. Reload the page to try again.</div>'});
+</script>
+</body>
+</html>
