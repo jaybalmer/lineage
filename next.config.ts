@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
     "/opengraph-image": ["./src/app/fonts/Calendula-Bold.ttf"],
     // The FNRad Archive share card reads the same font from disk.
     "/fnrad/archive/og": ["./src/app/fonts/Calendula-Bold.ttf"],
+    // The password-protected magazine preview reads its page, data and scans
+    // from disk (src/magazine-preview/README.md). Globs, not literal segments,
+    // because brackets are character classes in these keys.
+    "/*/brands/blunt": ["./src/magazine-preview/blunt/**/*"],
+    "/*/brands/blunt/**": ["./src/magazine-preview/blunt/**/*"],
   },
   async redirects() {
     // The revenue-share explainer became the equity launch offer
