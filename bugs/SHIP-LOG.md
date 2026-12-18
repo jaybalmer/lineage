@@ -4788,3 +4788,15 @@ Follow-up to #403. "In this issue" Photos chip showed 3 (cover/photo/gallery kin
 - tsc: clean
 
 scripts/podcast-episode.mjs: `latest` (YouTube RSS, groups 16:9/4:3 double uploads, flags episodes missing from the catalog), `transcript` (ScriptHaul API, needs SCRIPTHAUL_API_KEY), `create` (episode row mirroring /api/admin/show-episode plus episode_label, private, idempotent). podcast-mentions skill gains Step 0. Used it to create Michi Albin S12E12 (evt_1797631978575_77zg8c). Transcript fetch untested end to end until a ScriptHaul key is added.
+
+## 2026-12-18 - Feature S12E12 Michi Albin on /fnrad (feature)
+- type: feature
+- pr: 407
+- branch: feat/fnrad-feature-s12e12
+- ids: none
+- scope: fnrad-featured-s12e12
+- migration: none
+- status: merged
+- tsc: clean
+
+FNRAD_CHALLENGE moved from S12E9 Pat Bridges to S12E12 Michi Albin. Episode evt_1797631978575_77zg8c made public (public_slug michi_albin__fnrad_s12e12) via data update before merge. Its 86 mentions are still drafts.
