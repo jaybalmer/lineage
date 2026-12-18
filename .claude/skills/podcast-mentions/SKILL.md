@@ -1,6 +1,6 @@
 ---
 name: podcast-mentions
-description: Turn a podcast episode transcript into a reviewable mention seed file, then import it into Linestry as draft mentions. Use when asked to index an episode, turn a transcript into mentions, pull the mentions out of an episode, or when a transcript is dropped in alongside a show and episode number.
+description: Turn a podcast episode into a reviewable mention seed file, then import it into Linestry as draft mentions. Finds the newest episode on the show's YouTube channel, fetches its timestamped transcript, and creates the episode row when it is missing. Use when asked to index an episode, do the new FNRad episode, turn a transcript into mentions, pull the mentions out of an episode, or when a transcript or YouTube link is dropped in alongside a show and episode number.
 ---
 
 # Podcast mentions: transcript to draft mentions
@@ -10,24 +10,69 @@ person, place, brand, board or event) with an optional timestamp and a short
 transcript excerpt. It surfaces on the episode page, on the mentioned entity's
 timeline, and on the public episode page once published.
 
-This skill covers the capture half: transcript in, reviewable seed file out,
-then an idempotent import that lands **drafts**. It never publishes anything and
-never writes to the database itself.
+This skill covers the capture half: episode and transcript in, reviewable seed
+file out, then an idempotent import that lands **drafts**. It never publishes
+anything. The only database writes are creating a missing episode (private) and
+the draft import, each on its own script.
 
-## Inputs
+## Step 0: find the episode, get the transcript, make sure the episode exists
 
-Ask for anything missing before starting:
+All three steps run through `scripts/podcast-episode.mjs` (local checkout only:
+it reads `.env.local`). The show is `--show fnrad` by default; other shows go in
+the `SHOWS` map at the top of the script (show org id + YouTube channel id).
 
-1. **The transcript text.** Pasted or attached. Do not fetch it: there is no
-   transcript or captions utility in this codebase, and a YouTube link is not a
-   transcript. If only a link is given, ask for the transcript alongside it.
-2. **The episode identity.** Either the `events.id`, or the show name plus the
-   episode number.
-3. **The media URL.** The YouTube watch URL, because timestamped links only seek
-   on YouTube.
+1. **Which episode.** If the user gave a YouTube link, use it. If they said
+   "the new episode" or gave nothing, list the channel:
 
-The episode must already exist in the app. If it does not, say so and point at
-the in-app authoring flow (Brands -> the show -> Add episode). Do not create it.
+   ```bash
+   node scripts/podcast-episode.mjs latest
+   ```
+
+   It reads YouTube's public RSS feed (no key), groups the channel's double
+   uploads (every FNRad episode goes up twice: a 16:9 video, which is the one
+   the catalog links, and a 4:3 copy) and marks each episode `in catalog` or
+   `NOT IN CATALOG`. Take the newest `NOT IN CATALOG` one unless the user named
+   another, and use the URL it prints (the 16:9 copy). Mention any other
+   episode that is missing from the catalog, so a skipped week gets noticed.
+
+2. **The transcript.** If the user attached or pasted one, use it. Otherwise:
+
+   ```bash
+   node scripts/podcast-episode.mjs transcript <youtube url>
+   ```
+
+   This calls the ScriptHaul API (`SCRIPTHAUL_API_KEY` in `.env.local`, free
+   tier 100 transcripts a month) and writes
+   `podcast-seeds/<date> - <title>.txt` as `[mm:ss] text` lines, the same shape
+   the scripthaul.com web tool produces. If the key is missing, say so and ask
+   the user to add one from api.scripthaul.com, or to drop in a transcript from
+   scripthaul.com by hand. Do not scrape captions from YouTube directly
+   (yt-dlp caption downloads get rate limited and are not a supported path).
+
+   A transcript the user drops into `~/Downloads` may be unreadable (macOS
+   blocks this app from that folder). Ask them to move it into
+   `podcast-seeds/`.
+
+3. **The episode row.**
+
+   ```bash
+   node scripts/podcast-episode.mjs create <youtube url>            # dry run
+   node scripts/podcast-episode.mjs create <youtube url> --apply --actor <profiles.id>
+   ```
+
+   Mirrors `POST /api/admin/show-episode`: name from the video title, date
+   from the upload date, `episode_number` and `episode_label` from the SxxEyy
+   in the title (S12E12 -> 1212, "S12E12"), media URL, community junction.
+   It is idempotent (same show + episode number, or the same video, is left
+   alone) and the episode is created **private**: making it public stays a
+   manual action on the episode page. Creating the episode for the episode the
+   user asked to index needs no extra confirmation; creating any other
+   (a backfill of a missed week) does. The actor is the user's profile id
+   (`MENTIONS_IMPORT_ACTOR_ID`, or pass `--actor`).
+
+If you are not in a checkout, fall back to asking for the transcript, the
+episode and the media URL, and point at the in-app authoring flow (Brands -> the
+show -> Add episode) for a missing episode.
 
 ## Step 1: find the stories, not the names
 
@@ -222,8 +267,9 @@ them: this workflow deliberately stops at draft.
 
 ## What this skill does not do
 
-- It does not write to the database. Only `scripts/import-mentions.mjs --apply`
-  does, and only when asked.
-- It does not publish mentions.
-- It does not create shows or episodes.
-- It does not fetch transcripts.
+- It does not write to the database except through
+  `scripts/podcast-episode.mjs create --apply` (a private episode row) and
+  `scripts/import-mentions.mjs --apply` (draft mentions), each only when asked
+  or as described above.
+- It does not publish mentions or make episodes public.
+- It does not create shows.
