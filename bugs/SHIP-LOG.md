@@ -4776,3 +4776,15 @@ Follow-up to #403. Unlock/view/wrong-password on /snowboarding/brands/blunt writ
 - tsc: clean
 
 Follow-up to #403. "In this issue" Photos chip showed 3 (cover/photo/gallery kinds only); now keeps every non-ad item with credited photos (11) and tags each row with its photo count. Photo stories count toward the narrowest item on their page (no double count of the Temple spread inside Europe). Verified in the browser locally.
+
+## 2026-12-18 - Podcast episode intake script (feature)
+- type: feature
+- pr: 406
+- branch: feat/podcast-episode-intake
+- ids: none
+- scope: podcast-episode-intake
+- migration: none
+- status: merged
+- tsc: clean
+
+scripts/podcast-episode.mjs: `latest` (YouTube RSS, groups 16:9/4:3 double uploads, flags episodes missing from the catalog), `transcript` (ScriptHaul API, needs SCRIPTHAUL_API_KEY), `create` (episode row mirroring /api/admin/show-episode plus episode_label, private, idempotent). podcast-mentions skill gains Step 0. Used it to create Michi Albin S12E12 (evt_1797631978575_77zg8c). Transcript fetch untested end to end until a ScriptHaul key is added.
