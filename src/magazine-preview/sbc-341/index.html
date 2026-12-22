@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowboard Canada Vol. 34.1 on Linestry (preview)</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Linestry light tokens (from globals.css). Layout: sticky app chrome, one centered column, cards on a near-white surface. */
+:root{--bg:#FFFFFF;--surface:#F6F6F5;--surface-2:#FAFAFA;--surface-active:#E7E5E4;--border:#E7E5E4;--fg:#1C1917;--muted:#78716C;--accent:#3B82F6;--accent-strong:#2563EB;--accent-tint:#EFF6FF;
+--story:#6d28d9;--event:#b45309;--board:#0284c7;--brand:#4338ca;--place:#15803d;--rider:#be123c;--warn:#b45309;--warn-tint:#FEF3C7;
+--host-bg:#1F2328;--host-panel:#2A2F36;--host-line:#3B424B;--host-fg:#E8EAED;--host-muted:#9AA3AE;
+--display:"Geologica",system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--display);font-weight:300;font-size:15px;line-height:1.5}
+a{color:var(--accent-strong);text-decoration:none}a:hover{text-decoration:underline}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3{font-weight:800;line-height:1.15;margin:0;text-wrap:balance}
+img{max-width:100%;height:auto;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.proto{background:var(--fg);color:#fff;font-size:12.5px;padding:6px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.proto b{font-weight:600}
+
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--border)}
+.nav .row{max-width:1040px;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:6px;overflow-x:auto}
+.nav .r1{height:48px;justify-content:space-between}
+.word{font-weight:800;font-size:20px;color:var(--fg);letter-spacing:-.01em}
+.word:hover{text-decoration:none}
+.r2{padding-bottom:8px!important}
+.tab{white-space:nowrap;padding:5px 12px;border-radius:999px;color:var(--muted);font-weight:500;font-size:13.5px}
+.tab:hover{background:var(--surface);text-decoration:none}
+.tab.on{background:var(--surface-active);color:var(--fg)}
+.wrap{max-width:1040px;margin:0 auto;padding:24px 16px 64px}
+
+.crumbs{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.head{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;margin-bottom:22px}
+.head .txt{flex:1;min-width:240px}
+.head h1{font-size:30px}
+.sub{color:var(--muted);margin-top:6px}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin-top:14px}
+.stat b{display:block;font-weight:800;font-size:20px;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted)}
+h2{font-size:18px;margin:28px 0 12px}
+.note{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:13.5px;color:#44403C;max-width:70ch}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.fbtn{font:inherit;font-size:13px;font-weight:500;border:1px solid var(--border);background:var(--bg);color:var(--muted);padding:4px 11px;border-radius:999px;cursor:pointer}
+.fbtn.on{background:var(--fg);color:#fff;border-color:var(--fg)}
+
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:999px;padding:2px 9px 2px 7px;font-size:12.5px;font-weight:500;color:var(--fg);background:var(--bg);white-space:nowrap}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--muted))}
+.chip:hover{text-decoration:none;border-color:var(--c)}
+.chip small{color:var(--muted);font-weight:300}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.t-person{--c:var(--rider)}.t-org{--c:var(--brand)}.t-place{--c:var(--place)}.t-event,.t-video{--c:var(--event)}.t-board{--c:var(--board)}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:1px 6px;background:var(--surface-active);color:#57534E;white-space:nowrap}
+.tag.warn{background:var(--warn-tint);color:var(--warn)}
+.pg{display:inline-block;font-variant-numeric:tabular-nums;font-weight:600;font-size:12px;border:1px solid var(--accent);color:var(--accent-strong);background:var(--accent-tint);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.pg:hover{text-decoration:none;background:var(--accent);color:#fff}
+
+.rows{border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.row{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:12px 14px;border-top:1px solid var(--border)}
+.row:first-child{border-top:0}
+.row h3{font-size:15px;font-weight:600}
+.row p{margin:3px 0 8px;color:#57534E;font-size:13.5px;max-width:70ch}
+.row .l{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.mrow{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:9px 14px;border-top:1px solid var(--border);font-size:13.5px}
+.mrow:first-child{border-top:0}
+.mrow .what{font-weight:500}
+.mrow .why{color:var(--muted)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-items:start}
+.card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(28,25,23,.05)}
+.card .b{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px}
+.card .src{font-size:12px;color:var(--story);font-weight:600}
+.card h3{font-size:16px}
+.card p{margin:0;font-size:13.5px;color:#57534E}
+.card .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--border);padding-top:9px;font-size:12.5px}
+.ask{font-size:12.5px;background:var(--warn-tint);color:#7c2d12;border-radius:8px;padding:6px 9px}
+
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.pcard{display:flex;gap:10px;align-items:center;border:1px solid var(--border);border-radius:10px;padding:9px 11px;color:var(--fg)}
+.pcard:hover{text-decoration:none;border-color:var(--accent)}
+.av{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--surface);border:2px dashed var(--accent);color:var(--accent-strong)}
+.av.sq{border-radius:9px;border:2px solid var(--c);color:var(--c)}
+.av.big{width:72px;height:72px;font-size:22px}
+.pcard b{font-weight:600;display:block;line-height:1.2}
+.pcard span{font-size:12px;color:var(--muted)}
+.claim{margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.claim button{font:inherit;font-weight:600;font-size:13px;border:1px dashed var(--accent);background:var(--accent-tint);color:var(--accent-strong);border-radius:999px;padding:5px 13px}
+
+.live{font-size:12.5px;font-weight:600}
+.tag.new{background:#EDE9FE;color:var(--story)}
+.pcard .tag{margin-top:3px}
+.nav .row{border-top:0}
+.row h3+.chips{margin-top:8px}
+@media (max-width:520px){.row{grid-template-columns:1fr}.row .l{flex-direction:row;flex-wrap:wrap}.head h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="proto"><span><b>Private preview.</b> One indexed issue, Snowboard Canada Vol. 34.1. Nothing here is live on Linestry, and no magazine pages or photos are copied: page links open the publisher's own flipbook.</span></div>
+<div id="app"><div class="wrap">Loading the index…</div></div>
+<script>
+const $=s=>document.querySelector(s);
+const BASE=location.pathname.replace(/\/?$/,"/");
+const ISSUE="Snowboard Canada Vol. 34.1",PAGES=68;
+const FLIP=p=>"https://sbcmedia.com/flipbook/?mag=SBC_SNOWBOARD&issue=341#page/"+p;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const slug=s=>s.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const key=(t,n)=>t+"-"+slug(n);
+const KIND={cover:"Cover",ad:"Ad",masthead:"Staff",column:"Column",contents:"Contents",news:"News",feature:"Feature",interview:"Interview",gallery:"Photo section",reviews:"Gear picks"};
+const TYPE={person:"Person",org:"Brand or crew",place:"Place",event:"Event",video:"Video",board:"Board"};
+const TAB={person:"people",place:"places"};
+let D,ITEMS={},ENT={},itemFilter="all",peopleFilter="all";
+
+function roleText(r,kind){
+  if(r.startsWith("staff:"))return "Staff: "+r.slice(6);
+  return ({rider:kind==="ad"?"Rider in ad":"Pictured",photographer:"Photographer",writer:"Writer",subject:"Mentioned",brand:kind==="ad"?"Advertiser":"Brand",sponsor:"Named as sponsor",publisher:"Publisher",location:"Location",organizer:"Organizer",illustrator:"Artist",designer:"Designer",shop:"Shop",crew:"Crew",team:"Team",featured:"Board featured"})[r]||r;
+}
+const out=(p,label,cls="")=>`<a class="${cls}" href="${esc(FLIP(p))}" target="_blank" rel="noopener noreferrer" title="Opens page ${p} on sbcmedia.com in a new tab">${label}</a>`;
+const pg=p=>out(p,`p${p} ↗`,"pg");
+const eLink=(t,n,extra)=>`<a class="chip t-${t}" href="#${key(t,n)}">${esc(n)}${extra?` <small>${esc(extra)}</small>`:""}</a>`;
+const tagFor=m=>m.hold==="spelling"?"spelling to confirm":m.hold==="unresolved"?"name to resolve":m.hold==="caption not printed"?"no printed caption":m.conf==="likely"?"to confirm":"";
+const holdTag=m=>tagFor(m)?`<span class="tag warn">${tagFor(m)}</span>`:"";
+const uniq=(ms,f)=>{const s=new Set();return ms.filter(m=>{const k=f(m);return s.has(k)?false:s.add(k)})};
+const plural=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
+
+function prep(){
+  D.items.forEach(([id,pages,kind,title,note])=>ITEMS[id]={id,pages,first:+pages.split("-")[0],kind,title,note});
+  D.ms=D.mentions.map(([item,page,type,role,name,printed,conf,hold,note])=>({item,page,type,role,name,printed,conf,hold,note}));
+  D.ms.forEach(m=>{const k=key(m.type,m.name),e=ENT[k]??={k,type:m.type,name:m.name,cat:D.catalog[m.type+"|"+m.name],rows:[],printed:new Set()};e.rows.push(m);if(m.printed)e.printed.add(m.printed)});
+}
+const photosFor=e=>D.photos.filter(s=>e.type==="person"?(s.rider===e.name||s.by.includes(e.name)):e.type==="place"&&s.place===e.name);
+const pagesOf=e=>new Set(e.rows.map(r=>r.page)).size;
+const initials=n=>n.split(/[\s-]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+const status=e=>e.cat?.s==="match"?`<span class="tag">On Linestry</span>`:e.cat?`<span class="tag warn">Match to confirm</span>`:`<span class="tag new">New to Linestry</span>`;
+const inItem=(it,p)=>{const [a,b]=it.pages.split("-").map(Number);return p>=a&&p<=(b||a)};
+const photosIn=it=>it.kind==="ad"?0:D.photos.filter(s=>inItem(it,s.page)).length;
+
+function shell(active,body){
+  const tabs=[["issue","The issue"],["photos","Photo credits"],["people","People"],["brands","Brands and more"],["places","Places"]];
+  return `<header class="nav"><div class="row r1"><a class="word" href="#issue">Linestry</a>${out(1,"Read the issue ↗","live")}</div>
+  <nav class="row r2" aria-label="Sections">${tabs.map(([h,l])=>`<a class="tab ${active===h?"on":""}" ${active===h?'aria-current="page"':""} href="#${h}">${l}</a>`).join("")}</nav></header><main class="wrap">${body}</main>`;
+}
+function photoCard(s){
+  return `<article class="card"><div class="b"><div class="src">Photo credit · 2026 issue</div><h3>${esc(s.rider)}</h3><p>${esc(s.about)}</p>
+  <div class="chips">${eLink("person",s.rider,"rider")}${s.by.map(n=>eLink("person",n,"photo")).join("")}${s.place?eLink("place",s.place):""}</div>
+  <div class="foot"><span>${ISSUE}, page ${s.page}</span>${out(s.page,"See the photo ↗")}</div></div></article>`;
+}
+function itemRow(it){
+  const n=photosIn(it),ms=uniq(D.ms.filter(m=>m.item===it.id),m=>key(m.type,m.name));
+  return `<div class="row"><div class="l">${pg(it.first)}<span class="tag">${KIND[it.kind]||it.kind}</span>${n?`<span class="tag">${plural(n,"photo")}</span>`:""}</div><div><h3>${esc(it.title)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="chips">${ms.map(m=>eLink(m.type,m.name)).join("")}</div></div></div>`;
+}
+function vIssue(){
+  const its=Object.values(ITEMS).filter(i=>i.id!=="masthead"),all=Object.values(ENT);
+  const G={all:["Everything",()=>true],articles:["Articles",i=>["feature","interview","column","news","reviews"].includes(i.kind)],photos:["Photos",i=>photosIn(i)>0],ads:["Ads",i=>i.kind==="ad"]};
+  const staff=uniq(D.ms.filter(m=>m.role.startsWith("staff:")),m=>m.name+m.role);
+  const live=all.filter(e=>e.cat?.s==="match").length;
+  return shell("issue",`<div class="crumbs">Snowboard Canada / Issues</div>
+  <div class="head"><div class="txt"><h1>${ISSUE}</h1>
+  <div class="sub">2026, dated from the 26/27 season printed inside · CJ Oyster Publishing · ${PAGES} pages</div>
+  <div class="chips" style="margin-top:8px">${eLink("person","Tosh Krauskopf","cover rider")}${eLink("person","Isami Kiyooka","cover photo")}</div>
+  <div class="stats">${[[its.length,"items indexed"],[all.filter(e=>e.type==="person").length,"people"],[all.filter(e=>e.type==="org").length,"brands and crews"],[all.filter(e=>e.type==="place").length,"places"],[D.photos.length,"photo credits"],[live,"already on Linestry"]].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("")}</div>
+  <div class="claim">${out(1,"Read the issue at Snowboard Canada ↗","pg")}<span>Every page number here opens that page in the publisher's flipbook.</span></div></div></div>
+  <h2>Who made it</h2><div class="chips">${staff.map(m=>eLink("person",m.name,m.role.slice(6))).join("")}</div>
+  <h2>In this issue</h2><div class="filters">${Object.entries(G).map(([g,[l,f]])=>`<button class="fbtn ${itemFilter===g?"on":""}" aria-pressed="${itemFilter===g}" data-if="${g}">${l} ${its.filter(f).length}</button>`).join("")}</div>
+  <div class="rows">${its.filter(G[itemFilter][1]).map(itemRow).join("")}</div>`);
+}
+function vPhotos(){
+  return shell("photos",`<h1 style="font-size:26px">Photo credits in ${ISSUE}</h1><p class="sub" style="max-width:70ch">Each photo with a named rider and photographer can sit on both of their timelines and link to the printed page. The photos themselves stay with the publisher.</p><div class="grid" style="margin-top:18px">${D.photos.map(photoCard).join("")}</div>`);
+}
+function vList(tab){
+  const types={people:["person"],places:["place"],brands:["org","board","event","video"]}[tab];
+  let es=Object.values(ENT).filter(e=>types.includes(e.type));
+  if(tab==="people"&&peopleFilter!=="all")es=es.filter(e=>e.rows.some(r=>peopleFilter==="writer"?(r.role==="writer"||r.role.startsWith("staff:")):r.role===peopleFilter));
+  es.sort((a,b)=>pagesOf(b)-pagesOf(a)||a.name.localeCompare(b.name));
+  const f=tab==="people"?`<div class="filters">${[["all","Everyone"],["rider","Riders"],["photographer","Photographers"],["writer","Writers and staff"]].map(([k,l])=>`<button class="fbtn ${peopleFilter===k?"on":""}" aria-pressed="${peopleFilter===k}" data-pf="${k}">${l}</button>`).join("")}</div>`:"";
+  const live=es.filter(e=>e.cat?.s==="match").length;
+  return shell(tab,`<h1 style="font-size:26px">${{people:"People",places:"Places",brands:"Brands, crews, boards, events and videos"}[tab]} in this issue</h1><p class="sub">${es.length} found, ${live} already on Linestry.</p><div style="margin-top:16px">${f}<div class="pgrid">${es.map(e=>`<a class="pcard" href="#${e.k}"><span class="av ${e.type==="person"?"":"sq t-"+e.type}">${esc(initials(e.name))}</span><span><b>${esc(e.name)}</b><span>${tab==="brands"?TYPE[e.type]+" · ":""}${plural(pagesOf(e),"page")}</span><br>${status(e)}</span></a>`).join("")}</div></div>`);
+}
+function vEntity(e){
+  const tab=TAB[e.type]||"brands",ph=photosFor(e);
+  const live=e.cat?.s==="match"?`<a class="live" href="${esc(e.cat.h)}" target="_blank" rel="noopener">See ${esc(e.cat.n)} on Linestry ↗</a>`:e.cat?`<span>May be <a href="${esc(e.cat.h)}" target="_blank" rel="noopener">${esc(e.cat.n)} ↗</a>, to be confirmed.</span>`:`<span>${e.type==="person"?"Would come in as an unclaimed profile they can claim.":"Would be added to the catalog after review."}</span>`;
+  const sponsor=e.rows.some(r=>r.role==="sponsor");
+  return shell(tab,`<div class="crumbs"><a href="#${tab}">Back to the list</a></div><div class="head"><span class="av big ${e.type==="person"?"":"sq t-"+e.type}">${esc(initials(e.name))}</span><div class="txt"><h1>${esc(e.name)}</h1>
+  <div class="sub">${TYPE[e.type]} · on ${plural(pagesOf(e),"page")} of ${ISSUE}${e.printed.size?` · also printed as ${[...e.printed].map(esc).join(", ")}`:""}</div>
+  <div class="claim">${status(e)}${live}</div></div></div>
+  ${ph.length?`<h2>Photo credits</h2><div class="grid">${ph.map(photoCard).join("")}</div>`:""}
+  <h2>In ${ISSUE}</h2><div class="rows">${uniq(e.rows,m=>m.item+m.page+m.role+m.note).sort((a,b)=>a.page-b.page).map(m=>{const it=ITEMS[m.item];return `<div class="mrow"><div>${pg(m.page)}</div><div><span class="what">${esc(roleText(m.role,it.kind))}</span> in ${esc(it.title)} ${holdTag(m)}${m.note?`<div class="why">${esc(m.note)}</div>`:""}</div></div>`}).join("")}</div>
+  ${sponsor?`<div class="note" style="margin-top:16px">A brand named next to a rider is kept as evidence from print. It does not add a sponsorship to anyone's timeline. That is for the rider to add.</div>`:""}`);
+}
+function render(){
+  const h=location.hash.slice(1)||"issue";
+  $("#app").innerHTML=h==="photos"?vPhotos():["people","places","brands"].includes(h)?vList(h):ENT[h]?vEntity(ENT[h]):vIssue();
+}
+document.addEventListener("click",ev=>{
+  const a=ev.target.closest("[data-if]"),b=ev.target.closest("[data-pf]");
+  if(!a&&!b)return;
+  if(a)itemFilter=a.dataset.if;else peopleFilter=b.dataset.pf;
+  const y=scrollY;render();scrollTo(0,y);
+  $(a?`[data-if="${itemFilter}"]`:`[data-pf="${peopleFilter}"]`).focus({preventScroll:true});
+});
+addEventListener("hashchange",()=>{render();scrollTo(0,0)});
+fetch(BASE+"data.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;prep();render()}).catch(()=>{$("#app").innerHTML='<div class="wrap">The index did not load. Reload the page to try again.</div>'});
+</script>
+</body>
+</html>

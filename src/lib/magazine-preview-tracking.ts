@@ -1,4 +1,4 @@
-// Visit tracking for the Blunt magazine preview (src/magazine-preview/README.md).
+// Visit tracking for the magazine previews (src/magazine-preview/README.md).
 // Each unlock, page view and wrong password becomes an analytics_events row
 // (category 'content', visible at /admin/activity), and each unlock also emails
 // Jay. Records time, rough location from Vercel's geo headers, and browser.
@@ -6,13 +6,9 @@
 import type { NextRequest } from "next/server"
 import { captureServerEvent } from "@/lib/analytics-server"
 import { EMAIL_REPLY_TO } from "@/lib/emails/shared-header"
+import type { MagazinePreview } from "@/lib/magazine-preview"
 
-export const VISITOR_COOKIE = "blunt_preview_vid"
-
-export type PreviewEvent =
-  | "blunt_preview_unlocked"
-  | "blunt_preview_viewed"
-  | "blunt_preview_wrong_password"
+export type PreviewEvent = "unlocked" | "viewed" | "wrong_password"
 
 interface VisitInfo {
   city: string | null
@@ -77,15 +73,16 @@ function placeLabel(info: VisitInfo): string {
 }
 
 export async function trackPreviewEvent(
+  preview: MagazinePreview,
   event: PreviewEvent,
   info: VisitInfo,
   visitorId: string | null,
 ): Promise<void> {
   await captureServerEvent({
     category: "content",
-    event,
+    event: `${preview.eventPrefix}_${event}`,
     props: { ...info, visitor_id: visitorId },
-    distinctId: visitorId ? `blunt-preview:${visitorId}` : null,
+    distinctId: visitorId ? `${preview.id}:${visitorId}` : null,
   })
 }
 
@@ -94,10 +91,14 @@ function escapeHtml(value: string): string {
 }
 
 /** Email Jay that someone got past the password. */
-export async function emailUnlock(info: VisitInfo, previewUrl: string): Promise<void> {
+export async function emailUnlock(
+  preview: MagazinePreview,
+  info: VisitInfo,
+  previewUrl: string,
+): Promise<void> {
   const key = process.env.RESEND_API_KEY
   if (!key) {
-    console.warn("blunt-preview: RESEND_API_KEY absent, unlock not emailed")
+    console.warn(`${preview.id}: RESEND_API_KEY absent, unlock not emailed`)
     return
   }
   const place = placeLabel(info)
@@ -118,14 +119,14 @@ export async function emailUnlock(info: VisitInfo, previewUrl: string): Promise<
       from: "Linestry <noreply@linestry.com>",
       to: "jay@lineage.community",
       replyTo: EMAIL_REPLY_TO,
-      subject: `Blunt preview opened: ${place}, ${info.browser}`,
-      html: `<p>Someone entered the password on the Blunt magazine preview.</p><ul>${lines
+      subject: `${preview.label} preview opened: ${place}, ${info.browser}`,
+      html: `<p>Someone entered the password on the ${preview.label} magazine preview.</p><ul>${lines
         .map((l) => `<li>${escapeHtml(l)}</li>`)
         .join("")}</ul><p><a href="${escapeHtml(previewUrl)}">${escapeHtml(previewUrl)}</a></p><p>Later page views are logged at /admin/activity (category: content).</p>`,
-      text: `Someone entered the password on the Blunt magazine preview.\n\n${lines.join("\n")}\n\n${previewUrl}\n\nLater page views are logged at /admin/activity (category: content).`,
+      text: `Someone entered the password on the ${preview.label} magazine preview.\n\n${lines.join("\n")}\n\n${previewUrl}\n\nLater page views are logged at /admin/activity (category: content).`,
     })
-    if (error) console.error("blunt-preview unlock email error:", error)
+    if (error) console.error(`${preview.id} unlock email error:`, error)
   } catch (err) {
-    console.error("blunt-preview unlock email threw:", err)
+    console.error(`${preview.id} unlock email threw:`, err)
   }
 }
