@@ -4800,3 +4800,15 @@ scripts/podcast-episode.mjs: `latest` (YouTube RSS, groups 16:9/4:3 double uploa
 - tsc: clean
 
 FNRAD_CHALLENGE moved from S12E9 Pat Bridges to S12E12 Michi Albin. Episode evt_1797631978575_77zg8c made public (public_slug michi_albin__fnrad_s12e12) via data update before merge. Its 86 mentions are still drafts.
+
+## 2026-12-22 - Snowboard Canada Vol. 34.1 magazine preview (feature)
+- type: feature
+- pr: 408
+- branch: feat/sbc-341-preview
+- ids: none
+- scope: sbc-341-magazine-preview
+- migration: none
+- status: merged
+- tsc: clean
+
+Password-protected preview at /snowboarding/brands/snowboard-canada/vol-34-1. Index only: page numbers link to the publisher's flipbook, no scans hosted (masthead needs written consent). Blunt's gate and routes moved into shared handlers (src/lib/magazine-preview-handlers.ts). Uses SBC_PREVIEW_PASSWORD, falling back to BLUNT_PREVIEW_PASSWORD. Production gate checked (401 locked); unlocked page checked locally only.
