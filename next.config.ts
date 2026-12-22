@@ -14,6 +14,8 @@ const nextConfig: NextConfig = {
     // because brackets are character classes in these keys.
     "/*/brands/blunt": ["./src/magazine-preview/blunt/**/*"],
     "/*/brands/blunt/**": ["./src/magazine-preview/blunt/**/*"],
+    "/*/brands/snowboard-canada/vol-34-1": ["./src/magazine-preview/sbc-341/**/*"],
+    "/*/brands/snowboard-canada/vol-34-1/**": ["./src/magazine-preview/sbc-341/**/*"],
   },
   async redirects() {
     // The revenue-share explainer became the equity launch offer
