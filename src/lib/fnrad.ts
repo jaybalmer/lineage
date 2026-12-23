@@ -119,10 +119,10 @@ export function hasChallengeGuest(guestId: string): boolean {
  *  are hidden when episodeSlug is null; turning them on later is an edit to
  *  these two lines and a deploy (D5 state 2, A8b). */
 export const FNRAD_CHALLENGE = {
-  guestId: "e810806d-7d24-4506-93e4-421d5e6cbb9c", // Michi Albin (people.id), set 2026-12-18
-  guestName: "Michi Albin", // display fallback if the node is unreadable
-  episodeSlug: "michi_albin__fnrad_s12e12" as string | null, // OPTIONAL. The episode's public_slug.
-  episodeLabel: "FNRad S12E12" as string | null, // OPTIONAL. What the hub kicker prints.
+  guestId: "2bd48494-ed69-4b4f-bbd3-7e9549ad0473", // Justin Hostynek (people.id), set 2026-12-23
+  guestName: "Justin Hostynek", // display fallback if the node is unreadable
+  episodeSlug: "justin_hostynek__fnrad_s12e13" as string | null, // OPTIONAL. The episode's public_slug.
+  episodeLabel: "FNRad S12E13" as string | null, // OPTIONAL. What the hub kicker prints.
 } as const
 
 // Ingemar Backman fbf34ae7-f056-4457-ad90-3be67adac0f1 stays pre-flighted (PR #235) and is available for a catch-up week.
