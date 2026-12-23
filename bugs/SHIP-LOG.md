@@ -4920,3 +4920,15 @@ Issue list on /snowboarding/brands/snowboard-canada, one page per issue under it
 - tsc: clean
 
 Brand and place pages list the magazine issues they appear in, articles before ads, via GET /api/magazine-mentions. Hidden when there are none, and on a magazine's own page. Board and event pages do not have it.
+
+## 2026-12-22 - Magazine issues on board and event pages (feature)
+- type: feature
+- pr: 416
+- branch: feat/magazine-board-event-tabs
+- ids: none
+- scope: magazine-board-event-section
+- migration: none
+- status: merged
+- tsc: clean
+
+Boards, event editions, event series and videos list the magazine issues they appear in, as a section below the podcast mentions (these pages have no tabs). Editions also get a jump card. First Vercel preview build failed on a Google Fonts download, unrelated to the change; the rebuild passed.
