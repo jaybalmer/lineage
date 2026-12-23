@@ -34,7 +34,7 @@ export function MagazineIssueList({ archive, issues, failed }: {
                   {i.date_label !== i.label && <span className="text-xs text-muted">{i.date_label}</span>}
                 </span>
                 {i.cover && <span className="mt-0.5 block truncate text-sm text-foreground">Cover: {i.cover}</span>}
-                <span className="mt-1 block text-xs text-muted">{i.articles} articles · {i.people} people</span>
+                <span className="mt-1 block text-xs text-muted">{i.articles} articles{i.photos > 0 && ` · ${i.photos} photos`} · {i.people} people</span>
               </CommunityLink>
             </li>
           ))}

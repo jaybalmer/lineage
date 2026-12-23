@@ -12,17 +12,20 @@ import { entityHref } from "@/lib/entity-links"
 import { ENTITY_DOT_CLASS, kindForObjectType } from "@/lib/entity-colors"
 import { cn } from "@/lib/utils"
 import { issueHref } from "@/lib/magazine-archives"
-import type { MagazineArchive, MagazineIssuePage, MagazinePageItem } from "@/lib/magazine-archives"
+import type { MagazineArchive, MagazineIssuePage, MagazinePageItem, MagazinePhoto, MagazinePhotoPerson } from "@/lib/magazine-archives"
 
 const KIND: Record<string, string> = {
   cover: "Cover", ad: "Ad", column: "Column", editorial: "Editorial", news: "News", feature: "Feature",
   interview: "Interview", gallery: "Photo section", photo: "Photo", reviews: "Gear",
 }
 
-type Filter = "articles" | "photos" | "ads" | "all"
+type Filter = "articles" | "photos" | "tricks" | "ads" | "all"
+const NONE = () => false
+/** Photos and Tricks are their own lists, counted separately. */
 const FILTERS: { key: Filter; label: string; test: (i: MagazinePageItem) => boolean }[] = [
   { key: "articles", label: "In this issue", test: (i) => i.kind !== "ad" },
-  { key: "photos", label: "Photo credits", test: (i) => i.photos > 0 },
+  { key: "photos", label: "Photos", test: NONE },
+  { key: "tricks", label: "Tricks", test: NONE },
   { key: "ads", label: "Ads", test: (i) => i.kind === "ad" },
   { key: "all", label: "Everything", test: () => true },
 ]
@@ -36,10 +39,17 @@ export function MagazineIssueView({ archive, issue }: { archive: MagazineArchive
   const [filter, setFilter] = useState<Filter>("articles")
   const shown = issue.items.filter(FILTERS.find((f) => f.key === filter)!.test)
   const articles = issue.items.filter((i) => i.kind !== "ad" && i.kind !== "cover").length
+  const trickPhotos = issue.photos.filter((p) => p.trick)
+  const textTricks = issue.items.flatMap((i) => i.tricks.map((t) => ({ ...t, from: i.title })))
+  const count = (f: (typeof FILTERS)[number]) =>
+    f.key === "photos" ? issue.photos.length
+      : f.key === "tricks" ? trickPhotos.length + textTricks.length
+        : issue.items.filter(f.test).length
   const facts = [
     issue.date_label !== issue.label ? issue.date_label : null,
     issue.page_count ? `${issue.page_count} pages` : null,
     plural(articles, "article"),
+    issue.photos.length ? plural(issue.photos.length, "photo") : null,
     `${plural(issue.people, "person").replace("persons", "people")} on Linestry`,
   ].filter(Boolean)
 
@@ -68,10 +78,14 @@ export function MagazineIssueView({ archive, issue }: { archive: MagazineArchive
         </a>
         <span className="text-xs text-muted">Every page number opens that page in the publisher&rsquo;s archive at {archive.host}.</span>
       </div>
+      <p className="mt-3 flex gap-4 text-xs text-muted">
+        <span className="flex gap-1.5"><span aria-hidden="true">✍️</span> Writer</span>
+        <span className="flex gap-1.5"><span aria-hidden="true">📷</span> Photographer</span>
+      </p>
 
       <div className="mb-3 mt-8 flex flex-wrap gap-1.5" role="group" aria-label="Show">
         {FILTERS.map((f) => {
-          const n = issue.items.filter(f.test).length
+          const n = count(f)
           if (!n) return null
           return (
             <button
@@ -90,8 +104,24 @@ export function MagazineIssueView({ archive, issue }: { archive: MagazineArchive
         })}
       </div>
 
+      {filter === "photos" && (
+        <p className="mb-3 text-sm text-muted">
+          What each photo shows and who is credited. The pictures are in the magazine: follow the page number to see one.
+        </p>
+      )}
+      {filter === "tricks" && <p className="mb-3 text-sm text-muted">Tricks as the magazine names them, in captions and in the text.</p>}
       <ol className="divide-y divide-border-default overflow-hidden rounded-xl border border-border-default bg-surface">
         {shown.map((it) => <ItemRow key={it.item_id} item={it} />)}
+        {(filter === "photos" ? issue.photos : filter === "tricks" ? trickPhotos : []).map((p) => <PhotoRow key={p.photo_id} photo={p} />)}
+        {filter === "tricks" && textTricks.map((t, n) => (
+          <li key={`t${n}`} className="flex items-start justify-between gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-base font-bold leading-snug text-foreground">{t.trick}</div>
+              <p className="mt-0.5 text-sm text-muted">{[t.who, `in ${t.from}`].filter(Boolean).join(" · ")}</p>
+            </div>
+            <PageLink page={String(t.page)} url={t.page_url} />
+          </li>
+        ))}
       </ol>
 
       <nav className="mt-6 flex justify-between gap-4 text-sm" aria-label="Other issues">
@@ -109,6 +139,42 @@ export function MagazineIssueView({ archive, issue }: { archive: MagazineArchive
   )
 }
 
+function PageLink({ page, url }: { page: string; url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Open page ${page} in the magazine`}
+      className="flex min-h-9 flex-shrink-0 items-center whitespace-nowrap text-xs font-semibold text-accent-strong hover:underline"
+    >
+      p. {page} ↗
+    </a>
+  )
+}
+
+function PhotoRow({ photo }: { photo: MagazinePhoto }) {
+  const tags = [photo.is_ad && "In an ad", photo.sport === "skateboard" && "Skateboarding", photo.place].filter(Boolean)
+  return (
+    <li className="px-4 py-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          {photo.trick && <div className="text-xs font-semibold text-accent-strong">{photo.trick}</div>}
+          <div className="text-sm font-semibold leading-snug text-foreground">{photo.title}</div>
+          {tags.length > 0 && <p className="mt-0.5 text-xs text-muted">{tags.join(" · ")}</p>}
+        </div>
+        <PageLink page={String(photo.page)} url={photo.page_url} />
+      </div>
+      {photo.riders.length + photo.photographers.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {photo.riders.map((p) => <PersonChip key={`r${p.name}`} person={{ ...p, photographer: false }} />)}
+          {photo.photographers.map((p) => <PersonChip key={`p${p.name}`} person={{ ...p, photographer: true }} />)}
+        </div>
+      )}
+    </li>
+  )
+}
+
 function ItemRow({ item }: { item: MagazinePageItem }) {
   const [open, setOpen] = useState(false)
   const total = item.people.length + item.links.length
@@ -121,19 +187,11 @@ function ItemRow({ item }: { item: MagazinePageItem }) {
         <div className="min-w-0">
           <div className="text-[11px] font-medium text-muted">
             {KIND[item.kind] ?? "Article"}
-            {item.photos > 0 && item.kind !== "photo" && ` · ${plural(item.photos, "photo credit")}`}
+            {item.photos > 0 && item.kind !== "photo" && ` · ${plural(item.photos, "photo")}`}
           </div>
           <h2 className="mt-0.5 text-base font-bold leading-snug text-foreground">{item.title}</h2>
         </div>
-        <a
-          href={item.page_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`Open page ${item.page_label} in the magazine`}
-          className="flex min-h-9 flex-shrink-0 items-center whitespace-nowrap text-xs font-semibold text-accent-strong hover:underline"
-        >
-          p. {item.page_label} ↗
-        </a>
+        <PageLink page={item.page_label} url={item.page_url} />
       </div>
       {item.note && <p className="mt-1 text-sm leading-relaxed text-muted">{item.note}</p>}
       {total > 0 && (
@@ -151,19 +209,19 @@ function ItemRow({ item }: { item: MagazinePageItem }) {
   )
 }
 
-function PersonChip({ person }: { person: MagazinePageItem["people"][number] }) {
+function PersonChip({ person }: { person: MagazinePhotoPerson & { photographer: boolean; writer?: boolean } }) {
   const href = usePersonHref()
   const people = useLineageStore((s) => s.catalog.people)
-  const known = useMemo(() => people.some((p) => p.id === person.id), [people, person.id])
+  const known = useMemo(() => person.id !== null && people.some((p) => p.id === person.id), [people, person.id])
   const inner = (
     <>
-      {person.photographer
-        ? <span role="img" aria-label="Photographer">📷</span>
-        : <span aria-hidden="true" className={cn("h-1.5 w-1.5 flex-shrink-0 rounded-full", ENTITY_DOT_CLASS.rider)} />}
+      {person.writer && <span role="img" aria-label="Writer" title="Writer">✍️</span>}
+      {person.photographer && <span role="img" aria-label="Photographer" title="Photographer">📷</span>}
+      {!person.writer && !person.photographer && <span aria-hidden="true" className={cn("h-1.5 w-1.5 flex-shrink-0 rounded-full", ENTITY_DOT_CLASS.rider)} />}
       <span className="truncate">{person.name}</span>
     </>
   )
-  return known
+  return known && person.id
     ? <Link href={href(person.id)} className={cn(CHIP, "transition-colors hover:bg-surface-hover")}>{inner}</Link>
     : <span className={CHIP}>{inner}</span>
 }

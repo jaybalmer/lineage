@@ -36,7 +36,26 @@ export interface MagazineIssueSummary {
   /** The cover line, e.g. "Tosh Krauskopf", when the index names one. */
   cover: string | null
   articles: number
+  photos: number
   people: number
+}
+
+/** A name as printed. The id is null when the person is not on Linestry. */
+export interface MagazinePhotoPerson { id: string | null; name: string }
+
+/** Facts about one photo in the issue. The picture itself is never stored. */
+export interface MagazinePhoto {
+  photo_id: string
+  title: string
+  page: number
+  page_url: string
+  is_ad: boolean
+  sport: string
+  riders: MagazinePhotoPerson[]
+  photographers: MagazinePhotoPerson[]
+  place: string
+  /** Only as the magazine prints it. */
+  trick: string
 }
 
 export type MagazineLinkType = "org" | "place" | "board" | "event"
@@ -48,10 +67,12 @@ export interface MagazinePageItem {
   note: string
   page_label: string
   page_url: string
-  people: { id: string; name: string; photographer: boolean }[]
+  people: { id: string; name: string; photographer: boolean; writer: boolean }[]
   links: { type: MagazineLinkType; id: string; name: string }[]
-  /** Photo credits on Linestry for this item. */
+  /** Photos listed for this item. */
   photos: number
+  /** Tricks named in the text, as printed. */
+  tricks: { trick: string; who: string; page: number; page_url: string }[]
 }
 
 export interface MagazineIssuePage {
@@ -62,6 +83,7 @@ export interface MagazineIssuePage {
   issue_url: string
   people: number
   items: MagazinePageItem[]
+  photos: MagazinePhoto[]
   newer: { public_slug: string; label: string } | null
   older: { public_slug: string; label: string } | null
 }
