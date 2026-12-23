@@ -53,7 +53,7 @@ const people = csv("mentions.csv").filter((r) => r.entity_type === "person" && s
 const open = people.filter((r) => !r.hold && r.confidence === "verified")
 
 const SKIP_KINDS = new Set(["masthead", "contents", "cover"])
-const NOT_PICTURED = /team list|named in the intro|ambassador|present the series/
+const NOT_PICTURED = /listed as rider in|film cast|team list|named in the intro|ambassador|present the series/
 const PRIVATE_PHOTO = /family photo/
 const isBio = (item) => /^Contributors\b/.test(item.title)
 // "photo of A and B" and "photo of A and photo of B" name two people.
