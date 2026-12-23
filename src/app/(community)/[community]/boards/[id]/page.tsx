@@ -16,6 +16,7 @@ import { supabase } from "@/lib/supabase"
 import { clearBoardImageCache } from "@/hooks/use-board-image"
 import { StoryCard as RichStoryCard } from "@/components/feed/story-card"
 import { EntityMentions } from "@/components/feed/entity-mentions"
+import { EntityMagazines } from "@/components/magazines/entity-magazines"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { SignInPrompt } from "@/components/ui/sign-in-prompt"
 import { BrandMark } from "@/components/ui/brand-mark"
@@ -915,6 +916,7 @@ function BoardPageInner({ params }: { params: Promise<{ community: string; id: s
             </div>
 
             <EntityMentions subjectType="board" subjectId={board.id} />
+            <EntityMagazines key={board.id} type="board" id={board.id} />
 
             {/* ── Links ─────────────────────────────────────────────────────── */}
             <div>

@@ -1,18 +1,22 @@
 "use client"
 
-// The magazine issues a brand or place appears in. Renders nothing when there
+// The magazine issues a brand, place, board or event appears in. Renders nothing when there
 // are none. Facts and links only, like every other magazine surface.
 
 import { useEffect, useState } from "react"
 import { CommunityLink } from "@/components/ui/community-link"
+import { cn } from "@/lib/utils"
 import type { MagazineEntityIssue, MagazineEntityType } from "@/lib/magazine-archives"
 
 const INITIAL_ISSUES = 8
 const PREVIEW = 3
 
-export function EntityMagazines({ type, id, onCount }: {
+export function EntityMagazines({ type, id, onCount, anchor, className }: {
   type: MagazineEntityType
   id: string
+  /** Element id for the section, so a page can jump to it. */
+  anchor?: string
+  className?: string
   /** Number of issues, once known. */
   onCount?: (count: number) => void
 }) {
@@ -37,7 +41,7 @@ export function EntityMagazines({ type, id, onCount }: {
   if (!issues.length) return null
   const shown = showAll ? issues : issues.slice(0, INITIAL_ISSUES)
   return (
-    <section>
+    <section id={anchor} className={cn("scroll-mt-40", className)}>
       <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted">In the magazines</h2>
       {shown.map((i) => <IssueCard key={i.slug} issue={i} />)}
       {issues.length > INITIAL_ISSUES && !showAll && (

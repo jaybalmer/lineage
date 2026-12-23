@@ -24,7 +24,8 @@ import { EditEventModal } from "@/components/ui/edit-event-modal"
 import { EpisodeView } from "@/components/events/episode-page"
 import { VideoView } from "@/components/events/video-page"
 import { EntityMentions } from "@/components/feed/entity-mentions"
-import { parseYouTubeId, formatEventDateRange } from "@/lib/utils"
+import { EntityMagazines } from "@/components/magazines/entity-magazines"
+import { cn, parseYouTubeId, formatEventDateRange } from "@/lib/utils"
 
 const EVENT_PREDICATES = ["competed_at", "spectated_at", "organized_at"] as const
 
@@ -829,6 +830,8 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
   // Published podcast mentions of this edition, reported by EntityMentions so
   // the jump cards can show a count. null until the read lands.
   const [mentionCount, setMentionCount] = useState<number | null>(null)
+  // Magazine issues this edition is in; its jump card shows only when there are some.
+  const [magazineCount, setMagazineCount] = useState(0)
   const { addClaim } = useLineageStore()
 
   // Fetch stories for event instances (not series)
@@ -1034,7 +1037,7 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
 
           {/* Jump cards: stories lead the page, so the long rider roster and
               the podcast mention list sit below them, reachable from here. */}
-          <div className="grid grid-cols-3 gap-2 mb-8">
+          <div className={cn("grid gap-2 mb-8", magazineCount > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3")}>
             <JumpCard label={eventStories.length === 1 ? "story" : "stories"} value={eventStories.length} target="event-stories" />
             <JumpCard label={totalAttendees === 1 ? "rider" : "riders"} value={totalAttendees} target="event-riders" />
             <JumpCard
@@ -1043,6 +1046,9 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
               target="event-mentions"
               disabled={mentionCount === 0}
             />
+            {magazineCount > 0 && (
+              <JumpCard label={magazineCount === 1 ? "magazine issue" : "magazine issues"} value={magazineCount} target="event-magazines" />
+            )}
           </div>
 
           {/* Stories */}
@@ -1113,6 +1119,14 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
             subjectType="event"
             subjectId={instance.id}
             onCount={setMentionCount}
+            className="mb-8"
+          />
+          <EntityMagazines
+            key={instance.id}
+            type="event"
+            id={instance.id}
+            anchor="event-magazines"
+            onCount={setMagazineCount}
             className="mb-8"
           />
 
@@ -1240,6 +1254,8 @@ function EventPageInner({ params }: { params: Promise<{ community: string; id: s
             ))
           )}
         </div>
+
+        <EntityMagazines key={series!.id} type="event" id={series!.id} className="mt-8" />
       </div>
 
       {showAddEdition && (

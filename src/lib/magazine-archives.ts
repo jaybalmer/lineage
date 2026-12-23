@@ -66,10 +66,11 @@ export interface MagazineIssuePage {
   older: { public_slug: string; label: string } | null
 }
 
-/** Entity pages that list their magazine appearances. */
-export type MagazineEntityType = "org" | "place"
+/** Entity pages that list their magazine appearances. An event is an edition,
+ *  a video or a whole series: the index uses one type for all three. */
+export type MagazineEntityType = MagazineLinkType
 
-/** One issue a brand or place appears in, articles before ads. */
+/** One issue an entity appears in, articles before ads. */
 export interface MagazineEntityIssue {
   slug: string
   title: string
