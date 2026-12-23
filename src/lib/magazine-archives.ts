@@ -65,3 +65,16 @@ export interface MagazineIssuePage {
   newer: { public_slug: string; label: string } | null
   older: { public_slug: string; label: string } | null
 }
+
+/** Entity pages that list their magazine appearances. */
+export type MagazineEntityType = "org" | "place"
+
+/** One issue a brand or place appears in, articles before ads. */
+export interface MagazineEntityIssue {
+  slug: string
+  title: string
+  date_label: string
+  /** Unprefixed: wrap in <CommunityLink>. */
+  href: string
+  items: { item_id: string; kind: string; title: string; page_label: string; page_url: string }[]
+}
