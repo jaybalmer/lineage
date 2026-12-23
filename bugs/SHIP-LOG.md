@@ -4932,3 +4932,15 @@ Brand and place pages list the magazine issues they appear in, articles before a
 - tsc: clean
 
 Boards, event editions, event series and videos list the magazine issues they appear in, as a section below the podcast mentions (these pages have no tabs). Editions also get a jump card. First Vercel preview build failed on a Google Fonts download, unrelated to the change; the rebuild passed.
+
+## 2026-12-22 - 109 vintage board models and 9 brands added to the catalog (data)
+- type: feature
+- pr: none
+- branch: none (data load)
+- ids: none
+- scope: catalog-ism-guide-boards
+- migration: none
+- status: merged
+- tsc: n/a
+
+Boards from the 1987 to 1991 International Snowboard Magazine buyer's guides that were not in the catalog, one row per model at its earliest guide year (year_basis earliest_sourced, community_status unverified). No link stored, at Jay's request; sources names the magazine and guide year. All rows carry external_ref ism-guide:*, so the load can be found or reversed. Brands added: Jack's, Dynastar, Fischer, Ground Zero Snowboards (an existing "Ground Zero" is a shop), Snurfer, Mboo, Miller, Dynamic, Kneissl. Not changed: Kemper "Race T 80" (1989) is a misreading of "Race 180".
