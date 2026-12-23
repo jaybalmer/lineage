@@ -785,7 +785,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
         {/* Sparse-ghost empty state (B-2): an unclaimed profile with nothing in
             the feed body would otherwise show a blank. Reframe it as an
             invitation to help fill in their history. */}
-        {!isCurrentUser && isInvitableNodeStatus(person.node_status) && personClaims.length === 0 && stories.length === 0 && mentions.length === 0 && mentionYears.length === 0 && episodes.length === 0 && results.length === 0 && credits.length === 0 && introductions.length === 0 ? (
+        {!isCurrentUser && isInvitableNodeStatus(person.node_status) && personClaims.length === 0 && stories.length === 0 && mentions.length === 0 && mentionYears.length === 0 && episodes.length === 0 && results.length === 0 && credits.length === 0 && introductions.length === 0 && magazines.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-default p-6 text-center">
             <p className="text-sm font-semibold text-foreground mb-1">Nothing here yet</p>
             <p className="text-xs text-muted leading-relaxed max-w-sm mx-auto">
