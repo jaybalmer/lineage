@@ -4896,3 +4896,15 @@ Jay approved both review lists. Linked 46 likely matches and added 377 unclaimed
 - tsc: clean (no code change)
 
 Billy Pelchat, Jérémie Perreault, Drae Glover and Jon Martin added as their own unclaimed profiles. Jay decided not to link them to Amalia Pelchat, Jay Perreault, Drew Glover and John Martin. Totals: 2,698 credits, 689 people.
+
+## 2026-12-22 - Public Snowboard Canada archive, all 18 issues (feature)
+- type: feature
+- pr: 414
+- branch: feat/magazine-archive
+- ids: none
+- scope: magazine-archive-public
+- migration: 20261222000003_magazine_archive.sql (SAFE, applied and verified before merge)
+- status: merged
+- tsc: clean
+
+Issue list on /snowboarding/brands/snowboard-canada, one page per issue under it, /snowboard-canada redirects there. Facts and page links only. Profiles gain an "in the magazines" card; magazine cards link to the issue page. Data load: 604 articles, ads and sections with 1,298 brand, place, board and event links. Six articles kept out (memorials, an injury story, minors). The password-protected Vol. 34.1 preview is gone; Blunt stays gated.
