@@ -4,11 +4,15 @@ import { requireAuth, getServiceClient } from "@/lib/auth"
 import { captureServerEvent } from "@/lib/analytics-server"
 import { invalidateStoryGraph } from "@/lib/story-graph-invalidate"
 import { fireTagEvents } from "@/lib/invite-tracking-server"
-import { pairStoryRiderTagEvents, isAsserterGloballyBlocked } from "@/lib/tag-events"
+import { pairStoryRiderTagEvents, isAsserterGloballyBlocked, setStoryRiderCredit } from "@/lib/tag-events"
+import { isStoryCredit } from "@/lib/photo-credits"
 import { awardContributionTokens, reverseContributionTokens } from "@/lib/tokens"
 
 // POST   /api/stories/[id]/connections — any signed-in member connects a
 //        rider, place, event, or brand to a public (or shared) story.
+//        A rider may carry `credit` (rider | photographer | both).
+// PATCH  /api/stories/[id]/connections: change a tagged person's credit. The
+//        person themselves, whoever tagged them, the author, or an editor.
 // DELETE /api/stories/[id]/connections?type=&entity_id= — the adder, the
 //        story author, or an editor removes a community connection.
 //
@@ -72,6 +76,7 @@ export async function POST(
         { status: 400 },
       )
     }
+    const credit = isStoryCredit(payload?.credit) ? payload.credit : "rider"
 
     const db = getServiceClient()
     const story = await loadStory(db, storyId)
@@ -156,7 +161,7 @@ export async function POST(
       // (c) Junction insert.
       const { error: insertErr } = await db
         .from("story_riders")
-        .insert({ story_id: storyId, rider_id: entityId })
+        .insert({ story_id: storyId, rider_id: entityId, credit })
       if (insertErr) {
         if (insertErr.code === "23505") {
           return NextResponse.json({ ok: true, already: true })
@@ -173,6 +178,7 @@ export async function POST(
         riderIds: [entityId],
         authorId: user.id,
         communityId: story.community_id,
+        creditFor: () => credit,
       })
       if (refused > 0 || paired === 0) {
         await db
@@ -223,6 +229,72 @@ export async function POST(
     })
 
     return NextResponse.json({ ok: true, tokens_awarded: tokensAwarded }, { status: 201 })
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? String(err)
+    return NextResponse.json({ error: msg }, { status: 500 })
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id: storyId } = await params
+  const { user, response } = await requireAuth()
+  if (response) return response
+
+  try {
+    const payload = await req.json().catch(() => null)
+    const entityId = typeof payload?.entity_id === "string" ? payload.entity_id.trim() : ""
+    const credit = payload?.credit
+    if (payload?.type !== "rider" || !UUID_RE.test(entityId) || !isStoryCredit(credit)) {
+      return NextResponse.json(
+        { error: "type rider, entity_id and credit (rider | photographer | both) are required" },
+        { status: 400 },
+      )
+    }
+
+    const db = getServiceClient()
+    const story = await loadStory(db, storyId)
+    if (!story) return NextResponse.json({ error: "Story not found" }, { status: 404 })
+    if (story.visibility === "private" && story.author_id !== user.id) {
+      return NextResponse.json({ error: "This story doesn't accept connections" }, { status: 403 })
+    }
+
+    const { data: row } = await db
+      .from("story_riders")
+      .select("tag_event_id")
+      .eq("story_id", storyId)
+      .eq("rider_id", entityId)
+      .maybeSingle()
+    if (!row) return NextResponse.json({ error: "This person isn't tagged on the story" }, { status: 404 })
+
+    let allowed = entityId === user.id || story.author_id === user.id
+    if (!allowed && row.tag_event_id) {
+      const { data: ev } = await db
+        .from("tag_events")
+        .select("asserter_id")
+        .eq("id", row.tag_event_id)
+        .maybeSingle()
+      allowed = ev?.asserter_id === user.id
+    }
+    if (!allowed) allowed = await viewerIsEditor(db, user.id)
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "They're already tagged here. The story's author or the person tagged can change the credit." },
+        { status: 403 },
+      )
+    }
+    if (await isAsserterGloballyBlocked(db, user.id)) {
+      return NextResponse.json(
+        { ok: false, reason: "globally_blocked", error: "You don't have permission to create tags right now." },
+        { status: 403 },
+      )
+    }
+
+    const changed = await setStoryRiderCredit(db, { storyId, riderId: entityId, credit, changedBy: user.id })
+    if (!changed) return NextResponse.json({ ok: false, reason: "previously_declined" }, { status: 409 })
+    return NextResponse.json({ ok: true })
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? String(err)
     return NextResponse.json({ error: msg }, { status: 500 })

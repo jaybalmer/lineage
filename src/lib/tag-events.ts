@@ -16,6 +16,7 @@ import type { SupabaseClient } from "@supabase/supabase-js"
 import { logTagActions } from "@/lib/tag-action-log"
 import { reverseContributionTokens } from "@/lib/tokens"
 import type {
+  StoryCredit,
   TagActionActorRole,
   TagEventSource,
   TagEventStatus,
@@ -151,10 +152,13 @@ export async function subjectTrustsAsserter(
 //
 // Fallback covers any predicate added later without a brief update.
 
-export function tagPredicateLabel(predicate: string, ownerName?: string): string {
+export function tagPredicateLabel(predicate: string, ownerName?: string, credit?: unknown): string {
   const subject = ownerName ?? "you"
   switch (predicate) {
-    case "story_tag":     return `tagged ${subject} in a story`
+    case "story_tag":
+      if (credit === "photographer") return `credited ${subject} as the photographer of a story`
+      if (credit === "both") return `tagged ${subject} in a story and as its photographer`
+      return `tagged ${subject} in a story`
     case "rode_with":     return ownerName ? `said they rode with ${ownerName}` : "said you rode together"
     // PB-010 Phase 4 — public-embed co-presence tags. The owner's moment
     // (place / event) shows in the preview below, so these stay short.
@@ -314,6 +318,8 @@ export async function pairStoryRiderTagEvents(
     riderIds: string[]
     authorId: string
     communityId?: string | null
+    /** Each rider's credit, recorded so the inbox can say what they are asked to approve. */
+    creditFor?: (riderId: string) => StoryCredit
   },
 ): Promise<PairResult> {
   // Phase 3 precheck — globally restricted asserter cannot create new tags.
@@ -333,12 +339,13 @@ export async function pairStoryRiderTagEvents(
   let failed = 0
 
   for (const riderId of args.riderIds) {
+    const credit = args.creditFor?.(riderId) ?? "rider"
     const tagEventId = await insertTagEvent(supabase, {
       source: "member",
       asserterId: args.authorId,
       subjectId: riderId,
       predicate: "story_tag",
-      momentRef: { story_id: args.storyId, rider_id: riderId },
+      momentRef: { story_id: args.storyId, rider_id: riderId, ...(credit === "rider" ? {} : { credit }) },
       communityId: args.communityId,
     })
     if (!tagEventId) { failed += 1; continue }
@@ -357,6 +364,61 @@ export async function pairStoryRiderTagEvents(
     }
   }
   return { paired, failed, refused: 0 }
+}
+
+/**
+ * Change what an existing story tag credits the person with. Callers check who
+ * may do this and the global block first. An approval covered the old credit
+ * only, so when someone else changes it the tag goes back to the person's
+ * inbox, unless they trust whoever changed it. Returns false for a tag the
+ * person declined, which must not come back this way.
+ */
+export async function setStoryRiderCredit(
+  supabase: SupabaseClient,
+  args: { storyId: string; riderId: string; credit: StoryCredit; changedBy: string },
+): Promise<boolean> {
+  const { data: row, error: readErr } = await supabase
+    .from("story_riders")
+    .select("tag_event_id, credit")
+    .eq("story_id", args.storyId)
+    .eq("rider_id", args.riderId)
+    .maybeSingle()
+  if (readErr) throw new Error(`story_riders read failed: ${readErr.message}`)
+  if (!row) return false
+  if (row.credit === args.credit) return true
+
+  if (row.tag_event_id) {
+    const { data: ev, error: evErr } = await supabase
+      .from("tag_events")
+      .select("status, moment_ref")
+      .eq("id", row.tag_event_id)
+      .maybeSingle()
+    if (evErr) throw new Error(`tag_events read failed: ${evErr.message}`)
+    if (ev?.status === "declined" || ev?.status === "disabled") return false
+    if (ev) {
+      const reopen = ev.status === "approved"
+        && args.changedBy !== args.riderId
+        && !(await subjectTrustsAsserter(supabase, args.riderId, args.changedBy))
+      const { error } = await supabase
+        .from("tag_events")
+        .update({
+          moment_ref: { ...(ev.moment_ref as TagEventMomentRef), credit: args.credit },
+          ...(reopen
+            ? { status: "pending", decision_by: null, decision_at: null, expires_at: expiryForSource("member") }
+            : {}),
+        })
+        .eq("id", row.tag_event_id)
+      if (error) throw new Error(`tag_events update failed: ${error.message}`)
+    }
+  }
+
+  const { error } = await supabase
+    .from("story_riders")
+    .update({ credit: args.credit })
+    .eq("story_id", args.storyId)
+    .eq("rider_id", args.riderId)
+  if (error) throw new Error(`story_riders credit update failed: ${error.message}`)
+  return true
 }
 
 // ── Claim write-path helper ─────────────────────────────────────────────────

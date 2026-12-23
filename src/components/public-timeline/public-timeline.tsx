@@ -12,6 +12,7 @@
 // The payload types are imported type-only so this client bundle never pulls in
 // the server-only read module.
 
+import { creditOf } from "@/lib/photo-credits"
 import type { Claim, EntityType, Story } from "@/types"
 import type {
   PublicTimelinePayload,
@@ -215,9 +216,11 @@ const CHIP = "inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-ful
 function ThatsMeChip({
   person,
   ownerSlug,
+  icon = "👤",
 }: {
   person: { id: string; display_name: string; node_status: string | null }
   ownerSlug: string
+  icon?: string
 }) {
   const claimable = person.node_status === "catalog" || person.node_status === "unclaimed"
   const [open, setOpen] = useState(false)
@@ -226,7 +229,7 @@ function ThatsMeChip({
     // membership tier, so use the member (green) chip rather than a specific tier.
     return (
       <span className={cn(CHIP, RIDER_TIER_CHIP_CLASS["free-account"])}>
-        👤 {person.display_name}
+        {icon} {person.display_name}
       </span>
     )
   }
@@ -241,7 +244,7 @@ function ThatsMeChip({
         title="Is this you? Claim this profile"
         className={cn(CHIP, RIDER_TIER_CHIP_CLASS.unclaimed)}
       >
-        👤 {person.display_name}
+        {icon} {person.display_name}
         <span className="ml-0.5 font-semibold text-[10px]">that&rsquo;s me</span>
       </button>
       {open && (
@@ -341,7 +344,12 @@ function PublicStoryCard({ story, entities, owner }: { story: Story; entities: P
             </span>
           ))}
           {taggedRiders.map((r) => r && (
-            <ThatsMeChip key={r.id} person={r} ownerSlug={owner.slug} />
+            <ThatsMeChip
+              key={r.id}
+              person={r}
+              ownerSlug={owner.slug}
+              icon={{ rider: "👤", photographer: "📷", both: "👤📷" }[creditOf(story, r.id)]}
+            />
           ))}
         </div>
       )}

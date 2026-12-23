@@ -248,7 +248,7 @@ export function TagQueueClient() {
                     {/* Tag content line — third-party voice with owner name embedded */}
                     <div className="text-sm">
                       <span className="font-medium text-foreground">{row.asserter?.display_name ?? "Unknown asserter"}</span>
-                      <span className="text-muted"> {tagPredicateLabel(ev.predicate, row.owner?.display_name ?? undefined)}</span>
+                      <span className="text-muted"> {tagPredicateLabel(ev.predicate, row.owner?.display_name ?? undefined, ev.moment_ref?.credit)}</span>
                     </div>
 
                     {/* Status + Moment ref subtext */}

@@ -15,7 +15,8 @@ import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { getRiderTier, RIDER_TIER_CHIP_CLASS } from "@/components/ui/rider-avatar"
 import { MemberBadge } from "@/components/ui/member-badge"
 import { ENTITY_CHIP_CLASS, ENTITY_DOT_CLASS, ENTITY_FRAME_CLASS } from "@/lib/entity-colors"
-import type { Board, Story, TagEventDeclineCategory } from "@/types"
+import { creditOf, isInStory, tookPhotos, withCredit } from "@/lib/photo-credits"
+import type { Board, Story, StoryCredit, TagEventDeclineCategory } from "@/types"
 import { useSenditMirrors, pickVariant } from "@/lib/use-sendit"
 import { useBoardImage } from "@/hooks/use-board-image"
 import { isSenditImage } from "@/lib/senditdb-shared"
@@ -132,6 +133,11 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
     .map((id) => catalog.people.find((p) => p.id === id))
     .filter(Boolean)
 
+  // Riders first, then whoever took the photos.
+  const personChips = taggedRiders
+    .map((person) => ({ person, credit: person ? creditOf(displayStory, person.id) : ("rider" as const) }))
+    .sort((a, b) => Number(tookPhotos(a.credit)) - Number(tookPhotos(b.credit)))
+
   // Curated Member Profile T2: resolve the author's membership tier from the
   // people catalog (profiles are merged in) so the story header can mark a
   // member. The denormalised story.author carries only name + avatar, not tier.
@@ -176,11 +182,15 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
   const adderName = (addedBy: string | null) =>
     addedBy ? catalog.people.find((p) => p.id === addedBy)?.display_name : undefined
 
-  function handleConnectionAdded(type: StoryConnectionType, entityId: string) {
+  function handleConnectionAdded(type: StoryConnectionType, entityId: string, credit: StoryCredit = "rider") {
     setDisplayStory((prev) => {
       if (type === "rider") {
-        if ((prev.rider_ids ?? []).includes(entityId)) return prev
-        return { ...prev, rider_ids: [...(prev.rider_ids ?? []), entityId] }
+        const ids = prev.rider_ids ?? []
+        return {
+          ...prev,
+          rider_ids: ids.includes(entityId) ? ids : [...ids, entityId],
+          photo_credits: withCredit(prev.photo_credits, entityId, credit),
+        }
       }
       if (type === "place") {
         if (entityId === prev.linked_place_id) return prev
@@ -640,7 +650,7 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
               })()}
             </CommunityLink>
           ))}
-          {taggedRiders.map((rider) => {
+          {personChips.map(({ person: rider, credit }) => {
             if (!rider) return null
             const riderTier = getRiderTier(rider)
             const isUnclaimed = riderTier === "unclaimed" || riderTier === "catalog"
@@ -658,9 +668,14 @@ export function StoryCard({ story, isOwn, onDelete, expandComments }: StoryCardP
                     (canReport || canRemove) ? "rounded-r-none" : "",
                     appendageCls,
                   )}
-                  title={isUnclaimed ? `${rider.display_name} hasn't joined yet` : undefined}
+                  title={[
+                    tookPhotos(credit) ? (isInStory(credit) ? "In the story and took the photos" : "Photographer") : null,
+                    isUnclaimed ? `${rider.display_name} hasn't joined yet` : null,
+                  ].filter(Boolean).join(". ") || undefined}
                 >
-                  👤 {rider.display_name}
+                  <span aria-hidden>{isInStory(credit) ? "👤" : ""}{tookPhotos(credit) ? "📷" : ""}</span>
+                  {tookPhotos(credit) && <span className="sr-only">Photo by</span>}
+                  {rider.display_name}
                 </CommunityLink>
                 {canReport && (
                   <button

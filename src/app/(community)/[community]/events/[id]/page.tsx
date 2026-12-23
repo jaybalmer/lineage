@@ -1,5 +1,6 @@
 "use client"
 
+import { creditOf, isInStory } from "@/lib/photo-credits"
 import { use, useState, useEffect, useRef, useMemo } from "react"
 import Link from "next/link"
 import { CommunityLink } from "@/components/ui/community-link"
@@ -40,7 +41,8 @@ function storyTaggedRiderIds(stories: Story[]): string[] {
   const seen = new Set<string>()
   for (const s of stories) {
     for (const rid of s.rider_ids ?? []) {
-      if (seen.has(rid)) continue
+      // A photographer was not competing.
+      if (seen.has(rid) || !isInStory(creditOf(s, rid))) continue
       seen.add(rid)
       out.push(rid)
     }

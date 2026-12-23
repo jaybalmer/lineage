@@ -11,6 +11,7 @@
 // visibility='public'. The service client is used only to bypass RLS for the
 // catalog joins; it never widens what the _public views already gate.
 
+import { creditOf, isInStory, loadPhotoCredits } from "@/lib/photo-credits"
 import type { EntityKind } from "@/lib/entity-colors"
 import { getServiceClient } from "@/lib/auth"
 import { readPublishedMentions } from "@/lib/mentions-server"
@@ -234,6 +235,7 @@ async function enrichStories(
     arr.push(r.rider_id)
     ridersByStory.set(r.story_id, arr)
   }
+  const creditsByStory = await loadPhotoCredits(db, (riderRes.data ?? []) as { story_id: string; rider_id: string }[])
   const cPlacesByStory = new Map<string, { place_id: string; added_by: string | null }[]>()
   for (const r of (cPlaceRes.data ?? []) as { story_id: string; place_id: string; added_by: string | null }[]) {
     const arr = cPlacesByStory.get(r.story_id) ?? []
@@ -260,6 +262,7 @@ async function enrichStories(
       .filter((b) => b.senditdb_id != null)
       .map((b) => ({ board_id: b.board_id, senditdb_id: b.senditdb_id, variant_key: b.senditdb_variant_key ?? null })),
     rider_ids: ridersByStory.get(s.id as string) ?? [],
+    photo_credits: creditsByStory.get(s.id as string) ?? {},
     community_places: cPlacesByStory.get(s.id as string) ?? [],
     community_events: cEventsByStory.get(s.id as string) ?? [],
     community_orgs: cOrgsByStory.get(s.id as string) ?? [],
@@ -830,6 +833,7 @@ export async function readPublicStack(
   // Tagged-in stories count as shared moments with each co-tagged rider.
   for (const s of stories) {
     for (const rid of s.rider_ids ?? []) {
+      if (!isInStory(creditOf(s, rid))) continue // took the photos, did not ride
       const a = riderAgg.get(rid) ?? { years: [], ongoing: false, moments: 0 }
       a.moments += 1
       riderAgg.set(rid, a)

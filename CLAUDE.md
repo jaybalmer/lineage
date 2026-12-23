@@ -110,7 +110,7 @@ reads or writes `profiles`.
 | `claims_public` | VIEW over `claims`, filtered by tag_event visibility. Read through this, write to `claims` (see Gotcha 9) |
 | `stories` | Story posts |
 | `story_photos` | Photos per story (cascade delete) |
-| `story_boards`, `story_riders`, `story_places`, `story_events`, `story_orgs` | Story link junctions (board, rider, place, event, brand). `story_riders.rider_id` is a uuid but carries no FK |
+| `story_boards`, `story_riders`, `story_places`, `story_events`, `story_orgs` | Story link junctions (board, rider, place, event, brand). `story_riders.rider_id` is a uuid but carries no FK. `story_riders.credit` (`rider` / `photographer` / `both`, added 2026-12-22) says who took the photos |
 | `story_riders_public` | VIEW over `story_riders`, same visibility rule as `claims_public` |
 | `riding_days` | Daily log entries |
 | `boards`, `places`, `events`, `orgs`, `event_series`, `people` | Catalog entities |
@@ -396,6 +396,8 @@ Strength: **strong** ≥20, **medium** ≥8, **light** >0, **none** = 0
     - **Other entities:** `entityHref(id, type, catalog)` (also in `entity-links.ts`) resolves the live catalog object and uses `placeSlug`/`boardSlug`/`orgSlug`/`eventSlug`/`seriesSlug`. It returns community-scoped paths *unprefixed* — wrap in `<CommunityLink>`. Used by `entity-chip.tsx` and `claim-card.tsx`. (The old mock-only `getEntityHref` was removed.)
     - **Address-bar canonicalization:** detail pages call `useCanonicalPath(canonical)` (`src/lib/use-canonical-path.ts`) which `history.replaceState`s a UUID/stale-slug URL to the canonical slug (no reload/refetch). The hook must sit above any `notFound()` early return. Community pages read `community` from `params` to build the prefix. There is no server-side UUID→slug 301; the proxy still only redirects merged/aliased records.
     - Admin pages intentionally keep id-based person links.
+
+12. **`story.rider_ids` is everyone tagged, including photographers.** `story.photo_credits` marks who took the photos (absent = rider). Anything that treats a tag as "was riding" (competitor lists, "Both rode", ride counts) must check `isInStory(creditOf(story, id))` from `src/lib/photo-credits.ts`. `story_riders_public` has no credit column: read it with `loadPhotoCredits()`, which only returns credits for tags the view already showed. Changing someone else's credit goes through `setStoryRiderCredit()`, which sends an approved tag back to their inbox.
 
 ---
 
