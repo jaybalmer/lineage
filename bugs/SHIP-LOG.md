@@ -4812,3 +4812,15 @@ FNRAD_CHALLENGE moved from S12E9 Pat Bridges to S12E12 Michi Albin. Episode evt_
 - tsc: clean
 
 Password-protected preview at /snowboarding/brands/snowboard-canada/vol-34-1. Index only: page numbers link to the publisher's flipbook, no scans hosted (masthead needs written consent). Blunt's gate and routes moved into shared handlers (src/lib/magazine-preview-handlers.ts). Uses SBC_PREVIEW_PASSWORD, falling back to BLUNT_PREVIEW_PASSWORD. Production gate checked (401 locked); unlocked page checked locally only.
+
+## 2026-12-22 - Photographer credits on photo stories (feature)
+- type: feature
+- pr: 409
+- branch: feat/story-photographer-credits
+- ids: none
+- scope: story-photographer-credits
+- migration: 20261222000001_story_photo_credits.sql (SAFE, applied and verified before merge)
+- status: merged
+- tsc: clean
+
+story_riders.credit (rider / photographer / both), set from the story form or + Connect, shown as a camera chip on story cards and in the Vol. 34.1 preview. Changing someone else's approved tag reopens it in their inbox. Photographers are left out of event participants, "Both rode" overlaps and ride counts. Tested against an in-memory stand-in, not production data. Not seen on screen: the public timeline fallback chip and the "Both at" overlap wording. Noticed, not fixed: an author editing a story drops tags that are hidden awaiting approval.
