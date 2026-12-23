@@ -4908,3 +4908,15 @@ Billy Pelchat, Jérémie Perreault, Drae Glover and Jon Martin added as their ow
 - tsc: clean
 
 Issue list on /snowboarding/brands/snowboard-canada, one page per issue under it, /snowboard-canada redirects there. Facts and page links only. Profiles gain an "in the magazines" card; magazine cards link to the issue page. Data load: 604 articles, ads and sections with 1,298 brand, place, board and event links. Six articles kept out (memorials, an injury story, minors). The password-protected Vol. 34.1 preview is gone; Blunt stays gated.
+
+## 2026-12-22 - Magazines tab on brand and place pages (feature)
+- type: feature
+- pr: 415
+- branch: feat/magazine-entity-section
+- ids: none
+- scope: magazine-entity-section
+- migration: none
+- status: merged
+- tsc: clean
+
+Brand and place pages list the magazine issues they appear in, articles before ads, via GET /api/magazine-mentions. Hidden when there are none, and on a magazine's own page. Board and event pages do not have it.
