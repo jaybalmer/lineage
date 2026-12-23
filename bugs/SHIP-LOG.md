@@ -4956,3 +4956,15 @@ Boards from the 1987 to 1991 International Snowboard Magazine buyer's guides tha
 - tsc: n/a
 
 The 1989 catalog name was a misreading; the 1989 International Snowboard Magazine guide prints "Race 180". Board id unchanged, no claims on it. model_id and external_ref keep the old spelling so catalog refreshes still match the row.
+
+## 2026-12-22 - Riders page: popular riders first, membership as its own filter (feature)
+- type: feature
+- pr: 417
+- branch: feature/riders-popular-sort
+- ids: none
+- scope: riders-popular-sort
+- migration: none
+- status: merged
+- tsc: clean
+
+/people opens on a Popular sort (distinct podcast episodes, stories, videos, magazines, contests, rode-with links; weights in src/lib/rider-popularity-shared.ts) instead of grouping by membership tier. Membership is a separate filter row that works with every sort and replaces the Unclaimed tab. Counts come from GET /api/people/popularity, cached for an hour.
