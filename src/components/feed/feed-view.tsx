@@ -21,6 +21,8 @@ import { ENTITY_DOT_CLASS, dotClassForClaim } from "@/lib/entity-colors"
 import { useLineageStore } from "@/store/lineage-store"
 import { groupRodeAtCompanions, countTimelineEntries } from "@/lib/companion-grouping"
 import { dateToSortNum, groupByDecade } from "@/lib/timeline-grouping"
+import { MagazineCard } from "@/components/feed/magazine-card"
+import type { MagazineIssueCredits } from "@/lib/magazine-credits"
 
 // Staggered entrance for the first post-signup timeline reveal (Task 4).
 // Runtime-injected to match the celebration keyframe pattern; reduced-motion
@@ -41,9 +43,9 @@ function injectEntranceStyles() {
   document.head.appendChild(el)
 }
 
-export type FilterType = "all" | "places" | "gear" | "people" | "orgs" | "events" | "stories" | "mentions"
+export type FilterType = "all" | "places" | "gear" | "people" | "orgs" | "events" | "stories" | "mentions" | "magazines"
 
-const FILTER_PREDICATES: Record<Exclude<FilterType, "stories" | "mentions">, string[]> = {
+const FILTER_PREDICATES: Record<Exclude<FilterType, "stories" | "mentions" | "magazines">, string[]> = {
   all: [],
   places: ["rode_at", "worked_at"],
   gear: ["owned_board"],
@@ -62,6 +64,8 @@ const FILTER_LABELS: Record<FilterType, string> = {
   // renders when the timeline actually holds mentions, so a rider who has never
   // been named on an episode sees exactly the chip row they saw before.
   mentions: "Mentions",
+  // Magazine issues this person is in. Conditional, like Mentions.
+  magazines: "Magazines",
   people: "Riders",
   events: "Events",
   gear: "Boards",
@@ -76,6 +80,7 @@ type FeedItem =
   | { kind: "mention"; mentions: Mention[]; sortDate: number }
   | { kind: "mention_year"; year: string; groups?: EpisodeGroup<Mention>[]; stub?: MentionYearStub; mentionCount: number; sortDate: number }
   | { kind: "episode"; episode: EpisodeCardData; sortDate: number }
+  | { kind: "magazine"; entry: MagazineIssueCredits; sortDate: number }
   | { kind: "riding_start"; year: number; sortDate: number }
 
 // Timeline node color. Claims route through the shared entity palette (object
@@ -87,7 +92,7 @@ function nodeColor(item: FeedItem): string {
   if (item.kind === "riding_start") return "bg-amber-500"
   if (item.kind === "day") return "bg-emerald-600"
   if (item.kind === "story") return ENTITY_DOT_CLASS.story
-  if (item.kind === "mention" || item.kind === "mention_year" || item.kind === "episode") return "bg-fuchsia-500"
+  if (item.kind === "mention" || item.kind === "mention_year" || item.kind === "magazine" || item.kind === "episode") return "bg-fuchsia-500"
   return dotClassForClaim(item.claim)
 }
 
@@ -96,7 +101,7 @@ function predicateRank(item: FeedItem): number {
   if (item.kind === "riding_start") return -1
   if (item.kind === "day") return 9
   if (item.kind === "story") return 8
-  if (item.kind === "mention" || item.kind === "mention_year") return 7
+  if (item.kind === "mention" || item.kind === "mention_year" || item.kind === "magazine") return 7
   if (item.kind === "episode") return 7
   const p = item.claim.predicate
   if (p === "owned_board") return 0
@@ -131,6 +136,7 @@ export function FeedView({
   mentions = [],
   mentionYears = [],
   mentionSubject,
+  magazines = [],
   episodes = [],
   personName,
   isOwn,
@@ -156,6 +162,8 @@ export function FeedView({
    *  mentions from `mentionSubject` when opened. */
   mentionYears?: MentionYearStub[]
   mentionSubject?: { type: MentionSubjectType; id: string }
+  /** Magazine issues this person is in, one card per issue, at the issue date. */
+  magazines?: MagazineIssueCredits[]
   /** Published podcast episodes this person guested on, rendered as story-style
    *  cards. Shown under All and Stories. */
   episodes?: EpisodeCardData[]
@@ -284,6 +292,10 @@ export function FeedView({
         )
       : []
 
+    const magazineItems: FeedItem[] = filter === "all" || filter === "magazines"
+      ? magazines.map((entry) => ({ kind: "magazine" as const, entry, sortDate: dateToSortNum(String(entry.year)) }))
+      : []
+
     const episodeItems: FeedItem[] = filter === "all" || filter === "stories"
       ? episodes.map((episode) => ({ kind: "episode" as const, episode, sortDate: episodeSortNum(episode) }))
       : []
@@ -294,12 +306,12 @@ export function FeedView({
         ? [{ kind: "riding_start" as const, year: ridingSince, sortDate: ridingSince * 10000 + 101 }]
         : []
 
-    return [...claimItems, ...dayItems, ...storyItems, ...mentionItems, ...episodeItems, ...ridingStartItem].sort((a, b) => {
+    return [...claimItems, ...dayItems, ...storyItems, ...mentionItems, ...magazineItems, ...episodeItems, ...ridingStartItem].sort((a, b) => {
       const dir = order === "asc" ? 1 : -1
       if (a.sortDate !== b.sortDate) return dir * (a.sortDate - b.sortDate)
       return predicateRank(a) - predicateRank(b)
     })
-  }, [groupedClaims, days, stories, mentions, mentionYears, mentionSubject, episodes, filter, ridingSince, order, eventDateById])
+  }, [groupedClaims, days, stories, mentions, mentionYears, mentionSubject, magazines, episodes, filter, ridingSince, order, eventDateById])
 
   const grouped = useMemo(() => groupByDecade(items), [items])
   const decades = Object.keys(grouped).sort((a, b) => {
@@ -343,8 +355,10 @@ export function FeedView({
       // owner's "Entry #N" celebration, and a mention is something someone else
       // said about you, not an entry you made.
       mentions: mentions.length + mentionYears.reduce((n, y) => n + y.mentionCount, 0),
+      // Issues, not lines, and out of `all` for the same reason.
+      magazines: magazines.length,
     }
-  }, [groupedClaims, days, stories, mentions, mentionYears, episodes])
+  }, [groupedClaims, days, stories, mentions, mentionYears, magazines, episodes])
 
   return (
     <div>
@@ -386,7 +400,7 @@ export function FeedView({
       {/* Filter chips with counts */}
       {!hideFilters && (
       <div className="flex gap-2 flex-wrap mb-6">
-        {(Object.keys(FILTER_LABELS) as FilterType[]).filter((f) => f !== "mentions" || filterCounts.mentions > 0).map((f) => {
+        {(Object.keys(FILTER_LABELS) as FilterType[]).filter((f) => (f !== "mentions" && f !== "magazines") || filterCounts[f] > 0).map((f) => {
           const isStoriesChip = f === "stories"
           const count = filterCounts[f]
           const active = filter === f
@@ -456,6 +470,7 @@ export function FeedView({
                         : item.kind === "story" ? `story-${item.story.id}`
                         : item.kind === "mention" ? `mention-${item.mentions[0]?.id}`
                         : item.kind === "mention_year" ? `mention-year-${item.year}`
+                        : item.kind === "magazine" ? `magazine-${item.entry.slug}`
                         : item.kind === "episode" ? `episode-${item.episode.id}`
                         : `riding-start-${item.year}`
                       return (
@@ -482,6 +497,8 @@ export function FeedView({
                             <DayPostCard day={item.day} isOwn={isOwn} />
                           ) : item.kind === "story" ? (
                             <StoryCard story={item.story} isOwn={isOwn} onDelete={onStoryDeleted} />
+                          ) : item.kind === "magazine" ? (
+                            <MagazineCard entry={item.entry} isOwn={isOwn} />
                           ) : item.kind === "episode" ? (
                             <EpisodeCard episode={item.episode} />
                           ) : item.kind === "mention" ? (

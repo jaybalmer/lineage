@@ -46,6 +46,7 @@ import { isClaimRequestOpen, userHasOpenClaim, pluralize } from "@/lib/claim-req
 import type { Claim, ClaimRequestStatus, MembershipState, Mention, Person, Story } from "@/types"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
+import { fetchMagazineCredits, type MagazineIssueCredits } from "@/lib/magazine-credits"
 
 export default function RiderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -76,6 +77,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   // drafts on the subject-side read).
   const [mentions, setMentions] = useState<Mention[]>([])
   const [mentionYears, setMentionYears] = useState<MentionYearStub[]>([])
+  const [magazines, setMagazines] = useState<MagazineIssueCredits[]>([])
   // Published podcast episodes this person guested on (story-style cards).
   const [episodes, setEpisodes] = useState<EpisodeCardData[]>([])
   const [showInviteModal, setShowInviteModal] = useState(false)
@@ -230,6 +232,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
       setMentions(p.mentions)
       setMentionYears(p.years)
     })
+    fetchMagazineCredits(resolvedId).then(setMagazines)
 
     fetch(`/api/episodes?guest=${encodeURIComponent(resolvedId)}`)
       .then((r) => (r.ok ? r.json() : []))
@@ -827,6 +830,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
             mentions={mentions}
             mentionYears={mentionYears}
             mentionSubject={resolvedId ? { type: "person", id: resolvedId } : undefined}
+            magazines={magazines}
             episodes={episodes}
             personName={person.display_name}
             isOwn={false}
