@@ -55,7 +55,10 @@ const open = people.filter((r) => !r.hold && r.confidence === "verified")
 const SKIP_KINDS = new Set(["masthead", "contents", "cover"])
 const NOT_PICTURED = /team list|named in the intro|ambassador|present the series/
 const PRIVATE_PHOTO = /family photo/
-const photoOf = (note) => note.match(/(?:photo|portrait) of ([^;]+?)(?:;|$)/)?.[1].trim() ?? null
+const isBio = (item) => /^Contributors\b/.test(item.title)
+// "photo of A and B" and "photo of A and photo of B" name two people.
+const photoOf = (note) =>
+  (note.match(/(?:photo|portrait) of ([^;]+?)(?:;|$)/)?.[1] ?? "").split(/ and (?:photo of )?/).map((n) => n.trim()).filter(Boolean)
 const samePage = (a, b) => a.issue_slug === b.issue_slug && a.item_id === b.item_id && a.page === b.page
 const only = (xs) => (new Set(xs.map((x) => x.name_as_printed)).size === 1 ? xs[0].name_as_printed : null)
 
@@ -79,20 +82,28 @@ const year = (r) => Number(r?.note.match(/dated (\d{4})/)?.[1]) || null
 // Photos first: pair each photographer with the rider their note or page names.
 const pictured = new Set()
 for (const p of open.filter((r) => r.role === "photographer")) {
-  if (PRIVATE_PHOTO.test(p.note) || items.get(`${p.issue_slug}|${p.item_id}`).kind === "masthead") continue
-  const here = people.filter((r) => r.role === "rider" && samePage(r, p))
+  const item = items.get(`${p.issue_slug}|${p.item_id}`)
   const noted = photoOf(p.note)
+  // A staff list or a bio is not a photo credit, unless it carries a photo.
+  const hasPhoto = noted.length > 0 || /opening photo/.test(p.note)
+  if (PRIVATE_PHOTO.test(p.note) || ((item.kind === "masthead" || isBio(item)) && !hasPhoto)) continue
+  const here = people.filter((r) => r.role === "rider" && samePage(r, p))
   const shooters = people.filter((r) => r.role === "photographer" && samePage(r, p))
-  const rider = noted ?? (only(shooters) && here.length === 1 && !here[0].hold && !NOT_PICTURED.test(here[0].note) ? here[0].name_as_printed : null)
-  const row = here.find((r) => r.name_as_printed === rider)
-  // A held rider row keeps the whole photo out. A portrait credit is a second
-  // photo on the page with its own printed name, so the hold is not about it.
-  if (row?.hold && !p.note.startsWith("portrait of")) continue
-  if (!rider && here.length) continue
-  add(p, p.name_as_printed, "took_photo", rider, { taken_year: year(row) })
-  if (rider) {
-    add(p, rider, "in_photo", p.name_as_printed, { taken_year: year(row) })
-    pictured.add(`${p.issue_slug}|${p.item_id}|${p.page}|${rider}`)
+  const guess = only(shooters) && here.length === 1 && !here[0].hold && !NOT_PICTURED.test(here[0].note) ? [here[0].name_as_printed] : []
+  const named = noted.length ? noted : guess
+  // Not sure who is in it: credit the photographer alone, unless a rider here is held.
+  if (!named.length && here.some((r) => r.hold)) continue
+  for (const rider of named.length ? named : [null]) {
+    const row = here.find((r) => r.name_as_printed === rider)
+    // A held rider row keeps the whole photo out. A portrait credit is a second
+    // photo on the page with its own printed name, so the hold is not about it.
+    if (row?.hold && !p.note.startsWith("portrait of")) continue
+    const other = rider === p.name_as_printed ? null : rider
+    add(p, p.name_as_printed, "took_photo", other, { taken_year: year(row) })
+    if (other) {
+      add(p, other, "in_photo", p.name_as_printed, { taken_year: year(row) })
+      pictured.add(`${p.issue_slug}|${p.item_id}|${p.page}|${other}`)
+    }
   }
 }
 for (const r of open.filter((x) => x.role === "rider")) {
@@ -102,11 +113,11 @@ for (const r of open.filter((x) => x.role === "rider")) {
 
 // Words: one line per person per article. A contributor bio is about the writer.
 const wordRole = (r, item) =>
-  r.role === "writer" && item.title !== "Contributors" ? "wrote" : r.role === "illustrator" ? "illustrated" : "mentioned"
+  r.role === "writer" && !isBio(item) ? "wrote" : r.role === "illustrator" ? "illustrated" : "mentioned"
 const words = new Map()
 for (const r of open) {
   const item = items.get(`${r.issue_slug}|${r.item_id}`)
-  if (["photographer", "rider"].includes(r.role) || SKIP_KINDS.has(item.kind)) continue
+  if (r.role === "rider" || (r.role === "photographer" && !isBio(item)) || SKIP_KINDS.has(item.kind)) continue
   const role = wordRole(r, item)
   const key = [r.issue_slug, r.item_id, r.name_as_printed, role].join("|")
   words.set(key, [...(words.get(key) ?? []), r])
