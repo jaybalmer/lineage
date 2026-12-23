@@ -31,6 +31,7 @@ import { ArchivePathLink } from "@/components/fnrad/archive-path-link"
 import { CollectiveGraphLink } from "@/components/collective/collective-graph-link"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
+import { fetchMagazineCredits, type MagazineIssueCredits } from "@/lib/magazine-credits"
 import type { EpisodeCardData } from "@/lib/episode-cards"
 
 // ─── FTUE helpers ─────────────────────────────────────────────────────────────
@@ -248,6 +249,7 @@ export function OwnerTimelinePanel() {
   // Podcast mentions of the owner. Third-party artifacts, so they are read-only
   // here and never counted as the owner's own timeline entries.
   const [mentions,       setMentions]          = useState<Mention[]>([])
+  const [magazines,      setMagazines]         = useState<MagazineIssueCredits[]>([])
   const [mentionYears, setMentionYears] = useState<MentionYearStub[]>([])
   // Published podcast episodes the owner guested on (story-style cards).
   const [episodes,       setEpisodes]          = useState<EpisodeCardData[]>([])
@@ -427,6 +429,7 @@ export function OwnerTimelinePanel() {
       setMentions(p.mentions)
       setMentionYears(p.years)
     })
+    fetchMagazineCredits(activePersonId).then(setMagazines)
 
     fetch(`/api/episodes?guest=${encodeURIComponent(activePersonId)}`)
       .then((r) => (r.ok ? r.json() : []))
@@ -911,6 +914,7 @@ export function OwnerTimelinePanel() {
           mentions={mentions}
           mentionYears={mentionYears}
           mentionSubject={activePersonId ? { type: "person", id: activePersonId } : undefined}
+          magazines={magazines}
           episodes={episodes}
           personName={person?.display_name ?? "Your"}
           isOwn={true}
