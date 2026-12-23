@@ -18,11 +18,12 @@ import { ImageLightbox } from "@/components/ui/image-lightbox"
 import { supabase } from "@/lib/supabase"
 import { StoryCard } from "@/components/feed/story-card"
 import { EntityMentions } from "@/components/feed/entity-mentions"
+import { EntityMagazines } from "@/components/magazines/entity-magazines"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { SignInPrompt } from "@/components/ui/sign-in-prompt"
 import type { Story } from "@/types"
 
-type PlaceTab = "all" | "riders" | "events" | "stories" | "podcast"
+type PlaceTab = "all" | "riders" | "events" | "stories" | "podcast" | "magazines"
 
 // D1: every event subtype takes the one Event color (contests are an
 // event_type, not a separate entity). One amber dot, one amber left rail.
@@ -86,6 +87,8 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
   const [placeStories, setPlaceStories] = useState<Story[]>([])
   // Published podcast mentions, reported by EntityMentions for the tab count.
   const [mentionCount, setMentionCount] = useState(0)
+  // Magazine issues this place is in, reported by EntityMagazines.
+  const [magazineCount, setMagazineCount] = useState(0)
   const [addingStory, setAddingStory] = useState(false)
   // BUG-162: the "+ Add to my profile" CTA is shown signed out; gate it.
   const [signinPromptOpen, setSigninPromptOpen] = useState(false)
@@ -155,6 +158,7 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
     { key: "events",  label: "Events",  count: placeEvents.length },
     { key: "stories", label: "Stories", count: placeStories.length },
     ...(mentionCount > 0 ? [{ key: "podcast" as const, label: "Podcast", count: mentionCount }] : []),
+    ...(magazineCount > 0 ? [{ key: "magazines" as const, label: "Magazines", count: magazineCount }] : []),
   ]
 
   const sortedDecades = Object.keys(byDecade).sort((a, b) => parseInt(b) - parseInt(a))
@@ -506,13 +510,13 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 bg-surface border border-border-default rounded-lg p-1 mb-6 w-fit">
+        <div className="flex gap-1 bg-surface border border-border-default rounded-lg p-1 mb-6 w-fit max-w-full overflow-x-auto">
           {tabs.map(({ key, label, count }) => (
             <button
               key={key}
               onClick={() => { userSwitchedTab.current = true; setTab(key) }}
               className={cn(
-                "px-4 py-1.5 rounded-md text-sm font-medium transition-all",
+                "px-4 py-1.5 rounded-md text-sm font-medium transition-all whitespace-nowrap",
                 tab === key
                   ? "bg-surface-active text-foreground"
                   : "text-muted hover:text-foreground"
@@ -672,6 +676,11 @@ function PlacePageInner({ params }: { params: Promise<{ community: string; id: s
                 Stories tab so mentions no longer bury the stories. */}
             <div hidden={tab !== "podcast"}>
               <EntityMentions subjectType="place" subjectId={place.id} onCount={setMentionCount} />
+            </div>
+
+            {/* ── Magazines tab ── Mounted like the podcast tab, for its count. */}
+            <div hidden={tab !== "magazines"}>
+              <EntityMagazines key={place.id} type="place" id={place.id} onCount={setMagazineCount} />
             </div>
 
             {/* ── Stories tab ── */}

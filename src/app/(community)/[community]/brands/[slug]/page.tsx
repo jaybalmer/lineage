@@ -21,6 +21,7 @@ import { EntityMentions } from "@/components/feed/entity-mentions"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { ShowModule } from "@/components/orgs/show-module"
 import { ArchiveCard, useArchiveCardData } from "@/components/fnrad/archive-card"
+import { EntityMagazines } from "@/components/magazines/entity-magazines"
 import { MagazineIssueList } from "@/components/magazines/magazine-issue-list"
 import { archiveForOrg, archiveForSlug, type MagazineIssueSummary } from "@/lib/magazine-archives"
 import { PartnerCampaignModule } from "@/components/orgs/partner-campaign-module"
@@ -380,7 +381,7 @@ const EVENT_TYPE_COLOR: Record<string, string> = {
   video: ENTITY_RAIL_CLASS.event,
 }
 
-type FeedTab = "all" | "people" | "boards" | "events" | "places" | "stories" | "podcast"
+type FeedTab = "all" | "people" | "boards" | "events" | "places" | "stories" | "podcast" | "magazines"
 
 export default function BrandPage(props: { params: Promise<{ community: string; slug: string }> }) {
   // Gate on catalogLoaded so a fresh load renders a loader (HTTP 200) instead of
@@ -423,6 +424,8 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
   const [tab, setTab] = useState<FeedTab>("stories")
   // Published podcast mentions, reported by EntityMentions for the tab count.
   const [mentionCount, setMentionCount] = useState(0)
+  // Magazine issues this brand is in, reported by EntityMagazines.
+  const [magazineCount, setMagazineCount] = useState(0)
   // Stories is the last pill in a horizontally scrollable row, so on narrow
   // viewports the default-selected tab starts scrolled off-screen (BUG-124).
   // Nudge the active tab into view once on mount by scrolling the strip itself
@@ -636,6 +639,7 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
     { key: "places", label: "Places", count: locatedAtClaims.length },
     { key: "stories", label: "Stories", count: orgStories.length + orgEpisodes.length },
     ...(mentionCount > 0 ? [{ key: "podcast" as const, label: "Podcast", count: mentionCount }] : []),
+    ...(magazineCount > 0 ? [{ key: "magazines" as const, label: "Magazines", count: magazineCount }] : []),
   ]
 
   // ── Curated / partner layer (Phase 2, gated by curation_tier) ──────────────
@@ -1465,6 +1469,11 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
                 Stories tab so mentions no longer bury the stories. */}
             <div hidden={tab !== "podcast"}>
               <EntityMentions subjectType="org" subjectId={org.id} onCount={setMentionCount} />
+            </div>
+
+            {/* ── Magazines tab ── Mounted like the podcast tab, for its count. */}
+            <div hidden={tab !== "magazines"}>
+              <EntityMagazines key={org.id} type="org" id={org.id} onCount={setMagazineCount} />
             </div>
 
             {/* ── Stories tab ── */}

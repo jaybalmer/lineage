@@ -3,7 +3,8 @@
 // member's "Not me" apply here as they do on profiles.
 import { getServiceClient } from "@/lib/auth"
 import { currentIds } from "@/lib/magazine-credits-server"
-import type { MagazineArchive, MagazineIssuePage, MagazineIssueSummary, MagazinePageItem } from "@/lib/magazine-archives"
+import { issueHref, MAGAZINE_ARCHIVES } from "@/lib/magazine-archives"
+import type { MagazineArchive, MagazineEntityIssue, MagazineEntityType, MagazineIssuePage, MagazineIssueSummary, MagazinePageItem } from "@/lib/magazine-archives"
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -123,4 +124,38 @@ export async function readIssuePage(archive: MagazineArchive, publicSlug: string
       }
     }),
   }
+}
+
+/** The issues a brand or place appears in, newest first, articles before ads. */
+export async function readEntityIssues(type: MagazineEntityType, id: string): Promise<MagazineEntityIssue[]> {
+  const db = getServiceClient()
+  const { data, error } = await db
+    .from("magazine_items")
+    .select("issue_slug, item_id, kind, title, page, page_label")
+    .contains("links", JSON.stringify([{ type, id }]))
+    .order("position", { ascending: true })
+    .range(0, PAGE - 1)
+  if (error) throw new Error(error.message)
+  const items = (data ?? []) as Omit<ItemRow, "note" | "links">[]
+  if (!items.length) return []
+  // A magazine's own page already lists its issues.
+  const archives = MAGAZINE_ARCHIVES.filter((a) => !(type === "org" && a.orgId === id))
+  const issues = await Promise.all(archives.map(async (a) => ({ archive: a, rows: await readIssues(db, a) })))
+  return issues
+    .flatMap(({ archive, rows }) => rows.map((i) => ({ archive, i })))
+    .sort((a, b) => b.i.year - a.i.year)
+    .flatMap(({ archive, i }) => {
+      const mine = items.filter((x) => x.issue_slug === i.slug)
+      if (!mine.length) return []
+      return [{
+        slug: i.slug,
+        title: `${archive.magazine} ${i.issue_label}`,
+        date_label: i.date_label === i.issue_label ? "" : i.date_label,
+        href: issueHref(archive, i.public_slug),
+        items: [...mine.filter((x) => x.kind !== "ad"), ...mine.filter((x) => x.kind === "ad")].map((x) => ({
+          item_id: x.item_id, kind: x.kind, title: x.title, page_label: x.page_label,
+          page_url: i.page_url_template.replace("{page}", String(x.page)),
+        })),
+      }]
+    })
 }
