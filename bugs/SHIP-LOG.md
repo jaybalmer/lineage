@@ -4836,3 +4836,15 @@ story_riders.credit (rider / photographer / both), set from the story form or + 
 - tsc: clean
 
 Found while building #409, so no BUG id. PATCH /api/stories removed any tag missing from the edit form, including ones the author could not see (awaiting approval, declined). Edits now only remove tags visible in story_riders_public, and a failed lookup removes nothing. Production had no gated tags lost to it.
+
+## 2026-12-22 - Magazine mentions on profiles (feature)
+- type: feature
+- pr: 411
+- branch: feat/magazine-mentions
+- ids: none
+- scope: magazine-mentions-profiles
+- migration: 20261222000002_magazine_mentions.sql (SAFE, applied and verified before merge)
+- status: merged
+- tsc: clean
+
+One card per magazine issue on /people/[id] and the owner timeline, with a Magazines filter chip and "That's me" / "Not me". Loaded 149 lines for 80 people from Snowboard Canada Winter 2016, Vol. 29.1 and Vol. 34.1 with scripts/import-magazine-credits.mjs (confirmed matches, no held rows). Links to the publisher's flipbook only, no page images. merge_person_into is unchanged: reads follow merge_log. Member buttons tested on made-up data only. The index CSVs stay uncommitted on Jay's Mac.
