@@ -22,6 +22,9 @@ export interface MagazineCredit {
 /** Everything about one person in one issue: one card on their timeline. */
 export interface MagazineIssueCredits {
   slug: string
+  magazine: string
+  /** The issue's own page, unprefixed: wrap in <CommunityLink>. */
+  href: string | null
   /** "Snowboard Canada Vol. 29.1", or just the magazine when the date says it all. */
   title: string
   year: number

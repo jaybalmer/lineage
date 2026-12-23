@@ -1,6 +1,6 @@
-# Magazine previews
+# Magazine preview
 
-Both previews share `src/lib/magazine-preview.ts` (one config per preview),
+The preview uses `src/lib/magazine-preview.ts` (its config),
 `magazine-preview-handlers.ts` (routes and password form) and
 `magazine-preview-tracking.ts`.
 
@@ -28,17 +28,11 @@ indexed magazine issue would appear on Linestry.
   Each unlock also emails jay@lineage.community. An anonymous
   `blunt_preview_vid` cookie tells return visits from a new visitor.
 
-## Snowboard Canada Vol. 34.1
+## Snowboard Canada
 
-Served at `/[community]/brands/snowboard-canada/vol-34-1`. The live brand page
-keeps its own address.
-
-- `sbc-341/index.html` and `sbc-341/data.json` only. No scans, covers or photos:
-  the issue's masthead (p67) forbids reproduction without the publisher's
-  written consent, so every page number links to the publisher's flipbook on
-  sbcmedia.com. Do not add page images here without that consent.
-- `data.json` is a static export of the index. Rows held as sensitive, and
-  riders identified without a printed name, are left out of it entirely.
-- "On Linestry" links use catalog ids checked on 2026-12-22.
-- Password: `SBC_PREVIEW_PASSWORD`, falling back to `BLUNT_PREVIEW_PASSWORD`.
-- Tracking events are `sbc_341_preview_*`.
+No longer a preview: all 18 issues are public at
+`/[community]/brands/snowboard-canada/<issue>` (`src/lib/magazine-archives.ts`,
+`src/lib/magazine-archive-server.ts`), loaded by
+`scripts/import-magazine-credits.mjs`. Facts and links only. The mastheads forbid
+reproduction without the publisher's written consent, so do not add page images,
+covers or photos without it.

@@ -21,6 +21,8 @@ import { EntityMentions } from "@/components/feed/entity-mentions"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
 import { ShowModule } from "@/components/orgs/show-module"
 import { ArchiveCard, useArchiveCardData } from "@/components/fnrad/archive-card"
+import { MagazineIssueList } from "@/components/magazines/magazine-issue-list"
+import { archiveForOrg, archiveForSlug, type MagazineIssueSummary } from "@/lib/magazine-archives"
 import { PartnerCampaignModule } from "@/components/orgs/partner-campaign-module"
 import { LatestEpisodeCard } from "@/components/fnrad/latest-episode-card"
 import { SharedPoolCard } from "@/components/fnrad/shared-pool-card"
@@ -405,8 +407,12 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
   // lowercased compare; useCanonicalPath below rewrites the bar to the canonical
   // slug once resolved, so the address still settles on the correct casing.
   const slugLower = slug.toLowerCase()
-  const org = allOrgs.find((o) => o.id === slug || orgSlug(o).toLowerCase() === slugLower)
-  useCanonicalPath(org ? `/${community}/brands/${orgSlug(org)}` : null)
+  // A magazine with an issue archive has its own short address
+  // (/brands/snowboard-canada), which its issue pages sit under.
+  const slugArchive = archiveForSlug(slug)
+  const org = allOrgs.find((o) => o.id === slug || o.id === slugArchive?.orgId || orgSlug(o).toLowerCase() === slugLower)
+  const archive = org ? archiveForOrg(org.id) : undefined
+  useCanonicalPath(org ? `/${community}/brands/${archive?.slug ?? orgSlug(org)}` : null)
   if (!org) notFound()
 
   const storeClaims = [...sessionClaims, ...dbClaims]
@@ -448,6 +454,20 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
     if (isAuth) { setAddingStory(true); return }
     router.push(signInHref(`/${community}/brands/${orgSlug(org)}`))
   }
+
+  // The magazine's issues, for orgs with an archive.
+  const [issueList, setIssueList] = useState<{ issues: MagazineIssueSummary[]; people: number } | null>(null)
+  const [issuesFailed, setIssuesFailed] = useState(false)
+  const archiveOrgId = archive?.orgId
+  useEffect(() => {
+    if (!archiveOrgId) return
+    let live = true
+    fetch(`/api/magazine-issues?org_id=${encodeURIComponent(archiveOrgId)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d) => { if (live) setIssueList(d) })
+      .catch(() => { if (live) setIssuesFailed(true) })
+    return () => { live = false }
+  }, [archiveOrgId])
 
   // Stories linked to this org
   const [orgStories, setOrgStories] = useState<Story[]>([])
@@ -703,7 +723,15 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
         ]
       })()
     : null
-  const statBlocks = (archiveStats ?? [
+  // A magazine counts its issues; claims about the magazine itself stay in the tabs.
+  const magazineStats = archive
+    ? [
+        { n: issueList?.issues.length ?? "–", l: "issues" },
+        { n: issueList?.issues.reduce((n, i) => n + i.articles, 0) ?? "–", l: "articles" },
+        { n: issueList?.people ?? "–", l: "people in them" },
+      ]
+    : null
+  const statBlocks = (archiveStats ?? magazineStats ?? [
     { n: connectedRiderCount, l: "riders" },
     { n: orgBoards.length, l: "boards" },
     { n: totalEvents, l: "events" },
@@ -899,6 +927,8 @@ function BrandPageInner({ params }: { params: Promise<{ community: string; slug:
             A media org with a campaign shows it as the Episodes card further
             down instead (front-doors brief B4). ── */}
         {org.org_type === "media" && !campaign && <ShowModule org={org} />}
+
+        {archive && <MagazineIssueList archive={archive} issues={issueList?.issues ?? null} failed={issuesFailed} />}
 
         {/* ── Curated sections (partner pages, above the shared feed) ── */}
         {isCurated && (

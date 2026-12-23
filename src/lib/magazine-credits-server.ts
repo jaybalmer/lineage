@@ -4,6 +4,7 @@
 // deletes that row and logs it, so every read resolves ids through merge_log
 // rather than relying on merge_person_into to repoint this table.
 import type { getServiceClient } from "@/lib/auth"
+import { archiveForOrg, issueHref } from "@/lib/magazine-archives"
 import type { MagazineIssueCredits, MagazineRole } from "@/lib/magazine-credits"
 
 type Db = ReturnType<typeof getServiceClient>
@@ -17,6 +18,7 @@ type Row = {
 type Issue = {
   slug: string; magazine: string; issue_label: string; year: number
   date_label: string; page_url_template: string
+  org_id: string | null; public_slug: string | null
 }
 
 /** This id plus every id that was merged into it, at any depth. */
@@ -33,7 +35,7 @@ export async function idsMergedInto(db: Db, personId: string): Promise<string[]>
 }
 
 /** Current id for each given id, following merges forward. */
-async function currentIds(db: Db, ids: string[]): Promise<Map<string, string>> {
+export async function currentIds(db: Db, ids: string[]): Promise<Map<string, string>> {
   const step = new Map<string, string>()
   let next = ids
   while (next.length) {
@@ -70,7 +72,7 @@ export async function readMagazineCredits(db: Db, personId: string): Promise<Mag
   const slugs = [...new Set(rows.map((r) => r.issue_slug))]
   const others = [...new Set(rows.flatMap((r) => (r.with_person_id ? [r.with_person_id] : [])))]
   const [issueRes, current, refutedRes] = await Promise.all([
-    db.from("magazine_issues").select("slug, magazine, issue_label, year, date_label, page_url_template").in("slug", slugs),
+    db.from("magazine_issues").select("slug, magazine, issue_label, year, date_label, page_url_template, org_id, public_slug").in("slug", slugs),
     currentIds(db, others),
     // Someone who said "Not me" for an issue is not linked from it either.
     db.from("magazine_credits").select("issue_slug, person_id").in("issue_slug", slugs).not("refuted_at", "is", null),
@@ -81,6 +83,7 @@ export async function readMagazineCredits(db: Db, personId: string): Promise<Mag
 
   return ((issueRes.data ?? []) as Issue[])
     .map((issue): MagazineIssueCredits => {
+      const archive = issue.org_id ? archiveForOrg(issue.org_id) : undefined
       // The article about them leads; everything else follows in page order.
       const leads = (r: Row) => (r.about && r.role === "mentioned" ? 0 : 1)
       const mine = rows
@@ -88,6 +91,8 @@ export async function readMagazineCredits(db: Db, personId: string): Promise<Mag
         .sort((a, b) => leads(a) - leads(b) || a.page - b.page || a.with_name.localeCompare(b.with_name))
       return {
         slug: issue.slug,
+        magazine: issue.magazine,
+        href: archive && issue.public_slug ? issueHref(archive, issue.public_slug) : null,
         title: issue.issue_label === issue.date_label ? issue.magazine : `${issue.magazine} ${issue.issue_label}`,
         year: issue.year,
         date_label: issue.date_label,

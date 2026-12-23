@@ -9,7 +9,7 @@ export interface MagazinePreview {
   /** Prefix for the cookie salt, distinct id and log lines. */
   id: string
   /** Prefix for the analytics event names. */
-  eventPrefix: "blunt_preview" | "sbc_341_preview"
+  eventPrefix: "blunt_preview"
   /** Used in the unlock email. */
   label: string
   /** Folder under src/magazine-preview. */
@@ -30,18 +30,6 @@ export const BLUNT_PREVIEW: MagazinePreview = {
   visitorCookie: "blunt_preview_vid",
   allowed: /^(data\.json|(pages|stories)\/[a-z0-9]+\.jpg)$/,
   password: () => process.env.BLUNT_PREVIEW_PASSWORD,
-}
-
-export const SBC_341_PREVIEW: MagazinePreview = {
-  id: "sbc-341-preview",
-  eventPrefix: "sbc_341_preview",
-  label: "Snowboard Canada Vol. 34.1",
-  dir: "sbc-341",
-  cookie: "sbc_341_preview",
-  visitorCookie: "sbc_341_preview_vid",
-  allowed: /^data\.json$/,
-  // Shares the Blunt password until it is given one of its own.
-  password: () => process.env.SBC_PREVIEW_PASSWORD?.trim() || process.env.BLUNT_PREVIEW_PASSWORD,
 }
 
 function password(preview: MagazinePreview): string | null {
