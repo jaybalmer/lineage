@@ -4884,3 +4884,15 @@ Riders listed in a film's cast now import as mentions instead of photos. Loaded 
 - tsc: clean (no code change)
 
 Jay approved both review lists. Linked 46 likely matches and added 377 unclaimed profiles (added_by = script:import-magazine-credits), then reran scripts/import-magazine-credits.mjs: 2,687 credits, 685 people. A recheck kept duplicates out: Seb Toots, Louif Paradis and Robjn Taylor were linked to existing profiles, and Laurent Ethier was listed twice. Seven suggested people and six links wait for Jay. Three added profiles have no loaded credit yet (Gio Vacca, Mike Slaughter, Logan Henderson).
+
+## 2026-12-22 - Four more Snowboard Canada people added (data load)
+- type: feature
+- pr: none (data only, no code change)
+- branch: none
+- ids: none
+- scope: magazine-people-add-four
+- migration: none (data only: 4 people rows + community links, 11 new magazine_credits rows)
+- status: merged
+- tsc: clean (no code change)
+
+Billy Pelchat, Jérémie Perreault, Drae Glover and Jon Martin added as their own unclaimed profiles. Jay decided not to link them to Amalia Pelchat, Jay Perreault, Drew Glover and John Martin. Totals: 2,698 credits, 689 people.
