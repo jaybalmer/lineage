@@ -9,6 +9,8 @@
 // The folder holds issues.csv, items.csv, mentions.csv and matches.csv. Only
 // indexed issues, status "match" people and rows with no hold are loaded.
 // Staff lists, contents and cover lines are left out (a cover photo stays).
+// photos.csv and tricks.csv, when present, fill magazine_photos and the tricks
+// on each item (migration 20261222000004).
 // Re-runs upsert on the natural key and never touch a member's answer.
 
 import { readFileSync, existsSync } from "node:fs"
@@ -27,7 +29,7 @@ if (existsSync(join(ROOT, ".env.local"))) {
 // The Linestry brand each magazine's issues are listed under.
 const ORG_BY_MAGAZINE = { "Snowboard Canada": "o20" }
 const [dir] = process.argv.slice(2)
-if (!dir) { console.error("Usage: node scripts/import-magazine-credits.mjs <index folder> [--items] [--apply]"); process.exit(1) }
+if (!dir) { console.error("Usage: node scripts/import-magazine-credits.mjs <index folder> [--items] [--photos] [--apply]"); process.exit(1) }
 
 function csv(name) {
   const text = readFileSync(join(resolve(dir), name), "utf8")
@@ -185,6 +187,37 @@ const itemRows = [...items.values()]
     page: Number(it.pages.match(/\d+/)[0]), page_label: it.pages, position: n,
     links: linksByItem.get(`${it.issue_slug}|${it.item_id}`) ?? [],
   }))
+
+// ── Photos and named tricks ─────────────────────────────────────────────────
+const optional = (name) => (existsSync(join(resolve(dir), name)) ? csv(name) : [])
+const publicItems = new Map(itemRows.map((it) => [`${it.issue_slug}|${it.item_id}`, it]))
+const names = (text) => text.split("|").map((n) => n.trim()).filter(Boolean)
+const withId = (n) => ({ name: n, id: idByName.get(n)?.catalog_id ?? null })
+const SHOT_TITLE = {
+  air: "Rider in the air", halfpipe: "Rider in the halfpipe", rail: "Rider on a rail", jib: "Street or park shot", freeride: "Rider on the mountain",
+  race: "Racer on course", portrait: "Portrait", group: "Group photo", lifestyle: "Off the board", crowd: "Crowd", scenic: "Scenery",
+}
+const photoRows = []
+for (const p of optional("photos.csv")) {
+  // Children, memorials and film stills are never listed.
+  if (!publicItems.has(`${p.issue_slug}|${p.item_id}`) || ["possible minor", "sensitive"].includes(p.hold) || /\bstill \d/.test(p.title)) continue
+  const sure = !p.hold
+  const named = [...names(p.riders), ...names(p.photographer)]
+  const leaks = !sure && named.some((n) => p.title.includes(n) || p.title.includes(n.split(" ").at(-1)))
+  const plain = p.title.replace(/\buncredited /gi, "").replace(/, caption names .*$/, "").replace(/,? ?(the )?(same|cover) shot reprinted.*$/i, "").trim()
+  photoRows.push({
+    issue_slug: p.issue_slug, photo_id: p.photo_id, item_id: p.item_id, page: Number(p.page), position: photoRows.length,
+    is_ad: p.placement === "ad", shot: p.shot, sport: p.sport,
+    title: leaks ? SHOT_TITLE[p.shot] ?? "Photo" : plain.charAt(0).toUpperCase() + plain.slice(1),
+    riders: sure ? names(p.riders).map(withId) : [], photographers: sure ? names(p.photographer).map(withId) : [],
+    place: p.place, trick: p.trick,
+  })
+}
+for (const it of itemRows) it.tricks = []
+for (const t of optional("tricks.csv")) {
+  const list = publicItems.get(`${t.issue_slug}|${t.item_id}`)?.tricks
+  if (list && !list.some((x) => x.trick.toLowerCase() === t.trick.toLowerCase() && x.who === t.who)) list.push({ trick: t.trick, who: t.who, page: Number(t.page) })
+}
 for (const i of issueRows) {
   if (!i.year || !i.page_url_template.startsWith("https://") || !i.page_url_template.includes("{page}")) throw new Error(`Bad issue row: ${i.slug}`)
 }
@@ -197,6 +230,8 @@ if (process.argv.includes("--items")) {
   for (const it of itemRows) if (it.kind !== "ad") console.log(`${it.issue_slug.slice(17)} ${it.item_id} | ${it.title} | ${it.note} | ${it.links.map((l) => l.name).join(", ")}`)
 }
 console.log(`\n${itemRows.length} public items, ${itemRows.reduce((n, it) => n + it.links.length, 0)} brand, place, board and event links`)
+console.log(`${photoRows.length} photos (${photoRows.filter((p) => p.is_ad).length} in ads), ${photoRows.filter((p) => p.trick).length} with a named trick, ${itemRows.reduce((n, it) => n + it.tricks.length, 0)} tricks in text`)
+if (process.argv.includes("--photos")) for (const p of photoRows) console.log(`${p.issue_slug.slice(17)} p.${p.page} ${p.is_ad ? "ad " : ""}| ${p.title} | ${p.riders.map((r) => r.name).join(", ")} | ${p.photographers.map((r) => r.name).join(", ")} | ${p.trick}`)
 console.log(`${issueRows.length} issues, ${credits.length} lines, ${new Set(credits.map((c) => c.person_id)).size} people`)
 
 if (!process.argv.includes("--apply")) { console.log("Dry run: nothing written. Add --apply to load."); process.exit(0) }
@@ -205,6 +240,10 @@ const a = await db.from("magazine_issues").upsert(issueRows, { onConflict: "slug
 if (a.error) throw new Error(a.error.message)
 const c = await db.from("magazine_items").upsert(itemRows, { onConflict: "issue_slug,item_id" })
 if (c.error) throw new Error(c.error.message)
+if (photoRows.length) {
+  const d = await db.from("magazine_photos").upsert(photoRows, { onConflict: "issue_slug,photo_id" })
+  if (d.error) throw new Error(d.error.message)
+}
 const b = await db.from("magazine_credits").upsert(credits, { onConflict: "issue_slug,item_id,page,person_id,role,with_name" })
 if (b.error) throw new Error(b.error.message)
 console.log("Loaded.")
