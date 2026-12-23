@@ -12,6 +12,7 @@ import { EditEventModal } from "@/components/ui/edit-event-modal"
 import { UnverifiedBadge } from "@/components/ui/badge"
 import { StoryCard } from "@/components/feed/story-card"
 import { EntityMentions } from "@/components/feed/entity-mentions"
+import { EntityMagazines } from "@/components/magazines/entity-magazines"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
 import { usePersonHref } from "@/lib/use-person-href"
 import { entityHref } from "@/lib/entity-links"
@@ -192,6 +193,7 @@ export function VideoView({ instance, stories, setStories }: {
         )}
 
         <EntityMentions subjectType="event" subjectId={instance.id} className="mb-8" />
+        <EntityMagazines key={instance.id} type="event" id={instance.id} className="mb-8" />
       </div>
     </div>
   )

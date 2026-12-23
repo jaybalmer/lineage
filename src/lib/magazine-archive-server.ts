@@ -126,7 +126,7 @@ export async function readIssuePage(archive: MagazineArchive, publicSlug: string
   }
 }
 
-/** The issues a brand or place appears in, newest first, articles before ads. */
+/** The issues a brand, place, board or event appears in, newest first, articles before ads. */
 export async function readEntityIssues(type: MagazineEntityType, id: string): Promise<MagazineEntityIssue[]> {
   const db = getServiceClient()
   const { data, error } = await db
