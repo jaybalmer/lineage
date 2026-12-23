@@ -4824,3 +4824,15 @@ Password-protected preview at /snowboarding/brands/snowboard-canada/vol-34-1. In
 - tsc: clean
 
 story_riders.credit (rider / photographer / both), set from the story form or + Connect, shown as a camera chip on story cards and in the Vol. 34.1 preview. Changing someone else's approved tag reopens it in their inbox. Photographers are left out of event participants, "Both rode" overlaps and ride counts. Tested against an in-memory stand-in, not production data. Not seen on screen: the public timeline fallback chip and the "Both at" overlap wording. Noticed, not fixed: an author editing a story drops tags that are hidden awaiting approval.
+
+## 2026-12-22 - Story edits no longer drop hidden tags (bugfix)
+- type: bugfix
+- pr: 410
+- branch: fix/story-edit-keeps-hidden-tags
+- ids: none
+- scope: story-edit-keeps-hidden-tags
+- migration: none
+- status: merged
+- tsc: clean
+
+Found while building #409, so no BUG id. PATCH /api/stories removed any tag missing from the edit form, including ones the author could not see (awaiting approval, declined). Edits now only remove tags visible in story_riders_public, and a failed lookup removes nothing. Production had no gated tags lost to it.
