@@ -4872,3 +4872,15 @@ Added 51 photographers Jay approved as unclaimed profiles (added_by = script:imp
 - tsc: clean
 
 Riders listed in a film's cast now import as mentions instead of photos. Loaded the exact name matches from the 15 remaining issues: 18 issues, 1,304 credits, 293 people (was 301 credits, 131 people). Possible matches (77 names) and new people (792 names) wait for Jay's decisions. Held rows, possible minors and the Vol. 33.1 memorial article are not loaded. The index CSVs stay uncommitted on Jay's Mac.
+
+## 2026-12-22 - Snowboard Canada people added and likely matches linked (data load)
+- type: feature
+- pr: none (data only, no code change)
+- branch: none
+- ids: none
+- scope: magazine-people-add
+- migration: none (data only: 377 people rows + community links, 1,383 new magazine_credits rows)
+- status: merged
+- tsc: clean (no code change)
+
+Jay approved both review lists. Linked 46 likely matches and added 377 unclaimed profiles (added_by = script:import-magazine-credits), then reran scripts/import-magazine-credits.mjs: 2,687 credits, 685 people. A recheck kept duplicates out: Seb Toots, Louif Paradis and Robjn Taylor were linked to existing profiles, and Laurent Ethier was listed twice. Seven suggested people and six links wait for Jay. Three added profiles have no loaded credit yet (Gio Vacca, Mike Slaughter, Logan Henderson).
