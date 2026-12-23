@@ -4980,3 +4980,15 @@ The 1989 catalog name was a misreading; the 1989 International Snowboard Magazin
 - tsc: clean
 
 Snowboard Canada issue pages gain a Photos list (1,240 photos, 79 with a printed trick), a Tricks list (plus 160 named in text) and a writer mark. Facts and page links only. Loaded by scripts/import-magazine-credits.mjs from photos.csv and tricks.csv. Children, memorials, film stills and unconfirmed names are left out.
+
+## 2026-12-23 - Feature S12E13 Justin Hostynek on /fnrad (feature)
+- type: feature
+- pr: 419
+- branch: feat/fnrad-feature-s12e13
+- ids: none
+- scope: fnrad-featured-s12e13
+- migration: none
+- status: merged
+- tsc: clean
+
+FNRAD_CHALLENGE moved from S12E12 Michi Albin to S12E13 Justin Hostynek. Episode evt_1798063061816_gaywpc (public_slug justin_hostynek__fnrad_s12e13) was already public. Its 55 mentions (13 stories) are still drafts. Data added this session through the intake scripts: the episode row, the Vertical Addictions org and the draft mentions.
