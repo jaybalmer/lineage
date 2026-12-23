@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useMemo, Suspense } from "react"
+import { useState, useMemo, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Nav } from "@/components/ui/nav"
 import { useLineageStore, isAuthUser } from "@/store/lineage-store"
@@ -16,17 +16,17 @@ import { CommunityLink } from "@/components/ui/community-link"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/ui/brand-mark"
+import type { RiderPopularityMap } from "@/lib/rider-popularity-shared"
 import type { Person } from "@/types"
 
-type SortTab = "all" | "entries" | "origin" | "riders" | "resort" | "unclaimed"
+type SortTab = "popular" | "entries" | "origin" | "az" | "resort"
 
 const SORT_TABS: { id: SortTab; label: string; title: string }[] = [
-  { id: "all",       label: "All",       title: "Group by tier, most claims first" },
-  { id: "entries",   label: "Entries",   title: "Sort by most entries & connections" },
-  { id: "origin",    label: "Origin",    title: "Group by decade started" },
-  { id: "riders",    label: "Riders",    title: "Sort alphabetically" },
-  { id: "resort",    label: "Resort",    title: "Group by home resort" },
-  { id: "unclaimed", label: "Unclaimed", title: "Riders not yet on Linestry" },
+  { id: "popular", label: "Popular", title: "Most talked about and connected first" },
+  { id: "entries", label: "Entries", title: "Sort by most entries & connections" },
+  { id: "origin",  label: "Origin",  title: "Group by decade started" },
+  { id: "az",      label: "A to Z",  title: "Sort alphabetically" },
+  { id: "resort",  label: "Resort",  title: "Group by home resort" },
 ]
 
 // ── Rider type classification (delegates to shared getRiderTier) ─────────────
@@ -52,14 +52,19 @@ const KIND_META: Record<RiderKind, { label: string; color: string; avatarBg: str
 
 const KIND_ORDER: RiderKind[] = ["founding", "paid", "verified", "free-account", "unclaimed", "catalog"]
 
-const SECTION_LABELS: Record<RiderKind, string> = {
-  founding:       "Founding Members",
+// Membership is a filter, separate from the sort, so it never decides who comes first.
+const STATUS_LABELS: Record<RiderKind, string> = {
+  founding:       "Founding",
   paid:           "Members",
   verified:       "Verified",
-  "free-account": "Riders",
-  unclaimed:      "Unclaimed Profiles",
+  "free-account": "Free accounts",
+  unclaimed:      "Unclaimed",
   catalog:        "Catalog",
 }
+
+const PILL = "px-3 py-1.5 rounded-full text-xs font-medium transition-colors border"
+const PILL_ON = "bg-surface-active border-border-default text-foreground"
+const PILL_OFF = "border-border-default text-muted hover:text-foreground hover:bg-surface-hover"
 
 // ── RiderRow ─────────────────────────────────────────────────────────────────
 
@@ -73,6 +78,7 @@ type RowContext = {
   myRiderIds: Set<string>
   claimCounts: Map<string, number>
   placeCounts: Map<string, number>
+  popularity: RiderPopularityMap
   placeNames: Map<string, string>
   peopleById: Map<string, Person>
   personLink: (p: Person) => string
@@ -85,11 +91,19 @@ function RiderRow({ person, ctx }: { person: Person; ctx: RowContext }) {
   const onInvite = ctx.onInvite
   const claimCount = ctx.claimCounts.get(person.id) ?? 0
   const placeCount = ctx.placeCounts.get(person.id) ?? 0
+  const { episodes = 0, magazines = 0 } = ctx.popularity[person.id] ?? {}
   const homeResortName = person.home_resort_id ? ctx.placeNames.get(person.home_resort_id) : undefined
   const href = isMe ? `/${ctx.activeCommunitySlug}/profile` : ctx.personLink(person)
   const addedByPerson = person.added_by ? ctx.peopleById.get(person.added_by) : undefined
   const kind = getRiderKind(person)
   const meta = KIND_META[kind]
+  // The first non-zero stat leads; the rest sit under it.
+  const stats = ([
+    [episodes, "episode"],
+    [magazines, "magazine"],
+    [claimCount, "claim"],
+    [placeCount, "place"],
+  ] as [number, string][]).filter(([n]) => n > 0)
 
   return (
     <div className="flex items-center gap-2">
@@ -151,15 +165,14 @@ function RiderRow({ person, ctx }: { person: Person; ctx: RowContext }) {
 
           {/* Stats (compact, visible on mobile too so entry counts are never hidden) */}
           <div className="shrink-0 text-right">
-            {claimCount > 0 && (
-              <>
-                <div className="text-xs font-semibold text-foreground">{claimCount}</div>
-                <div className="text-[10px] text-muted">claim{claimCount !== 1 ? "s" : ""}</div>
-              </>
-            )}
-            {placeCount > 0 && (
-              <div className="text-[10px] text-muted mt-0.5">{placeCount} place{placeCount !== 1 ? "s" : ""}</div>
-            )}
+            {stats.map(([n, noun], i) => i === 0 ? (
+              <div key={noun}>
+                <div className="text-xs font-semibold text-foreground">{n}</div>
+                <div className="text-[10px] text-muted">{noun}{n !== 1 ? "s" : ""}</div>
+              </div>
+            ) : (
+              <div key={noun} className="text-[10px] text-muted mt-0.5">{n} {noun}{n !== 1 ? "s" : ""}</div>
+            ))}
           </div>
         </div>
       </Link>
@@ -219,7 +232,10 @@ function RidersPageInner() {
   const personLink = usePersonHref()
   const isAuth = isAuthUser(activePersonId)
   const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<SortTab>(yearParam ? "origin" : "all")
+  const [sort, setSort] = useState<SortTab>(yearParam ? "origin" : "popular")
+  const [status, setStatus] = useState<RiderKind | "everyone">("everyone")
+  // null until the counts settle; {} if they failed, which falls back to claims.
+  const [popularity, setPopularity] = useState<RiderPopularityMap | null>(null)
   // ?mine=1 pre-enables the My Riders filter, for any link that wants to open
   // the directory on the viewer's own riders.
   const [myOnly, setMyOnly] = useState(searchParams.get("mine") === "1")
@@ -228,6 +244,14 @@ function RidersPageInner() {
   const [signinPromptOpen, setSigninPromptOpen] = useState(false)
   const openAdd = () => (isAuth ? setAddOpen(true) : setSigninPromptOpen(true))
   const [invitePerson, setInvitePerson] = useState<Person | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/people/popularity")
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`popularity ${res.status}`))))
+      .then((data: { riders: RiderPopularityMap }) => { if (!cancelled) setPopularity(data.riders) })
+      .catch(() => { if (!cancelled) setPopularity({}) })
+    return () => { cancelled = true }
+  }, [])
   // ?community=all opts out of the community filter and shows the global directory.
   const showAllCommunities = searchParams.get("community") === "all"
 
@@ -304,50 +328,47 @@ function RidersPageInner() {
     myRiderIds,
     claimCounts,
     placeCounts,
+    popularity: popularity ?? {},
     placeNames,
     peopleById,
     personLink,
     onInvite: setInvitePerson,
   }
 
-  // Search + mine filter
-  const searched = useMemo(() => {
+  // Search + mine filter. Membership is applied after, so its pills can show counts.
+  const matched = useMemo(() => {
     const q = query.trim().toLowerCase()
     return allPeople.filter((p) => {
       if (myOnly && !myRiderIds.has(p.id)) return false
-      // The Unclaimed tab composes with search and My Riders: "Unclaimed" + "My
-      // Riders" yields unclaimed riders you rode with (the connect-job slice).
-      if (sort === "unclaimed" && !isInvitableNodeStatus(p.node_status)) return false
       if (q && !p.display_name.toLowerCase().includes(q) && !p.bio?.toLowerCase().includes(q)) return false
       return true
     })
-  }, [query, myOnly, sort, allPeople, myRiderIds])
+  }, [query, myOnly, allPeople, myRiderIds])
+
+  const statusCounts = useMemo(() => {
+    const counts = new Map<RiderKind, number>()
+    for (const p of matched) counts.set(getRiderKind(p), (counts.get(getRiderKind(p)) ?? 0) + 1)
+    return counts
+  }, [matched])
+
+  const searched = useMemo(
+    () => (status === "everyone" ? matched : matched.filter((p) => getRiderKind(p) === status)),
+    [matched, status]
+  )
 
   // Sort / group
   const result = useMemo(() => {
     const copy = [...searched]
 
-    if (sort === "all") {
-      // Group by rider kind in priority order, sorted by claim count within each group
-      const byKind = new Map<RiderKind, Person[]>()
-      for (const k of KIND_ORDER) byKind.set(k, [])
-      for (const p of copy) byKind.get(getRiderKind(p))!.push(p)
-      for (const [, arr] of byKind) arr.sort((a, b) => (claimCounts.get(b.id) ?? 0) - (claimCounts.get(a.id) ?? 0))
-      const groups = KIND_ORDER
-        .filter((k) => byKind.get(k)!.length > 0)
-        .map((k) => ({ label: SECTION_LABELS[k], kind: k, items: byKind.get(k)! }))
-      return { type: "kind-grouped" as const, groups }
-    }
-
-    if (sort === "unclaimed") {
-      // Already filtered to invitable nodes in `searched`. Show them under the
-      // single "Unclaimed Profiles" label, most claims first, reusing the
-      // kind-grouped renderer so the section header keeps the unclaimed blue.
-      copy.sort((a, b) => (claimCounts.get(b.id) ?? 0) - (claimCounts.get(a.id) ?? 0))
-      return {
-        type: "kind-grouped" as const,
-        groups: [{ label: SECTION_LABELS.unclaimed, kind: "unclaimed" as RiderKind, items: copy }],
-      }
+    if (sort === "popular") {
+      const score = (p: Person) => popularity?.[p.id]?.score ?? 0
+      copy.sort(
+        (a, b) =>
+          score(b) - score(a) ||
+          (claimCounts.get(b.id) ?? 0) - (claimCounts.get(a.id) ?? 0) ||
+          a.display_name.localeCompare(b.display_name)
+      )
+      return { type: "flat" as const, items: copy }
     }
 
     if (sort === "entries") {
@@ -360,7 +381,7 @@ function RidersPageInner() {
       return { type: "flat" as const, items: copy }
     }
 
-    if (sort === "riders") {
+    if (sort === "az") {
       copy.sort((a, b) => a.display_name.localeCompare(b.display_name))
       return { type: "flat" as const, items: copy }
     }
@@ -409,7 +430,7 @@ function RidersPageInner() {
     }
 
     return { type: "flat" as const, items: copy }
-  }, [searched, sort, claimCounts, placeNames])
+  }, [searched, sort, popularity, claimCounts, placeNames])
 
   const totalCount = searched.length
 
@@ -456,19 +477,15 @@ function RidersPageInner() {
         </div>
 
         {/* Sort tabs + Mine filter */}
-        <div className="flex items-center justify-between gap-3 mb-6">
-          <div className="flex items-center gap-1 flex-wrap">
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <div className="flex items-center gap-1 flex-wrap" role="group" aria-label="Sort riders">
             {SORT_TABS.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setSort(tab.id)}
                 title={tab.title}
-                className={cn(
-                  "px-3 py-1.5 rounded-full text-xs font-medium transition-colors border",
-                  sort === tab.id
-                    ? "bg-surface-active border-border-default text-foreground"
-                    : "border-border-default text-muted hover:text-foreground hover:bg-surface-hover"
-                )}
+                aria-pressed={sort === tab.id}
+                className={cn(PILL, sort === tab.id ? PILL_ON : PILL_OFF)}
               >
                 {tab.label}
               </button>
@@ -489,9 +506,33 @@ function RidersPageInner() {
           )}
         </div>
 
+        {/* Membership filter, works with any sort */}
+        <div className="flex items-center gap-1 flex-wrap mb-6" role="group" aria-label="Filter by membership">
+          <span className="text-[11px] text-muted mr-1">Membership</span>
+          {(["everyone", ...KIND_ORDER] as const)
+            .filter((k) => k === "everyone" || k === status || statusCounts.has(k))
+            .map((k) => (
+              <button
+                key={k}
+                onClick={() => setStatus(k)}
+                aria-pressed={status === k}
+                className={cn(PILL, status === k ? PILL_ON : PILL_OFF)}
+              >
+                {k === "everyone" ? "Everyone" : (
+                  <>
+                    <span className="inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle" style={{ background: KIND_META[k].color }} />
+                    {STATUS_LABELS[k]}
+                    {catalogLoaded && <span className="text-muted"> · {statusCounts.get(k) ?? 0}</span>}
+                  </>
+                )}
+              </button>
+            ))}
+        </div>
+
         {/* List. Until the live catalog lands, catalog.people still holds the
-            mock seed riders, so show a loader instead of placeholder names. */}
-        {!catalogLoaded ? (
+            mock seed riders, so show a loader instead of placeholder names. The
+            Popular sort also waits for its counts, so the order never jumps. */}
+        {!catalogLoaded || (sort === "popular" && !popularity) ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16 text-sm text-muted">
             {catalogError ? (
               <>
@@ -517,19 +558,6 @@ function RidersPageInner() {
           <div className="space-y-2">
             {result.items.map((person) => (
               <RiderRow key={person.id} person={person} ctx={rowCtx} />
-            ))}
-          </div>
-        ) : result.type === "kind-grouped" ? (
-          <div>
-            {result.groups.map(({ label, kind, items }) => (
-              <div key={kind}>
-                <SectionHeader label={label} count={items.length} color={KIND_META[kind].color} />
-                <div className="space-y-2">
-                  {items.map((person) => (
-                    <RiderRow key={person.id} person={person} ctx={rowCtx} />
-                  ))}
-                </div>
-              </div>
             ))}
           </div>
         ) : (
