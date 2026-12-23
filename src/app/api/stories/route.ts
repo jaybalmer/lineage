@@ -694,34 +694,45 @@ export async function PATCH(req: NextRequest) {
     let removedRiderIds = [...oldByRider.keys()].filter((rid) => !newRiderSet.has(rid))
     const addedRiderIds   = uniqueRiderIds.filter((rid) => !oldByRider.has(rid))
 
-    // Story Connections guard: the author's edit modal is populated from
-    // story_riders_public, but this diff reads the underlying table. A
-    // community-added tag that is pending AND hidden by the subject's
-    // require_tag_approval gate is invisible to the author, so any unrelated
-    // edit would diff it as removed and silently disable it. Exclude pending
-    // tags asserted by someone other than the author from the removal set;
-    // those are removed via the chip's x (DELETE /connections), which
-    // handles any status. See Operations/story-connections-brief.md §6.3.
+    // An edit may only remove tags the author could see. The edit modal is
+    // filled from story_riders_public, but this diff reads the underlying
+    // table, so a hidden tag (awaiting approval behind require_tag_approval,
+    // declined, or disabled) is missing from the body without anyone having
+    // removed it. Dropping it would lose the approval request, or wipe a
+    // decline and let the person be tagged again.
+    //
+    // Pending tags someone else added are kept even when visible: they may
+    // have arrived after the author's page loaded. The chip's x (DELETE
+    // /connections) removes those. See Operations/story-connections-brief.md §6.3.
     if (removedRiderIds.length > 0) {
+      const { data: visibleRows, error: visibleErr } = await supabase
+        .from("story_riders_public")
+        .select("rider_id")
+        .eq("story_id", id)
+        .in("rider_id", removedRiderIds)
+      // Unknown visibility must not turn into a deletion.
+      if (visibleErr) throw new Error(`story_riders_public read failed: ${visibleErr.message}`)
+      const visible = new Set(((visibleRows ?? []) as { rider_id: string }[]).map((r) => r.rider_id))
+      removedRiderIds = removedRiderIds.filter((rid) => visible.has(rid))
+
       const candidateTagIds = removedRiderIds
         .map((rid) => oldByRider.get(rid) ?? null)
         .filter((tid): tid is string => !!tid)
       if (candidateTagIds.length > 0) {
-        const { data: candidateEvents } = await supabase
+        const { data: candidateEvents, error: eventsErr } = await supabase
           .from("tag_events")
           .select("id, status, asserter_id")
           .in("id", candidateTagIds)
+        if (eventsErr) throw new Error(`tag_events read failed: ${eventsErr.message}`)
         const protectedTagIds = new Set(
           ((candidateEvents ?? []) as { id: string; status: string; asserter_id: string | null }[])
             .filter((e) => e.status === "pending" && e.asserter_id !== user.id)
             .map((e) => e.id),
         )
-        if (protectedTagIds.size > 0) {
-          removedRiderIds = removedRiderIds.filter((rid) => {
-            const tid = oldByRider.get(rid)
-            return !(tid && protectedTagIds.has(tid))
-          })
-        }
+        removedRiderIds = removedRiderIds.filter((rid) => {
+          const tid = oldByRider.get(rid)
+          return !(tid && protectedTagIds.has(tid))
+        })
       }
     }
 
