@@ -5,7 +5,8 @@ import { SearchPicker } from "@/components/ui/search-picker"
 import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock"
 import { useLineageStore } from "@/store/lineage-store"
-import type { Story } from "@/types"
+import { creditOf, isInStory, tookPhotos } from "@/lib/photo-credits"
+import type { Story, StoryCredit } from "@/types"
 
 // Add Connections popover, opened from the + Connect button in the story
 // card's interaction row. Any signed-in member can weave a public story into
@@ -20,7 +21,7 @@ interface AddConnectionsPopoverProps {
   story: Story
   onClose: () => void
   /** Parent owns displayStory; it applies the optimistic chip update. */
-  onAdded: (type: StoryConnectionType, entityId: string) => void
+  onAdded: (type: StoryConnectionType, entityId: string, credit?: StoryCredit) => void
 }
 
 export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnectionsPopoverProps) {
@@ -29,7 +30,7 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
   // When a search returns no match, the member can create a brand-new entity
   // inline (BUG-059), mirroring the Add Story modal. The AddEntityModal key
   // uses "person" for riders, matching its entityType prop.
-  const [addingEntity, setAddingEntity] = useState<"person" | "place" | "event" | "org" | null>(null)
+  const [addingEntity, setAddingEntity] = useState<"person" | "photographer" | "place" | "event" | "org" | null>(null)
 
   // Lock the background page while the picker is open (BUG-048).
   useBodyScrollLock()
@@ -65,21 +66,30 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
     ...(story.linked_org_id ? [story.linked_org_id] : []),
     ...(story.community_orgs ?? []).map((o) => o.org_id),
   ])
-  const viewerOnStory = !!viewerId && riderSet.has(viewerId)
+  const hasPhotos = (story.photos?.length ?? 0) > 0
+  const isRider = (id: string) => riderSet.has(id) && isInStory(creditOf(story, id))
+  const isPhotographer = (id: string) => riderSet.has(id) && tookPhotos(creditOf(story, id))
 
-  async function connect(type: StoryConnectionType, entityId: string) {
+  // role is what a tapped person is being added as. Someone already tagged in
+  // the other role becomes both, which is a PATCH on the tag they have.
+  async function connect(type: StoryConnectionType, entityId: string, role: "rider" | "photographer" = "rider") {
     if (posting) return
     const connectedSet = type === "rider" ? riderSet : type === "place" ? placeSet : type === "event" ? eventSet : orgSet
-    if (connectedSet.has(entityId)) {
+    const has = type === "rider"
+      ? (role === "photographer" ? isPhotographer(entityId) : isRider(entityId))
+      : connectedSet.has(entityId)
+    const recredit = type === "rider" && riderSet.has(entityId)
+    const credit: StoryCredit = recredit ? "both" : role
+    if (has) {
       addToast("Already connected to this story.", "info")
       return
     }
     setPosting(entityId)
     try {
       const r = await fetch(`/api/stories/${story.id}/connections`, {
-        method: "POST",
+        method: recredit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, entity_id: entityId }),
+        body: JSON.stringify({ type, entity_id: entityId, ...(type === "rider" ? { credit } : {}) }),
       })
       const j = await r.json().catch(() => ({})) as {
         ok?: boolean; already?: boolean; reason?: string; error?: string; tokens_awarded?: number
@@ -96,7 +106,7 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
         addToast("Already connected to this story.", "info")
         return
       }
-      onAdded(type, entityId)
+      onAdded(type, entityId, credit)
       // Reward moment (token-game-feel brief D1): augment the existing success
       // toast with the grant rather than stacking a second toast, then refresh
       // the daily chip with { toast: false } so it does not fire its own.
@@ -104,7 +114,7 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
       const earned = earnedN > 0 ? ` +${earnedN} token${earnedN === 1 ? "" : "s"} earned.` : ""
       const tType = earnedN > 0 ? "reward" : "info"
       if (type === "rider" && entityId === viewerId) {
-        addToast(`Added. You're on this story now.${earned}`, tType)
+        addToast(role === "photographer" ? `Added. You're credited with the photos.${earned}` : `Added. You're on this story now.${earned}`, tType)
         onClose()
       } else {
         addToast(`Connected.${earned}`, tType)
@@ -121,9 +131,10 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
   // only calls onAdded once the DB write lands), so connecting it now is safe:
   // connect()'s server-side FK checks resolve against a row that exists. Map
   // the modal's "person" key onto the connection's "rider" type.
-  async function handleEntityCreated(kind: "person" | "place" | "event" | "org", entityId: string) {
+  async function handleEntityCreated(kind: "person" | "photographer" | "place" | "event" | "org", entityId: string) {
     setAddingEntity(null)
-    await connect(kind === "person" ? "rider" : kind, entityId)
+    if (kind === "photographer") await connect("rider", entityId, "photographer")
+    else await connect(kind === "person" ? "rider" : kind, entityId)
   }
 
   // Self-adds go through the dedicated button, so the rider picker hides the
@@ -139,7 +150,7 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
         z-50 popover and closing it returns here rather than the story card. */}
     {addingEntity && (
       <AddEntityModal
-        entityType={addingEntity}
+        entityType={addingEntity === "photographer" ? "person" : addingEntity}
         onClose={() => setAddingEntity(null)}
         onAdded={(id) => handleEntityCreated(addingEntity, id)}
       />
@@ -167,15 +178,29 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 pb-4">
-          {viewerId && !viewerOnStory && (
-            <button
-              type="button"
-              onClick={() => connect("rider", viewerId)}
-              disabled={posting !== null}
-              className="w-full mb-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-500 disabled:opacity-50 transition-colors"
-            >
-              {posting === viewerId ? "Adding…" : "I was there"}
-            </button>
+          {viewerId && (!isRider(viewerId) || (hasPhotos && !isPhotographer(viewerId))) && (
+            <div className="flex gap-2 mb-4">
+              {!isRider(viewerId) && (
+                <button
+                  type="button"
+                  onClick={() => connect("rider", viewerId)}
+                  disabled={posting !== null}
+                  className="flex-1 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-500 disabled:opacity-50 transition-colors"
+                >
+                  {posting === viewerId ? "Adding…" : "I was there"}
+                </button>
+              )}
+              {hasPhotos && !isPhotographer(viewerId) && (
+                <button
+                  type="button"
+                  onClick={() => connect("rider", viewerId, "photographer")}
+                  disabled={posting !== null}
+                  className="flex-1 py-2.5 rounded-lg border border-border-default text-foreground text-sm font-medium hover:bg-surface-hover disabled:opacity-50 transition-colors"
+                >
+                  📷 I took the {story.photos!.length > 1 ? "photos" : "photo"}
+                </button>
+              )}
+            </div>
           )}
 
           <div className="space-y-4">
@@ -193,6 +218,22 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
                 loadingLabel="Loading riders…"
               />
             </div>
+            {hasPhotos && (
+              <div>
+                <label className="block text-[10px] uppercase tracking-widest text-muted mb-1.5">📷 Photographer</label>
+                <SearchPicker
+                  items={riders}
+                  selected={[]}
+                  onToggle={(id) => connect("rider", id, "photographer")}
+                  getLabel={(r) => r.display_name}
+                  placeholder="Who took the photos?"
+                  onAddNew={() => setAddingEntity("photographer")}
+                  addNewLabel="Add a photographer"
+                  loading={!catalogLoaded}
+                  loadingLabel="Loading people…"
+                />
+              </div>
+            )}
             <div>
               <label className="block text-[10px] uppercase tracking-widest text-muted mb-1.5">Places</label>
               <SearchPicker
@@ -232,7 +273,7 @@ export function AddConnectionsPopover({ story, onClose, onAdded }: AddConnection
           </div>
 
           <p className="mt-4 text-[11px] text-muted leading-relaxed">
-            Connections you add are visible to everyone and attributed to you. Riders you tag can remove the tag.
+            Connections you add are visible to everyone and attributed to you. People you tag can remove the tag.
           </p>
         </div>
       </div>

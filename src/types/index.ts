@@ -89,6 +89,8 @@ export interface TagEventMomentRef {
   event_id?: string
   place_id?: string
   day_id?: string
+  /** Story tags only: set when the person is credited with the photos. */
+  credit?: StoryCredit
 }
 
 export interface TagEvent {
@@ -754,6 +756,10 @@ export interface StoryBoardPick {
   variant_key: string | null
 }
 
+/** What a tagged person did on a story: in it, took its photos, or both. */
+export type StoryCredit = "rider" | "photographer" | "both"
+export type StoryPhotoCredits = Record<string, Exclude<StoryCredit, "rider">>
+
 export interface Story {
   id: string
   author_id: string
@@ -781,6 +787,8 @@ export interface Story {
   // (only boards with a pick appear; variant_key null means "Not sure").
   board_picks?: StoryBoardPick[]
   rider_ids?: string[]
+  /** Who among rider_ids took the photos (src/lib/photo-credits.ts). Absent = rider. */
+  photo_credits?: StoryPhotoCredits
   // Community-added connections (populated by GET /api/stories).
   // The author's own linked_place_id / linked_event_id stay separate;
   // chips render the union.

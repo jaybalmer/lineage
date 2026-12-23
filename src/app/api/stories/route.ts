@@ -4,13 +4,14 @@ import { requireAuth } from "@/lib/auth"
 import { createServerSupabaseClient } from "@/lib/supabase-server"
 import { captureServerEvent } from "@/lib/analytics-server"
 import { fireTagEvents } from "@/lib/invite-tracking-server"
-import { pairStoryRiderTagEvents, isAsserterGloballyBlocked } from "@/lib/tag-events"
+import { pairStoryRiderTagEvents, isAsserterGloballyBlocked, setStoryRiderCredit } from "@/lib/tag-events"
+import { creditFromBody, loadPhotoCredits } from "@/lib/photo-credits"
 import { logTagActions } from "@/lib/tag-action-log"
 import { awardContributionTokens, reverseContributionTokens } from "@/lib/tokens"
 import { maybeMarkActivated } from "@/lib/activation"
 import { invalidateStoryGraph } from "@/lib/story-graph-invalidate"
 import { normalizeStoryAnchor, type StoryDatePrecision } from "@/lib/utils"
-import type { StoryReactionType } from "@/types"
+import type { StoryPhotoCredits, StoryReactionType } from "@/types"
 import { validateSenditPicks } from "@/lib/senditdb"
 import type { SupabaseClient } from "@supabase/supabase-js"
 
@@ -217,6 +218,7 @@ export async function GET(req: NextRequest) {
     // Fetch rider_ids for the resulting stories from the approved-only view.
     const storyIds = (data ?? []).map((s: Record<string, unknown>) => s.id as string)
     let ridersByStory: Map<string, string[]> = new Map()
+    let creditsByStory: Map<string, StoryPhotoCredits> = new Map()
     if (storyIds.length > 0) {
       const { data: riderRows } = await supabase
         .from("story_riders_public")
@@ -227,6 +229,7 @@ export async function GET(req: NextRequest) {
         arr.push(r.rider_id)
         ridersByStory.set(r.story_id, arr)
       }
+      creditsByStory = await loadPhotoCredits(supabase, (riderRows ?? []) as { story_id: string; rider_id: string }[])
     }
 
     // Reactions + comment counts, grouped per story in JS. At launch volume
@@ -317,6 +320,7 @@ export async function GET(req: NextRequest) {
         .filter((b) => b.senditdb_id != null)
         .map((b) => ({ board_id: b.board_id, senditdb_id: b.senditdb_id, variant_key: b.senditdb_variant_key ?? null })),
       rider_ids: ridersByStory.get(s.id as string) ?? [],
+      photo_credits: creditsByStory.get(s.id as string) ?? {},
       community_places: communityPlacesByStory.get(s.id as string) ?? [],
       community_events: communityEventsByStory.get(s.id as string) ?? [],
       community_orgs: communityOrgsByStory.get(s.id as string) ?? [],
@@ -341,7 +345,7 @@ export async function GET(req: NextRequest) {
 
 // ── POST /api/stories ────────────────────────────────────────────────────────
 // Body: { title?, body, story_date, visibility?, linked_event_id?,
-//         linked_place_id?, board_ids?, rider_ids?, photos? }
+//         linked_place_id?, board_ids?, rider_ids?, photo_credits?, photos? }
 export async function POST(req: NextRequest) {
   const { user, response: authResponse } = await requireAuth()
   if (authResponse) return authResponse
@@ -355,6 +359,7 @@ export async function POST(req: NextRequest) {
       linked_event_id, linked_place_id, linked_org_id,
       board_ids = [], rider_ids = [],
       board_picks,   // Send It DB Part B: [{ board_id, senditdb_id, variant_key }]
+      photo_credits, // { [rider_id]: "photographer" | "both" }; absent = rider
       photos = [],   // [{ url, caption?, sort_order? }]
       youtube_url,
       url,
@@ -429,7 +434,7 @@ export async function POST(req: NextRequest) {
 
     if (rider_ids.length > 0) {
       const { error } = await supabase.from("story_riders").insert(
-        rider_ids.map((rid: string) => ({ story_id: storyId, rider_id: rid }))
+        rider_ids.map((rid: string) => ({ story_id: storyId, rider_id: rid, credit: creditFromBody(photo_credits, rid) }))
       )
       if (error) throw new Error(`story_riders insert failed: ${error.message}`)
 
@@ -439,6 +444,7 @@ export async function POST(req: NextRequest) {
       // inbox has data to drive.
       const { paired, failed } = await pairStoryRiderTagEvents(supabase, {
         storyId, riderIds: rider_ids as string[], authorId: user.id,
+        creditFor: (rid) => creditFromBody(photo_credits, rid),
       })
       if (failed > 0) {
         console.error(`[stories POST] tag_event pairing: ${paired} ok, ${failed} failed`)
@@ -508,6 +514,7 @@ export async function POST(req: NextRequest) {
 // ── PATCH /api/stories ───────────────────────────────────────────────────────
 // Body: { id, title?, body, story_date, visibility?, linked_event_id?,
 //         linked_place_id?, board_ids?, rider_ids?,
+//         photo_credits? (absent = keep each tag's saved credit),
 //         keep_photo_ids?, new_photos? }
 export async function PATCH(req: NextRequest) {
   const { user, response: authResponse } = await requireAuth()
@@ -522,6 +529,7 @@ export async function PATCH(req: NextRequest) {
       on_timeline,
       linked_event_id, linked_place_id, linked_org_id,
       board_ids = [], rider_ids = [],
+      photo_credits,
       board_picks,   // optional; absent means "keep each surviving board's saved pick"
       keep_photo_ids = [],
       new_photos = [],
@@ -669,12 +677,19 @@ export async function PATCH(req: NextRequest) {
     const uniqueRiderIds: string[] = Array.from(new Set(rider_ids as string[]))
     const { data: oldRows } = await supabase
       .from("story_riders")
-      .select("rider_id, tag_event_id")
+      .select("rider_id, tag_event_id, credit")
       .eq("story_id", id)
     const oldByRider = new Map<string, string | null>(
       ((oldRows ?? []) as { rider_id: string; tag_event_id: string | null }[])
         .map((r) => [r.rider_id, r.tag_event_id])
     )
+    // Survivors whose credit changed. A body without photo_credits (Story Guide,
+    // older clients) changes none.
+    const recredited = photo_credits === undefined
+      ? []
+      : ((oldRows ?? []) as { rider_id: string; credit: string }[])
+          .filter((r) => uniqueRiderIds.includes(r.rider_id) && creditFromBody(photo_credits, r.rider_id) !== r.credit)
+          .map((r) => r.rider_id)
     const newRiderSet = new Set(uniqueRiderIds)
     let removedRiderIds = [...oldByRider.keys()].filter((rid) => !newRiderSet.has(rid))
     const addedRiderIds   = uniqueRiderIds.filter((rid) => !oldByRider.has(rid))
@@ -727,9 +742,9 @@ export async function PATCH(req: NextRequest) {
         .in("rider_id", removedRiderIds)
     }
 
-    if (addedRiderIds.length > 0) {
-      // PB-009 Phase 3: refuse adding new riders if the author is globally
-      // restricted. Survivor + removed paths still run because they don't
+    if (addedRiderIds.length > 0 || recredited.length > 0) {
+      // PB-009 Phase 3: refuse adding or re-crediting riders if the author is
+      // globally restricted. Survivor + removed paths still run because they don't
       // create new tags; this only gates new additions.
       if (await isAsserterGloballyBlocked(supabase, user.id)) {
         return NextResponse.json(
@@ -737,14 +752,23 @@ export async function PATCH(req: NextRequest) {
           { status: 403 },
         )
       }
+    }
 
+    for (const riderId of recredited) {
+      await setStoryRiderCredit(supabase, {
+        storyId: id, riderId, credit: creditFromBody(photo_credits, riderId), changedBy: user.id,
+      })
+    }
+
+    if (addedRiderIds.length > 0) {
       const { error } = await supabase.from("story_riders").insert(
-        addedRiderIds.map((rid) => ({ story_id: id, rider_id: rid }))
+        addedRiderIds.map((rid) => ({ story_id: id, rider_id: rid, credit: creditFromBody(photo_credits, rid) }))
       )
       if (error) throw new Error(`story_riders insert failed: ${error.message}`)
 
       const { paired, failed } = await pairStoryRiderTagEvents(supabase, {
         storyId: id, riderIds: addedRiderIds, authorId: user.id,
+        creditFor: (rid) => creditFromBody(photo_credits, rid),
       })
       if (failed > 0) {
         console.error(`[stories PATCH] tag_event pairing: ${paired} ok, ${failed} failed`)

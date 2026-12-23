@@ -53,6 +53,7 @@ h2{font-size:18px;margin:28px 0 12px}
 
 .chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:999px;padding:2px 9px 2px 7px;font-size:12.5px;font-weight:500;color:var(--fg);background:var(--bg);white-space:nowrap}
 .chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c,var(--muted))}
+.chip.cam::before{content:none}
 .chip:hover{text-decoration:none;border-color:var(--c)}
 .chip small{color:var(--muted);font-weight:300}
 .chips{display:flex;gap:5px;flex-wrap:wrap}
@@ -123,7 +124,8 @@ function roleText(r,kind){
 }
 const out=(p,label,cls="")=>`<a class="${cls}" href="${esc(FLIP(p))}" target="_blank" rel="noopener noreferrer" title="Opens page ${p} on sbcmedia.com in a new tab">${label}</a>`;
 const pg=p=>out(p,`p${p} ↗`,"pg");
-const eLink=(t,n,extra)=>`<a class="chip t-${t}" href="#${key(t,n)}">${esc(n)}${extra?` <small>${esc(extra)}</small>`:""}</a>`;
+const CAM='<span role="img" aria-label="Photographer">📷</span>';
+const eLink=(t,n,extra,cam)=>`<a class="chip t-${t}${cam?" cam":""}" href="#${key(t,n)}">${cam?CAM:""}${esc(n)}${extra?` <small>${esc(extra)}</small>`:""}</a>`;
 const tagFor=m=>m.hold==="spelling"?"spelling to confirm":m.hold==="unresolved"?"name to resolve":m.hold==="caption not printed"?"no printed caption":m.conf==="likely"?"to confirm":"";
 const holdTag=m=>tagFor(m)?`<span class="tag warn">${tagFor(m)}</span>`:"";
 const uniq=(ms,f)=>{const s=new Set();return ms.filter(m=>{const k=f(m);return s.has(k)?false:s.add(k)})};
@@ -148,12 +150,13 @@ function shell(active,body){
 }
 function photoCard(s){
   return `<article class="card"><div class="b"><div class="src">Photo credit · 2026 issue</div><h3>${esc(s.rider)}</h3><p>${esc(s.about)}</p>
-  <div class="chips">${eLink("person",s.rider,"rider")}${s.by.map(n=>eLink("person",n,"photo")).join("")}${s.place?eLink("place",s.place):""}</div>
+  <div class="chips">${eLink("person",s.rider,"rider")}${s.by.map(n=>eLink("person",n,"",true)).join("")}${s.place?eLink("place",s.place):""}</div>
   <div class="foot"><span>${ISSUE}, page ${s.page}</span>${out(s.page,"See the photo ↗")}</div></div></article>`;
 }
 function itemRow(it){
-  const n=photosIn(it),ms=uniq(D.ms.filter(m=>m.item===it.id),m=>key(m.type,m.name));
-  return `<div class="row"><div class="l">${pg(it.first)}<span class="tag">${KIND[it.kind]||it.kind}</span>${n?`<span class="tag">${plural(n,"photo")}</span>`:""}</div><div><h3>${esc(it.title)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="chips">${ms.map(m=>eLink(m.type,m.name)).join("")}</div></div></div>`;
+  const n=photosIn(it),own=D.ms.filter(m=>m.item===it.id),ms=uniq(own,m=>key(m.type,m.name));
+  const shot=m=>own.some(o=>o.role==="photographer"&&o.name===m.name);
+  return `<div class="row"><div class="l">${pg(it.first)}<span class="tag">${KIND[it.kind]||it.kind}</span>${n?`<span class="tag">${plural(n,"photo")}</span>`:""}</div><div><h3>${esc(it.title)}</h3>${it.note?`<p>${esc(it.note)}</p>`:""}<div class="chips">${ms.map(m=>eLink(m.type,m.name,"",shot(m))).join("")}</div></div></div>`;
 }
 function vIssue(){
   const its=Object.values(ITEMS).filter(i=>i.id!=="masthead"),all=Object.values(ENT);
@@ -163,7 +166,7 @@ function vIssue(){
   return shell("issue",`<div class="crumbs">Snowboard Canada / Issues</div>
   <div class="head"><div class="txt"><h1>${ISSUE}</h1>
   <div class="sub">2026, dated from the 26/27 season printed inside · CJ Oyster Publishing · ${PAGES} pages</div>
-  <div class="chips" style="margin-top:8px">${eLink("person","Tosh Krauskopf","cover rider")}${eLink("person","Isami Kiyooka","cover photo")}</div>
+  <div class="chips" style="margin-top:8px">${eLink("person","Tosh Krauskopf","cover rider")}${eLink("person","Isami Kiyooka","cover photo",true)}</div>
   <div class="stats">${[[its.length,"items indexed"],[all.filter(e=>e.type==="person").length,"people"],[all.filter(e=>e.type==="org").length,"brands and crews"],[all.filter(e=>e.type==="place").length,"places"],[D.photos.length,"photo credits"],[live,"already on Linestry"]].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("")}</div>
   <div class="claim">${out(1,"Read the issue at Snowboard Canada ↗","pg")}<span>Every page number here opens that page in the publisher's flipbook.</span></div></div></div>
   <h2>Who made it</h2><div class="chips">${staff.map(m=>eLink("person",m.name,m.role.slice(6))).join("")}</div>
@@ -180,7 +183,7 @@ function vList(tab){
   es.sort((a,b)=>pagesOf(b)-pagesOf(a)||a.name.localeCompare(b.name));
   const f=tab==="people"?`<div class="filters">${[["all","Everyone"],["rider","Riders"],["photographer","Photographers"],["writer","Writers and staff"]].map(([k,l])=>`<button class="fbtn ${peopleFilter===k?"on":""}" aria-pressed="${peopleFilter===k}" data-pf="${k}">${l}</button>`).join("")}</div>`:"";
   const live=es.filter(e=>e.cat?.s==="match").length;
-  return shell(tab,`<h1 style="font-size:26px">${{people:"People",places:"Places",brands:"Brands, crews, boards, events and videos"}[tab]} in this issue</h1><p class="sub">${es.length} found, ${live} already on Linestry.</p><div style="margin-top:16px">${f}<div class="pgrid">${es.map(e=>`<a class="pcard" href="#${e.k}"><span class="av ${e.type==="person"?"":"sq t-"+e.type}">${esc(initials(e.name))}</span><span><b>${esc(e.name)}</b><span>${tab==="brands"?TYPE[e.type]+" · ":""}${plural(pagesOf(e),"page")}</span><br>${status(e)}</span></a>`).join("")}</div></div>`);
+  return shell(tab,`<h1 style="font-size:26px">${{people:"People",places:"Places",brands:"Brands, crews, boards, events and videos"}[tab]} in this issue</h1><p class="sub">${es.length} found, ${live} already on Linestry.</p><div style="margin-top:16px">${f}<div class="pgrid">${es.map(e=>`<a class="pcard" href="#${e.k}"><span class="av ${e.type==="person"?"":"sq t-"+e.type}">${esc(initials(e.name))}</span><span><b>${esc(e.name)}${e.rows.some(r=>r.role==="photographer")?" "+CAM:""}</b><span>${tab==="brands"?TYPE[e.type]+" · ":""}${plural(pagesOf(e),"page")}</span><br>${status(e)}</span></a>`).join("")}</div></div>`);
 }
 function vEntity(e){
   const tab=TAB[e.type]||"brands",ph=photosFor(e);
@@ -190,7 +193,7 @@ function vEntity(e){
   <div class="sub">${TYPE[e.type]} · on ${plural(pagesOf(e),"page")} of ${ISSUE}${e.printed.size?` · also printed as ${[...e.printed].map(esc).join(", ")}`:""}</div>
   <div class="claim">${status(e)}${live}</div></div></div>
   ${ph.length?`<h2>Photo credits</h2><div class="grid">${ph.map(photoCard).join("")}</div>`:""}
-  <h2>In ${ISSUE}</h2><div class="rows">${uniq(e.rows,m=>m.item+m.page+m.role+m.note).sort((a,b)=>a.page-b.page).map(m=>{const it=ITEMS[m.item];return `<div class="mrow"><div>${pg(m.page)}</div><div><span class="what">${esc(roleText(m.role,it.kind))}</span> in ${esc(it.title)} ${holdTag(m)}${m.note?`<div class="why">${esc(m.note)}</div>`:""}</div></div>`}).join("")}</div>
+  <h2>In ${ISSUE}</h2><div class="rows">${uniq(e.rows,m=>m.item+m.page+m.role+m.note).sort((a,b)=>a.page-b.page).map(m=>{const it=ITEMS[m.item];return `<div class="mrow"><div>${pg(m.page)}</div><div><span class="what">${m.role==="photographer"?CAM+" ":""}${esc(roleText(m.role,it.kind))}</span> in ${esc(it.title)} ${holdTag(m)}${m.note?`<div class="why">${esc(m.note)}</div>`:""}</div></div>`}).join("")}</div>
   ${sponsor?`<div class="note" style="margin-top:16px">A brand named next to a rider is kept as evidence from print. It does not add a sponsorship to anyone's timeline. That is for the rider to add.</div>`:""}`);
 }
 function render(){

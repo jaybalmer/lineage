@@ -16,6 +16,7 @@
 // Performance: client-side at launch scale. Every query is batched over an id
 // list. There is no per-candidate query in a loop (brief §4 guardrail).
 
+import { creditOf, isInStory, loadPhotoCredits } from "@/lib/photo-credits"
 import { supabase } from "@/lib/supabase"
 import type { OverlapFact } from "@/types"
 
@@ -109,6 +110,9 @@ export async function deriveStoryFactsForPair(
     eventsByStory.get(r.story_id)!.add(r.event_id)
   }
 
+  // A photographer was there but not riding, so "Both rode" would be wrong.
+  const credits = await loadPhotoCredits(supabase, (tagRows ?? []) as { story_id: string; rider_id: string }[])
+
   // Newest first, so the +8 cap keeps the most recent shared moments.
   const ordered = coTaggedIds
     .map((sid) => metaById.get(sid))
@@ -118,6 +122,8 @@ export async function deriveStoryFactsForPair(
   const facts: OverlapFact[] = []
   ordered.forEach((s, i) => {
     const year = yearOf(s.story_date)
+    const storyCredits = { photo_credits: credits.get(s.id) }
+    const bothRode = isInStory(creditOf(storyCredits, aId)) && isInStory(creditOf(storyCredits, bId))
 
     // Co-tagged on the story (+8, capped). OverlapFact.entityType has no
     // "story" member; "person" is a neutral placeholder and the story id can't
@@ -154,7 +160,7 @@ export async function deriveStoryFactsForPair(
     for (const pid of placeIds) {
       facts.push({
         type: "resort",
-        label: `Both rode ${resolveName(pid, "place")}`,
+        label: `${bothRode ? "Both rode" : "Both at"} ${resolveName(pid, "place")}`,
         detail: year,
         score: STORY_PLACE_SCORE,
         entityId: pid,

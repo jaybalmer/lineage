@@ -8,10 +8,17 @@ import { AddEntityModal } from "@/components/ui/add-entity-modal"
 import { DateSelect } from "@/components/ui/date-select"
 import { SearchPicker } from "@/components/ui/search-picker"
 import { useBodyScrollLock } from "@/lib/use-body-scroll-lock"
-import type { Story, PrivacyLevel, StoryBoardPick } from "@/types"
+import { creditOf, tookPhotos, withCredit } from "@/lib/photo-credits"
+import type { Story, PrivacyLevel, StoryBoardPick, StoryCredit, StoryPhotoCredits } from "@/types"
 import { SendItVersionPicker } from "@/components/boards/sendit-version-picker"
 
 type AddableEntity = "place" | "event" | "org" | "board" | "person"
+
+const CREDIT_OPTIONS: [StoryCredit, string][] = [
+  ["rider", "In the story"],
+  ["photographer", "Took the photos"],
+  ["both", "Both"],
+]
 
 const inputCls =
   "w-full bg-background border border-border-default rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-zinc-600 focus:outline-none focus:border-blue-500"
@@ -137,6 +144,34 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
     editStory?.rider_ids ?? defaults?.riderIds ?? []
   )
 
+  // Who took the photos. The author can be the photographer without being
+  // tagged as a rider, so they are added to rider_ids only through this.
+  const [photoCredits, setPhotoCredits] = useState<StoryPhotoCredits>(editStory?.photo_credits ?? {})
+  const setCredit = (id: string, credit: StoryCredit) => setPhotoCredits((prev) => withCredit(prev, id, credit))
+
+  function toggleRider(id: string) {
+    if (selectedRiderIds.includes(id)) setCredit(id, "rider")
+    setSelectedRiderIds((prev) => prev.includes(id) ? prev.filter((r) => r !== id) : [...prev, id])
+  }
+
+  // "I took the photos". Turning it off untags an author who was only there as
+  // the photographer, and keeps one who is also in the story.
+  const authorCredit = activePersonId && selectedRiderIds.includes(activePersonId)
+    ? creditOf({ photo_credits: photoCredits }, activePersonId)
+    : null
+  const authorTookPhotos = authorCredit !== null && tookPhotos(authorCredit)
+  function toggleAuthorPhotos() {
+    if (!activePersonId) return
+    if (authorCredit === null) {
+      setSelectedRiderIds((prev) => [...prev, activePersonId])
+      setCredit(activePersonId, "photographer")
+    } else if (authorCredit === "photographer") {
+      toggleRider(activePersonId)
+    } else {
+      setCredit(activePersonId, authorCredit === "both" ? "rider" : "both")
+    }
+  }
+
   const allPlaces  = catalog.places
   const allEvents  = catalog.events
   const allOrgs    = catalog.orgs
@@ -152,6 +187,10 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
   const taggedNames = selectedRiderIds
     .map((rid) => mergedPeople.find((p) => p.id === rid)?.display_name)
     .filter((n): n is string => !!n)
+  const hasPhotos = uploads.length > 0 || existingPhotos.some((p) => keepPhotoIds.has(p.id))
+  const creditable = selectedRiderIds
+    .filter((id) => id !== activePersonId)
+    .flatMap((id) => mergedPeople.find((p) => p.id === id) ?? [])
   const taggedFirstName = !isEditing && defaults?.riderIds?.[0]
     ? mergedPeople.find((p) => p.id === defaults.riderIds![0])?.display_name?.split(" ")[0]
     : undefined
@@ -222,6 +261,9 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
         .map((bid) => boardPicks[bid])
         .filter((p): p is StoryBoardPick => !!p && p.senditdb_id != null),
       rider_ids:       selectedRiderIds,
+      photo_credits:   Object.fromEntries(
+        Object.entries(photoCredits).filter(([pid]) => selectedRiderIds.includes(pid)),
+      ) as StoryPhotoCredits,
       youtube_url:     youtubeUrl.trim() || null,
       url:             storyUrl.trim() || null,
     }
@@ -676,9 +718,7 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
                 <SearchPicker
                   items={allRiders}
                   selected={selectedRiderIds}
-                  onToggle={(id) => setSelectedRiderIds((prev) =>
-                    prev.includes(id) ? prev.filter((r) => r !== id) : [...prev, id]
-                  )}
+                  onToggle={toggleRider}
                   getLabel={(r) => r.display_name}
                   placeholder="Search riders…"
                   onAddNew={() => setAddingEntity("person")}
@@ -687,6 +727,48 @@ export function AddStoryModal({ onClose, onSaved, defaults, editStory }: AddStor
                   loadingLabel="Loading riders…"
                 />
               </div>
+
+              {/* Photo credits: only when there is a photo to credit. */}
+              {hasPhotos && (
+                <div>
+                  <span className="block text-[10px] uppercase tracking-widest text-muted mb-1.5">📷 Who took the photos?</span>
+                  <div className="rounded-lg border border-border-default divide-y divide-border-default">
+                    <label className="flex items-center gap-2 px-3 py-2 text-xs text-foreground cursor-pointer">
+                      <input type="checkbox" checked={authorTookPhotos} onChange={toggleAuthorPhotos} />
+                      I took them
+                    </label>
+                    {creditable.map((p) => (
+                      <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+                        <span className="text-foreground">{p.display_name}</span>
+                        <div role="group" aria-label={`What ${p.display_name} did`} className="flex gap-1">
+                          {CREDIT_OPTIONS.map(([value, label]) => {
+                            const on = creditOf({ photo_credits: photoCredits }, p.id) === value
+                            return (
+                              <button
+                                key={value}
+                                type="button"
+                                aria-pressed={on}
+                                onClick={() => setCredit(p.id, value)}
+                                className={cn(
+                                  "px-2 py-1 rounded-full border transition-colors",
+                                  on
+                                    ? "bg-blue-600 border-blue-600 text-white"
+                                    : "border-border-default text-muted hover:text-foreground",
+                                )}
+                              >
+                                {label}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-muted">
+                    Taken by someone else? Tag them above, then choose Took the photos.
+                  </p>
+                </div>
+              )}
             </>
           )}
 

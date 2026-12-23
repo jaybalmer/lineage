@@ -314,7 +314,7 @@ export default function MeTagsPage() {
                 <div className="flex-1 min-w-0">
                   <div className="text-sm text-foreground">
                     <span className="font-medium">{asserterName}</span>{" "}
-                    <span className="text-muted">{tagPredicateLabel(t.predicate)}</span>
+                    <span className="text-muted">{tagPredicateLabel(t.predicate, undefined, t.moment_ref?.credit)}</span>
                   </div>
 
                   {/* Preview */}
