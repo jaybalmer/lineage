@@ -14,8 +14,6 @@ const nextConfig: NextConfig = {
     // because brackets are character classes in these keys.
     "/*/brands/blunt": ["./src/magazine-preview/blunt/**/*"],
     "/*/brands/blunt/**": ["./src/magazine-preview/blunt/**/*"],
-    "/*/brands/snowboard-canada/vol-34-1": ["./src/magazine-preview/sbc-341/**/*"],
-    "/*/brands/snowboard-canada/vol-34-1/**": ["./src/magazine-preview/sbc-341/**/*"],
   },
   async redirects() {
     // The revenue-share explainer became the equity launch offer
@@ -26,6 +24,8 @@ const nextConfig: NextConfig = {
       // Short link to share the Story Guide (Jay, Dec 7). Temporary (307), so
       // it can become the page's own address later without stale browser caches.
       { source: "/story-guide", destination: "/me/story-guide", permanent: false },
+      // Short link to the Snowboard Canada issue archive (Jay, Dec 22).
+      { source: "/snowboard-canada", destination: "/snowboarding/brands/snowboard-canada", permanent: false },
     ];
   },
   async headers() {

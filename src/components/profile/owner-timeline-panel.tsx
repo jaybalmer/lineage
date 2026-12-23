@@ -28,6 +28,7 @@ import { PersonCredits, usePersonCredits } from "@/components/profile/person-cre
 import { PersonIntroduction, usePersonIntroductions } from "@/components/profile/person-introduction"
 import { PersonResults, usePersonResults } from "@/components/profile/person-results"
 import { ArchivePathLink } from "@/components/fnrad/archive-path-link"
+import { MagazineLinkCard } from "@/components/magazines/magazine-link-card"
 import { CollectiveGraphLink } from "@/components/collective/collective-graph-link"
 import { fetchSubjectMentions } from "@/lib/mentions"
 import type { MentionYearStub } from "@/lib/mentions"
@@ -818,6 +819,15 @@ export function OwnerTimelinePanel() {
           <div className="mb-6 space-y-3">
             <ArchivePathLink type="person" id={person.id} name={person.display_name} isOwner />
             <CollectiveGraphLink id={person.id} name={person.display_name} isOwner />
+            <MagazineLinkCard
+              entries={magazines}
+              name={person.display_name}
+              isOwner
+              onOpen={() => {
+                setTimelineFilter("magazines")
+                document.getElementById("timeline-feed")?.scrollIntoView({ block: "start" })
+              }}
+            />
           </div>
         )}
 
@@ -907,6 +917,7 @@ export function OwnerTimelinePanel() {
         <PersonCredits credits={credits} className="mb-8" />
 
         {/* Feed */}
+        <div id="timeline-feed" className="scroll-mt-40">
         <FeedView
           claims={personClaims}
           days={myDays}
@@ -928,6 +939,7 @@ export function OwnerTimelinePanel() {
           filter={timelineFilter}
           onFilterChange={setTimelineFilter}
         />
+        </div>
 
         {/* Contributions: stories the owner authored but kept off their own
             timeline. Owner view, so each card keeps the edit/delete menu and Jay

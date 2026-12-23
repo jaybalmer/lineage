@@ -6,10 +6,14 @@
 
 import { useState } from "react"
 import Link from "next/link"
+import { CommunityLink } from "@/components/ui/community-link"
 import { useLineageStore } from "@/store/lineage-store"
 import { usePersonHref } from "@/lib/use-person-href"
 import { creditLead, leadItem, summarizeCredits } from "@/lib/magazine-credits"
 import type { MagazineCredit, MagazineIssueCredits } from "@/lib/magazine-credits"
+
+/** Lines shown before "Show all": enough to see the credit without a click. */
+const PREVIEW = 3
 
 type OwnState = "open" | "confirmed" | "refuted"
 
@@ -18,37 +22,40 @@ export function MagazineCard({ entry, isOwn = false }: { entry: MagazineIssueCre
   // Kept here, not in OwnCardActions, so the answer survives closing the card.
   const [own, setOwn] = useState<OwnState>(entry.confirmed ? "confirmed" : "open")
   const lead = leadItem(entry.credits)
+  const more = entry.credits.length > PREVIEW
+  const lines = open || !more ? entry.credits : entry.credits.slice(0, PREVIEW)
   return (
     <section className="rounded-xl border border-border-default bg-surface px-4 py-3 mb-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className="flex-shrink-0 text-fuchsia-500">
           <path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14" />
         </svg>
-        <span className="font-semibold text-foreground">{entry.title}</span>
+        {entry.href ? (
+          <CommunityLink href={entry.href} className="font-semibold text-foreground hover:underline">{entry.title}</CommunityLink>
+        ) : (
+          <span className="font-semibold text-foreground">{entry.title}</span>
+        )}
         <span className="text-xs text-muted">{entry.date_label}</span>
       </div>
       <h3 className="mt-1.5 text-base font-bold leading-snug text-foreground">{lead.item_title}</h3>
       <p className="mt-0.5 text-xs text-muted">{summarizeCredits(entry.credits)}</p>
 
-      {open && (
-        <>
-          <ul className="mt-2 divide-y divide-border-default border-t border-border-default">
-            {entry.credits.map((c) => (
-              <CreditLine key={c.id} credit={c} leadItemId={lead.item_id} />
-            ))}
-          </ul>
-          {isOwn && <OwnCardActions slug={entry.slug} state={own} setState={setOwn} />}
-        </>
+      <ul className="mt-2 divide-y divide-border-default border-t border-border-default">
+        {lines.map((c) => (
+          <CreditLine key={c.id} credit={c} leadItemId={lead.item_id} />
+        ))}
+      </ul>
+      {more && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="mt-1 py-1.5 text-xs font-medium text-accent-strong hover:underline"
+        >
+          {open ? "Show less" : `Show all ${entry.credits.length}`}
+        </button>
       )}
-
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="mt-1 py-1.5 text-xs font-medium text-accent-strong hover:underline"
-      >
-        {open ? "Show less" : "Show pages"}
-      </button>
+      {isOwn && <OwnCardActions slug={entry.slug} state={own} setState={setOwn} />}
     </section>
   )
 }

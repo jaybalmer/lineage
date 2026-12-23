@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Loads confirmed people from a magazine index into magazine_issues and
-// magazine_credits (migration 20261222000002_magazine_mentions.sql).
+// Loads a magazine index into magazine_issues, magazine_items and
+// magazine_credits (migrations 20261222000002 and 20261222000003). The items
+// are the public issue pages; the credits are the people, there and on profiles.
 //
 //   node scripts/import-magazine-credits.mjs <index folder>            dry run
 //   node scripts/import-magazine-credits.mjs <index folder> --apply    upsert
@@ -23,8 +24,10 @@ if (existsSync(join(ROOT, ".env.local"))) {
     if (m && !env[m[1]]) env[m[1]] = m[2].replace(/^["']|["']$/g, "")
   }
 }
-const [dir, flag] = process.argv.slice(2)
-if (!dir) { console.error("Usage: node scripts/import-magazine-credits.mjs <index folder> [--apply]"); process.exit(1) }
+// The Linestry brand each magazine's issues are listed under.
+const ORG_BY_MAGAZINE = { "Snowboard Canada": "o20" }
+const [dir] = process.argv.slice(2)
+if (!dir) { console.error("Usage: node scripts/import-magazine-credits.mjs <index folder> [--items] [--apply]"); process.exit(1) }
 
 function csv(name) {
   const text = readFileSync(join(resolve(dir), name), "utf8")
@@ -136,10 +139,52 @@ for (const rows of words.values()) {
 
 const credits = [...out.values()]
 const used = new Set(credits.map((c) => c.issue_slug))
-const issueRows = issues.filter((i) => used.has(i.slug)).map((i) => ({
+const issueRows = issues.map((i, n) => ({ i, n })).filter(({ i }) => used.has(i.slug)).map(({ i, n }) => ({
   slug: i.slug, magazine: i.magazine, issue_label: i.issue_label, year: Number(i.year),
   date_label: i.issue_label.includes(i.year) ? i.issue_label : i.year, page_url_template: i.page_link_template,
+  org_id: ORG_BY_MAGAZINE[i.magazine] ?? null, page_count: Number(i.pages) || null,
+  public_slug: i.issue_label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+  position: issues.length - n, // issues.csv runs newest first
 }))
+
+// ── The issue pages ─────────────────────────────────────────────────────────
+// Memorials, an injury story and interviews with minors never get a public row.
+const PRIVATE_ITEMS = new Set([
+  "snowboard-canada-sbc-snowboard-331|keenan",
+  "snowboard-canada-snowboard-312|ojo",
+  "snowboard-canada-snowboard-292|dome-peace",
+  "snowboard-canada-snowboard-311|who-dat",
+  "snowboard-canada-sbc-snowboard-321|who-dat",
+  "snowboard-canada-snowboard-25|club-kids",
+])
+const SKIP_ITEM_KINDS = new Set(["masthead", "contents"])
+// Sentences written for the indexer, not for a reader.
+const INDEX_TALK = /\b(index(ed)?|left out|left here|left off|credit(s|ed)?|caption(s|ed)?|print(s|ed)?|misprints|masthead|contents|unnamed|captioned)\b|\bnot (named|explained|shown|drawn|split|indexed)\b|\b(held as|names below|runs? across|sits on|falls? on|interrupt\w*|no byline|shares the page|spread across)\b|\bpages? \d|\bp\d|\bads?\b|^Brands only|without captions|name a rider|no writer|not mentioned by name|children|partner are|^No |^Names and roles|^Text and product|^Photos carry|^House page|^Sequence photo|barcode|picked out|without model names|plus D\.I\.Y|^Signed|no photographer|by the interviewer|shared by two|parking garage|no snowboard content|the intro says|^Issue \d|new parent/i
+const cleanNote = (kind, note) =>
+  kind === "ad" ? "" : note.split(/(?<=[.!?])\s+/).filter((x) => x && !INDEX_TALK.test(x)).join(" ")
+
+const LINK_TYPES = new Set(["org", "place", "board", "event", "video"])
+const matched = new Map(csv("matches.csv").filter((r) => LINK_TYPES.has(r.entity_type) && r.status === "match").map((r) => [`${r.entity_type}|${r.name_as_printed}`, r]))
+const linksByItem = new Map()
+for (const m of csv("mentions.csv")) {
+  if (m.hold || m.confidence !== "verified") continue
+  const hit = matched.get(`${m.entity_type}|${m.name_as_printed}`)
+  // The magazine naming itself is not news on its own pages.
+  if (!hit || Object.values(ORG_BY_MAGAZINE).includes(hit.catalog_id)) continue
+  const key = `${m.issue_slug}|${m.item_id}`
+  const list = linksByItem.get(key) ?? []
+  // A video is an events row, so it links like one.
+  const type = hit.entity_type === "video" ? "event" : hit.entity_type
+  if (!list.some((l) => l.id === hit.catalog_id)) list.push({ type, id: hit.catalog_id, name: hit.catalog_name || hit.name_as_printed })
+  linksByItem.set(key, list)
+}
+const itemRows = [...items.values()]
+  .filter((it) => used.has(it.issue_slug) && !SKIP_ITEM_KINDS.has(it.kind) && !PRIVATE_ITEMS.has(`${it.issue_slug}|${it.item_id}`))
+  .map((it, n) => ({
+    issue_slug: it.issue_slug, item_id: it.item_id, kind: it.kind, title: it.title, note: cleanNote(it.kind, it.note),
+    page: Number(it.pages.match(/\d+/)[0]), page_label: it.pages, position: n,
+    links: linksByItem.get(`${it.issue_slug}|${it.item_id}`) ?? [],
+  }))
 for (const i of issueRows) {
   if (!i.year || !i.page_url_template.startsWith("https://") || !i.page_url_template.includes("{page}")) throw new Error(`Bad issue row: ${i.slug}`)
 }
@@ -148,12 +193,18 @@ for (const i of issueRows) {
   for (const c of credits.filter((x) => x.issue_slug === i.slug).sort((a, b) => a.page - b.page))
     console.log(`  p.${c.page_label}  ${c.name_as_printed}  ${c.role}${c.about ? " (about)" : ""}${c.with_name ? ` / ${c.with_name}${c.with_person_id ? "" : " (no link)"}` : ""}${c.taken_year ? ` ${c.taken_year}` : ""}  ${c.item_title}`)
 }
-console.log(`\n${issueRows.length} issues, ${credits.length} lines, ${new Set(credits.map((c) => c.person_id)).size} people`)
+if (process.argv.includes("--items")) {
+  for (const it of itemRows) if (it.kind !== "ad") console.log(`${it.issue_slug.slice(17)} ${it.item_id} | ${it.title} | ${it.note} | ${it.links.map((l) => l.name).join(", ")}`)
+}
+console.log(`\n${itemRows.length} public items, ${itemRows.reduce((n, it) => n + it.links.length, 0)} brand, place, board and event links`)
+console.log(`${issueRows.length} issues, ${credits.length} lines, ${new Set(credits.map((c) => c.person_id)).size} people`)
 
-if (flag !== "--apply") { console.log("Dry run: nothing written. Add --apply to load."); process.exit(0) }
+if (!process.argv.includes("--apply")) { console.log("Dry run: nothing written. Add --apply to load."); process.exit(0) }
 const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
 const a = await db.from("magazine_issues").upsert(issueRows, { onConflict: "slug" })
 if (a.error) throw new Error(a.error.message)
+const c = await db.from("magazine_items").upsert(itemRows, { onConflict: "issue_slug,item_id" })
+if (c.error) throw new Error(c.error.message)
 const b = await db.from("magazine_credits").upsert(credits, { onConflict: "issue_slug,item_id,page,person_id,role,with_name" })
 if (b.error) throw new Error(b.error.message)
 console.log("Loaded.")

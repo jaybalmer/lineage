@@ -3,7 +3,7 @@
 import { use, useState, useEffect, useRef } from "react"
 import { Nav } from "@/components/ui/nav"
 import { CLAIMS, getPersonById, getSharedContext } from "@/lib/mock-data"
-import { FeedView } from "@/components/feed/feed-view"
+import { FeedView, type FilterType } from "@/components/feed/feed-view"
 import type { EpisodeCardData } from "@/lib/episode-cards"
 import { StoryCard } from "@/components/feed/story-card"
 import { AddStoryModal } from "@/components/ui/add-story-modal"
@@ -28,6 +28,7 @@ import { PersonResults, usePersonResults } from "@/components/profile/person-res
 import { LINKER_ADDED_BY } from "@/lib/linker-marker"
 import { MemberCuratedSections } from "@/components/profile/member-curated-sections"
 import { ArchivePathLink } from "@/components/fnrad/archive-path-link"
+import { MagazineLinkCard } from "@/components/magazines/magazine-link-card"
 import { CollectiveGraphLink } from "@/components/collective/collective-graph-link"
 import { InviteRiderModal } from "@/components/ui/invite-rider-modal"
 import { HelpConnectCard } from "@/components/ui/help-connect-card"
@@ -78,6 +79,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
   const [mentions, setMentions] = useState<Mention[]>([])
   const [mentionYears, setMentionYears] = useState<MentionYearStub[]>([])
   const [magazines, setMagazines] = useState<MagazineIssueCredits[]>([])
+  const [feedFilter, setFeedFilter] = useState<FilterType>("all")
   // Published podcast episodes this person guested on (story-style cards).
   const [episodes, setEpisodes] = useState<EpisodeCardData[]>([])
   const [showInviteModal, setShowInviteModal] = useState(false)
@@ -426,6 +428,15 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
               Renders nothing unless they are in the archive. */}
           <ArchivePathLink type="person" id={person.id} name={person.display_name} className="mt-4" />
           <CollectiveGraphLink id={person.id} name={person.display_name} className="mt-3" />
+          <MagazineLinkCard
+            entries={magazines}
+            name={person.display_name}
+            className="mt-3"
+            onOpen={() => {
+              setFeedFilter("magazines")
+              document.getElementById("timeline-feed")?.scrollIntoView({ block: "start" })
+            }}
+          />
 
           {/* Action row */}
           {!isCurrentUser && (
@@ -824,7 +835,10 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
           </div>
         ) : (
           /* Feed */
+          <div id="timeline-feed" className="scroll-mt-40">
           <FeedView
+            filter={feedFilter}
+            onFilterChange={setFeedFilter}
             claims={personClaims}
             stories={stories}
             mentions={mentions}
@@ -838,6 +852,7 @@ export default function RiderPage({ params }: { params: Promise<{ id: string }> 
             ridingSince={person.riding_since}
             person={person}
           />
+          </div>
         )}
 
         {/* Contributions: stories this person authored but kept off their own
