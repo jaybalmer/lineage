@@ -4968,3 +4968,15 @@ The 1989 catalog name was a misreading; the 1989 International Snowboard Magazin
 - tsc: clean
 
 /people opens on a Popular sort (distinct podcast episodes, stories, videos, magazines, contests, rode-with links; weights in src/lib/rider-popularity-shared.ts) instead of grouping by membership tier. Membership is a separate filter row that works with every sort and replaces the Unclaimed tab. Counts come from GET /api/people/popularity, cached for an hour.
+
+## 2026-12-22 - Magazine archive: photos, tricks and writers on issue pages (feature)
+- type: feature
+- pr: 418
+- branch: feat/magazine-photos
+- ids: none
+- scope: magazine-photos
+- migration: 20261222000004_magazine_photos.sql (applied before merge)
+- status: merged
+- tsc: clean
+
+Snowboard Canada issue pages gain a Photos list (1,240 photos, 79 with a printed trick), a Tricks list (plus 160 named in text) and a writer mark. Facts and page links only. Loaded by scripts/import-magazine-credits.mjs from photos.csv and tricks.csv. Children, memorials, film stills and unconfirmed names are left out.
