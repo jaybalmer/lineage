@@ -4860,3 +4860,15 @@ One card per magazine issue on /people/[id] and the owner timeline, with a Magaz
 - tsc: clean
 
 Added 51 photographers Jay approved as unclaimed profiles (added_by = script:import-magazine-credits) and reloaded the magazine credits: 302 rows, 131 people. Import script fixes: bios are mentions, two-rider captions split, no self-photographed lines, unclear photos still credit the photographer. Also fixes a miss in #411: a profile with only magazine cards showed "Nothing here yet". One duplicate credit row (Dave Short, Winter 2016 p. 70, no photographer name) is left for Jay's OK to delete.
+
+## 2026-12-22 - Remaining Snowboard Canada issues loaded to profiles, and a film cast import fix (fix)
+- type: fix
+- pr: 413
+- branch: fix/magazine-film-cast
+- ids: none
+- scope: magazine-all-issues-load
+- migration: none (data only: 15 magazine_issues rows, 1,003 new magazine_credits rows)
+- status: merged
+- tsc: clean
+
+Riders listed in a film's cast now import as mentions instead of photos. Loaded the exact name matches from the 15 remaining issues: 18 issues, 1,304 credits, 293 people (was 301 credits, 131 people). Possible matches (77 names) and new people (792 names) wait for Jay's decisions. Held rows, possible minors and the Vol. 33.1 memorial article are not loaded. The index CSVs stay uncommitted on Jay's Mac.
