@@ -4848,3 +4848,15 @@ Found while building #409, so no BUG id. PATCH /api/stories removed any tag miss
 - tsc: clean
 
 One card per magazine issue on /people/[id] and the owner timeline, with a Magazines filter chip and "That's me" / "Not me". Loaded 149 lines for 80 people from Snowboard Canada Winter 2016, Vol. 29.1 and Vol. 34.1 with scripts/import-magazine-credits.mjs (confirmed matches, no held rows). Links to the publisher's flipbook only, no page images. merge_person_into is unchanged: reads follow merge_log. Member buttons tested on made-up data only. The index CSVs stay uncommitted on Jay's Mac.
+
+## 2026-12-22 - Photographers from Snowboard Canada, and magazine import fixes (feature)
+- type: feature
+- pr: 412
+- branch: fix/magazine-import-photographers
+- ids: none
+- scope: magazine-photographers
+- migration: none (data only: 51 people rows + community links, 153 new magazine_credits rows)
+- status: merged
+- tsc: clean
+
+Added 51 photographers Jay approved as unclaimed profiles (added_by = script:import-magazine-credits) and reloaded the magazine credits: 302 rows, 131 people. Import script fixes: bios are mentions, two-rider captions split, no self-photographed lines, unclear photos still credit the photographer. Also fixes a miss in #411: a profile with only magazine cards showed "Nothing here yet". One duplicate credit row (Dave Short, Winter 2016 p. 70, no photographer name) is left for Jay's OK to delete.
