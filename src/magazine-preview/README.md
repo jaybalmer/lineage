@@ -28,6 +28,20 @@ indexed magazine issue would appear on Linestry.
   Each unlock also emails jay@lineage.community. An anonymous
   `blunt_preview_vid` cookie tells return visits from a new visitor.
 
+## Stored previews
+
+`/preview/<folder>` serves a preview whose page and data live only in the
+private `magazine-previews` storage bucket (`<folder>/index.html` and
+`<folder>/data.json`). This GitHub repository is public, so use this for
+anything that must stay private and never commit its files or its name here.
+
+- The password is the `MAGAZINE_PREVIEW_PASSWORD` environment variable, shared by
+  every stored preview. With it unset, the routes return 404.
+- The password form looks the same for a folder that does not exist, so it does
+  not reveal which previews there are.
+- The bucket has no access policies: only the service role key can read it.
+- Visits are tracked like Blunt's, as `magazine_preview_*` events.
+
 ## Snowboard Canada
 
 No longer a preview: all 18 issues are public at

@@ -43,7 +43,8 @@ export function previewPageHandlers(preview: MagazinePreview) {
     const info = visitInfo(req)
     const visitorId = req.cookies.get(preview.visitorCookie)?.value ?? null
     after(() => trackPreviewEvent(preview, "viewed", info, visitorId))
-    const page = await readPreviewFile(preview, "index.html")
+    const page = await readPreviewFile(preview, "index.html").catch(() => null)
+    if (!page) return new NextResponse("Not found", { status: 404 })
     return new NextResponse(new Uint8Array(page), { headers: HEADERS })
   }
 

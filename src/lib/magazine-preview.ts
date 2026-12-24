@@ -4,16 +4,20 @@
 import { createHash, timingSafeEqual } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { getServiceClient } from "@/lib/auth"
 
 export interface MagazinePreview {
   /** Prefix for the cookie salt, distinct id and log lines. */
   id: string
   /** Prefix for the analytics event names. */
-  eventPrefix: "blunt_preview"
+  eventPrefix: "blunt_preview" | "magazine_preview"
   /** Used in the unlock email. */
   label: string
-  /** Folder under src/magazine-preview. */
+  /** Folder under src/magazine-preview, or inside the bucket when one is set. */
   dir: string
+  /** Private storage bucket holding the files. The GitHub repo is public, so
+   *  anything that must stay private belongs here, never in the repo. */
+  bucket?: string
   cookie: string
   visitorCookie: string
   /** The only files the asset route may serve. */
@@ -30,6 +34,22 @@ export const BLUNT_PREVIEW: MagazinePreview = {
   visitorCookie: "blunt_preview_vid",
   allowed: /^(data\.json|(pages|stories)\/[a-z0-9]+\.jpg)$/,
   password: () => process.env.BLUNT_PREVIEW_PASSWORD,
+}
+
+/** A preview whose page and data live only in private storage, by folder name. */
+export function storedPreview(slug: string): MagazinePreview | null {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) return null
+  return {
+    id: `magazine-preview-${slug}`,
+    eventPrefix: "magazine_preview",
+    label: slug,
+    dir: slug,
+    bucket: "magazine-previews",
+    cookie: "magazine_preview",
+    visitorCookie: "magazine_preview_vid",
+    allowed: /^data\.json$/,
+    password: () => process.env.MAGAZINE_PREVIEW_PASSWORD,
+  }
 }
 
 function password(preview: MagazinePreview): string | null {
@@ -64,6 +84,13 @@ export function cookieIsValid(preview: MagazinePreview, value: string | undefine
   return !!real && !!value && same(value, tokenFor(preview, real))
 }
 
-export function readPreviewFile(preview: MagazinePreview, relativePath: string): Promise<Buffer> {
+export async function readPreviewFile(preview: MagazinePreview, relativePath: string): Promise<Buffer> {
+  if (preview.bucket) {
+    const { data, error } = await getServiceClient()
+      .storage.from(preview.bucket)
+      .download(`${preview.dir}/${relativePath}`)
+    if (error) throw error
+    return Buffer.from(await data.arrayBuffer())
+  }
   return readFile(path.join(process.cwd(), "src/magazine-preview", preview.dir, relativePath))
 }
