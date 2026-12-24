@@ -4992,3 +4992,14 @@ Snowboard Canada issue pages gain a Photos list (1,240 photos, 79 with a printed
 - tsc: clean
 
 FNRAD_CHALLENGE moved from S12E12 Michi Albin to S12E13 Justin Hostynek. Episode evt_1798063061816_gaywpc (public_slug justin_hostynek__fnrad_s12e13) was already public. Its 55 mentions (13 stories) are still drafts. Data added this session through the intake scripts: the episode row, the Vertical Addictions org and the draft mentions.
+
+## 2026-12-23 - Password-protected previews served from private storage
+- type: feature
+- pr: #420
+- branch: feat/stored-magazine-preview
+- ids: none
+- scope: stored-magazine-preview
+- migration: 20261223000001_magazine_preview_bucket.sql (SAFE, applied 2026-12-23 before merge)
+- status: merged
+- tsc: clean
+- note: `/preview/<folder>` returns 404 until `MAGAZINE_PREVIEW_PASSWORD` is set in Vercel. Preview files live only in the private `magazine-previews` bucket, because this repository is public.
